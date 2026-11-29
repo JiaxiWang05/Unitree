@@ -1,14 +1,46 @@
-# Hand-over: where the G1 Open Day greeter stands (11 Nov 2026)
+# Hand-over: where the G1 Open Day greeter stands (29 Nov 2026)
 
 Read this first in a new chat. It says what exists, what has been checked, what is next and
 which decisions are already made. Details live in `README.md`, the guides in `docs/` and the
 notes in `notes/`.
 
+## Start here (new chat, 29 Nov 2026)
+
+- **Deadline:** working on the robot by **5 Dec 2026** (dress rehearsal 3 Dec, [`docs/TEST-PLAN.md`](docs/TEST-PLAN.md)).
+- **Next thing to do:** the next in-person robot session. Its 11-step list is in
+  [`docs/TODO.md`](docs/TODO.md), section "Next on the robot (in person)": charge, cable + ssh,
+  `sudo apt install -y libportaudio2`, `deploy.sh --no-service`, **`scripts/speaker_test.py`**,
+  **Brio mic** (`GREETER_MIC_DEVICE=BRIO`), Brio on the head with Blu Tack, floor tape + calibrate,
+  `--scripted` visit, OpenRouter key if the credit has arrived.
+- **Two blockers:** the robot's speaker is silent (cause unknown; `speaker_test.py` narrows it
+  down) and its built-in mic sends zeros (use the Brio mic). Everything else on the robot passed
+  on 25 Nov: camera, YOLO with TensorRT, depth camera, SDK.
+- **AI backend:** OpenRouter (cheaper than OpenAI; the team asked for it). Code is in
+  `greeter/backends/openrouter.py` (`GREETER_BACKEND=openrouter`), reviewed against the live API
+  docs and unit-tested with a fake client, **never run with a real key yet**. The school is buying
+  credit: £200 (£100 development, £100 for five Open Days a year), see
+  [`docs/openrouter-budget.xlsx`](docs/openrouter-budget.xlsx). Default model Qwen 3.8 Omni Flash
+  (data processed in Singapore/China, no zero-data-retention; switch to a Gemini model if that matters).
+- **When the user comes back from the robot** they paste terminal output. Read the outputs of
+  `speaker_test.py` (which of LED / TtsMaker / PlayStream was heard, return codes) and the mic check, then
+  update `docs/TODO.md` and this file and push.
+- **How the user likes to work:** replies in Chinese, short, step by step, commands ready to copy;
+  say which machine each command runs on (laptop `adaptive@...`, robot `unitree@ubuntu`). Keep token
+  use low; don't widen scope or redesign without asking. Push to GitHub when asked and log progress
+  in `docs/TODO.md`.
+- **Machines:** the user's Mac has the clone `~/Documents/GitHub/Unitree`; the lab Ubuntu laptop has
+  `~/Unitree` (deploys from there). Robot Jetson: `unitree@192.168.123.164` by cable (laptop
+  `192.168.123.99`); the robot also joins the lab Wi-Fi itself (wlan0, `192.168.50.207` on 25 Nov).
+  Durham's Hamilton cluster can run the tests when the Mac is slow.
+- **Personal website:** `~/Documents/GitHub/JiaxiWang05.github.io` (`research.html#open-day` links the
+  camera mounts page and 3D viewer). Its folder also holds an old copy of this project
+  (`greeter/`, `scripts/`, `phd/`...): never commit, publish or deploy those.
+
 ## The project in one paragraph
 
 A Unitree G1 EDU (23 DoF) stands at a Durham University Open Day stand, notices visitors
 (anyone by default, or only people in green with `--invite green`), invites them over by
-naming something they wear, and chats by voice through OpenAI's Realtime model. A Logitech
+naming something they wear, and chats by voice through a cloud AI model (OpenRouter now; OpenAI Realtime and Gemini also supported). A Logitech
 Brio webcam finds people; the G1's head D435i depth camera checks the talk spot on the floor.
 Everything runs in one Python process on the robot's Jetson. **The code never moves the
 robot.** No face recognition.
@@ -17,7 +49,8 @@ robot.** No face recognition.
 
 | What | Where |
 |---|---|
-| Code and tests | `greeter/`, `tests/` (174 tests, `pytest`), `scripts/` (setup, deploy, API key) |
+| Code and tests | `greeter/`, `tests/` (`pytest`), `scripts/` (setup, deploy, API key, `speaker_test.py`) |
+| OpenRouter budget for the school | `docs/openrouter-budget.xlsx` (+ `.md`): £200, four model options with hours per £ |
 | How to run it | `README.md`; first robot session step by step: [g1-robot-session.html](https://jiaxiwang05.github.io/Unitree/g1-robot-session.html); lab commands: [g1-lab-commands.html](https://jiaxiwang05.github.io/Unitree/g1-lab-commands.html) |
 | **Test plan to 5 Dec 2026** | [`docs/TEST-PLAN.md`](docs/TEST-PLAN.md) (Chinese): four robot sessions with pass marks; the last is a dress rehearsal on 3 Dec |
 | **Live to-do list** | [`docs/TODO.md`](docs/TODO.md): the detailed checklist from the first robot session. Keep it up to date |
@@ -31,7 +64,7 @@ robot.** No face recognition.
 
 ## Status
 
-**Software (laptop):** 174 tests pass with the robot, camera and AI replaced by stand-ins.
+**Software (laptop):** the test suite passes with the robot, camera and AI replaced by stand-ins.
 Features: invite anyone or green; groups and two people talking at once; Durham fees and
 assessment questions handed to staff; polite cut-in after 20 s of non-stop talk; wrap-up at
 90 s; the robot's own goodbye ends a chat; `--duplex` barge-in (off by default); both
@@ -66,8 +99,8 @@ Next: finish `deploy.sh`, then the self-test, speaker and mic.
 error, and **the built-in mic sends only zeros**. The robot also joined the lab Wi-Fi itself
 (wlan0), so it has internet without the laptop. Its copy of the code is behind: run `deploy.sh`.
 
-**Hardware:** bought a Logitech Brio 4K for Business (part 960-001746) and a CableCreation 1 m
-USB-C to USB-C cable (check both arrived). The head arch v2 is ready to print but not printed
+**Hardware:** the Logitech Brio 4K for Business (960-001746) has arrived and works on the robot
+(`/dev/v4l/by-id/usb-046d_Logitech_BRIO_BC9F0E13-video-index0`). The head arch v2 is ready to print but not printed
 or fitted.
 
 ## Problems met on the robot, and what fixed them
