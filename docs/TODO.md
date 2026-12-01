@@ -54,6 +54,8 @@ Things only a real key will show (check on the first turn):
 
 Bring: the lab Ubuntu laptop, Ethernet cable, robot remote (charged), Brio and its USB-C cable, Blu Tack and tape, floor tape and a tape measure, headphones. Done on 25 Nov and not repeated: TensorRT engine (loads fine), voice lines (valid).
 
+**Shortcut (1 Dec):** steps 2-9 run in one go from the laptop: `cd ~/Unitree && git pull && bash scripts/robot-session.sh`. It asks y/n for what you see and hear and saves `~/g1-session-logs/session-<time>.log`; send that file to Claude.
+
 1. [ ] Charge the robot; hang it on the gantry; remote in hand (damping: L2 + B).
 2. [ ] Cable to the laptop, `nmcli con up g1`, `ssh unitree@192.168.123.164`. Internet: `curl -sI --max-time 8 https://google.com | head -1` on the robot (it now joins the lab Wi-Fi itself; if not, commands page step 7).
 3. [ ] Robot: `sudo apt install -y libportaudio2` (for the Brio mic).
