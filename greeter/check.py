@@ -263,7 +263,8 @@ def check_robot(args) -> None:
             pcm = int16_to_pcm(float_to_int16(0.3 * np.sin(2 * np.pi * 660 * t)))
         io.play(pcm)
         time.sleep(len(pcm) / 32000.0 + 1.0)
-        report("INFO", "speaker", "played a short line through PlayStream; did you hear it?")
+        via = "USB speaker '%s'" % args.speaker_device if args.speaker_device else "the robot's speaker (PlayStream)"
+        report("INFO", "speaker", "played a short line through %s; did you hear it?" % via)
     io.close()
 
 

@@ -62,11 +62,13 @@ From the session transcript; the full `~/g1-session-logs/session-20261202-1610.l
 - **Talk spot reported occupied with no person:** the depth camera sees something in front of the robot (gantry, box?). Clear it or check before a visit.
 - Robot clock about 100 s behind the laptop (tar "in the future" warnings): harmless.
 
+**Later the same day:** with wake-up mode confirmed in the app (Voice Volume 100%, Offline Voice Playback on) and every service Functional (`audio_player_service`, `vui_service 2.1.0.47`, `chat_go 1.9.4.75`), the speaker test was run twice more: **the head light now changes colour, but neither TtsMaker nor our clip makes any sound** (all codes 0). Saying the wake word got no reply either (but the built-in mic is dead, so that test can't separate mic from speaker). Verdict: the voice service works; **the robot's speaker output (speaker, amplifier or its cable) is faulty**. Report to the lab and Unitree support with the firmware version; plan on a USB speaker.
+
 ### Speaker: what to try next
 
 1. Unitree app: voice assistant to **wake-up mode** (Device > Data > Audio > Voice assistant), and in Device > Service Status check that the voice/audio service is running (switching off chat_go is fine, but not the service that owns the speaker). Re-run `scripts/speaker_test.py`, watching the head light.
 2. Firmware version in the app (About Robot); ask the lab whether the speaker ever worked, and Unitree support if not.
-3. Fallback, no code change needed: a **USB speaker** (USB audio, not Bluetooth-only or 3.5 mm-only) plugged into the neck panel; `python -m sounddevice` must list it, then `GREETER_SPEAKER_DEVICE=<part of its name>` in `greeter.env`. Buy one now as insurance for 5 Dec.
+3. **Plan for 5 Dec: a USB speaker** plugged into the neck panel. Any USB audio device works: a USB speaker, a USB speakerphone, or a USB-C-to-3.5 mm adapter with a powered speaker. Bluetooth does not. `python -m sounddevice` must list it, then `GREETER_SPEAKER_DEVICE=<part of its name>` in `greeter.env` and `--check --check-sound`. Devices that only take 44.1/48 kHz or stereo are converted automatically (since 2 Dec).
 
 ## Next on the robot (in person)
 

@@ -102,8 +102,10 @@ error, and **the built-in mic sends only zeros**. The robot also joined the lab 
 **Fourth robot session (2 Dec 2026):** deploy done (code current, 16 clips). **Brio mic PASS in
 the program** (`GREETER_MIC_DEVICE=BRIO`, -43 dBFS). **Speaker test: every SDK call returns 0
 but nothing is heard, neither TtsMaker nor our clip, and the head light change was not seen**,
-so the problem is the robot's voice service or speaker, not our audio path. Next: wake-up mode
-and the voice service in the app, then a USB speaker (`GREETER_SPEAKER_DEVICE`) as the fallback.
+so the problem is not our audio path. After wake-up mode was confirmed in the app, the head light
+changed colour but TtsMaker and our clip stayed silent (twice), with every service Functional:
+**the robot's speaker output is faulty** (report to the lab and Unitree). **Use a USB speaker**
+(`GREETER_SPEAKER_DEVICE`; 44.1/48 kHz and stereo devices are converted automatically).
 The distance calibration that day is wrong (someone else in view): redo it. Details in
 [`docs/TODO.md`](docs/TODO.md), "Done on 2 December".
 
@@ -124,7 +126,7 @@ or fitted.
 | The robot switched off mid-install | Battery ran out | Charge first. All 16 voice lines were made on the laptop instead |
 | The self-test crashed with `EOFError` | `recorded.wav` was 0 bytes (made when the battery died) | Replaced by hand; `clips.load` now skips a broken clip |
 | Commands typed in the wrong place | Laptop and robot terminals look alike | Check the prompt: `adaptive@...` is the laptop, `unitree@ubuntu` the robot |
-| **Speaker silent (open)** | Not our audio path: on 2 Dec TtsMaker and PlayStream both return 0 and neither is heard; LED change not seen. Voice service off, or speaker hardware | `scripts/speaker_test.py` on the robot: LED, then the robot's own TtsMaker voice, then our PlayStream, each with its return code. TtsMaker silent too = robot speaker, volume or voice service (ask the lab or Unitree; check the voice service firmware in the app, About Robot). TtsMaker heard but not ours = our audio path. A USB speaker also works: `GREETER_SPEAKER_DEVICE` |
+| **Speaker silent (open)** | Robot speaker output faulty: on 2 Dec the LED changes and all services are Functional, but TtsMaker and PlayStream (codes 0) are both silent | USB speaker on the neck panel, `GREETER_SPEAKER_DEVICE`. Report to the lab and Unitree | `scripts/speaker_test.py` on the robot: LED, then the robot's own TtsMaker voice, then our PlayStream, each with its return code. TtsMaker silent too = robot speaker, volume or voice service (ask the lab or Unitree; check the voice service firmware in the app, About Robot). TtsMaker heard but not ours = our audio path. A USB speaker also works: `GREETER_SPEAKER_DEVICE` |
 | **Built-in mic sends zeros (open)** | Wake-up mode (remote L1 + L2) not confirmed; L1 + L2 toggles, so pressing it again turns it off | Use the Brio's mic instead: `GREETER_MIC_DEVICE=BRIO`, **working since 2 Dec** (see below) |
 | "Robot not reachable" at the start of a session | The robot's computer takes 1-2 min to boot after switching on | `robot-session.sh` now waits up to 3 min. `g1` stays on `enp213s0` |
 | "deploy: FAILED" although the code was installed | `install.sh` exits 4 when its self-test lists to-dos (no key, robot mic) | `robot-session.sh` now reports exit 4 as "OK, install left to-dos" |

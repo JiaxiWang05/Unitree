@@ -69,7 +69,8 @@ class LatestValueThrottle:
 class SoundDeviceAudio:
     """Mic and/or speaker through PortAudio (laptop audio, or a USB mic/DAC on the Jetson).
 
-    16 kHz mono s16le in and out, like the G1's own audio path.
+    16 kHz mono s16le in and out, like the G1's own audio path. A speaker that only takes
+    44.1/48 kHz or stereo (most USB DACs and USB-C headphone adapters) gets converted audio.
     """
 
     def __init__(self, input_device=None, output_device=None, use_input: bool = True, use_output: bool = True) -> None:
@@ -79,15 +80,60 @@ class SoundDeviceAudio:
         self._buf = bytearray()
         self._out = self._in = None
         self._latency = 0.0
+        self._out_rate, self._out_channels = AUDIO_RATE, 1
+        self._rate_state = None  # audioop.ratecv state when the speaker can't do 16 kHz
+
+    def _open_output(self, sd):
+        """16 kHz mono if the device takes it; else its own rate (many USB DACs: 44.1/48 kHz only), mono or stereo."""
+        try:
+            native = int(sd.query_devices(self.output_device, "output")["default_samplerate"])
+        except Exception:
+            native = 48000
+        last = None
+        for rate, ch in ((AUDIO_RATE, 1), (native, 1), (native, 2), (48000, 2), (44100, 2)):
+            try:
+                out = sd.RawOutputStream(
+                    samplerate=rate, channels=ch, dtype="int16", blocksize=max(320, rate // 50), latency="low",
+                    device=self.output_device, callback=self._fill,
+                )
+            except Exception as exc:
+                last = exc
+                continue
+            if (rate, ch) != (AUDIO_RATE, 1):
+                log.info("speaker %r: playing at %d Hz, %d channel(s) (16 kHz mono not supported)", self.output_device, rate, ch)
+            self._out_rate, self._out_channels = rate, ch
+            return out
+        raise last if last is not None else RuntimeError("cannot open speaker %r" % (self.output_device,))
+
+    def _convert(self, pcm: bytes) -> bytes:
+        """16 kHz mono s16le -> the speaker's rate and channels."""
+        if (self._out_rate, self._out_channels) == (AUDIO_RATE, 1) or not pcm:
+            return pcm
+        try:
+            import audioop  # stdlib to Python 3.12; fast on the Jetson
+
+            if self._out_rate != AUDIO_RATE:
+                pcm, self._rate_state = audioop.ratecv(pcm, 2, 1, AUDIO_RATE, self._out_rate, self._rate_state)
+            if self._out_channels == 2:
+                pcm = audioop.tostereo(pcm, 2, 1, 1)
+            return pcm
+        except ImportError:
+            import numpy as np
+            from greeter.audio import StreamResampler
+
+            if self._out_rate != AUDIO_RATE:
+                if self._rate_state is None:
+                    self._rate_state = StreamResampler(AUDIO_RATE, self._out_rate)
+                pcm = self._rate_state.process(pcm)
+            if self._out_channels == 2:
+                pcm = np.repeat(np.frombuffer(pcm, dtype="<i2"), 2).astype("<i2").tobytes()
+            return pcm
 
     def start(self, on_mic: Optional[MicCallback]) -> None:
         import sounddevice as sd
 
         if self.use_output:
-            self._out = sd.RawOutputStream(
-                samplerate=AUDIO_RATE, channels=1, dtype="int16", blocksize=320, latency="low",
-                device=self.output_device, callback=self._fill,
-            )
+            self._out = self._open_output(sd)
             self._out.start()
             self._latency = float(self._out.latency)
         if self.use_input and on_mic is not None:
@@ -108,17 +154,19 @@ class SoundDeviceAudio:
 
     def play(self, pcm: bytes) -> None:
         with self._lock:
-            self._buf.extend(pcm)
+            self._buf.extend(self._convert(pcm))
 
     def stop(self) -> None:
         with self._lock:
             self._buf.clear()
+            self._rate_state = None
 
     def playing_until(self) -> float:
         with self._lock:
             if not self._buf:
                 return 0.0
-            return time.monotonic() + len(self._buf) / float(BYTES_PER_S) + self._latency
+            out_bytes_per_s = self._out_rate * SAMPLE_WIDTH * self._out_channels
+            return time.monotonic() + len(self._buf) / float(out_bytes_per_s) + self._latency
 
     def close(self) -> None:
         for stream in (self._in, self._out):
