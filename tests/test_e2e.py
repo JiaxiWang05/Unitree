@@ -276,3 +276,29 @@ def test_spot_ears_hear_speech_over_hall_noise():
     assert any(ears.feed(noise(3000)) for _ in range(10))  # someone speaks into the robot
     loud_hall = SpotEars()
     assert not any(loud_hall.feed(noise(1500)) for _ in range(200))  # a loud but steady hall is learned
+
+
+def test_demo_recording_of_a_full_visit(tmp_path, monkeypatch):
+    """--demo-video: the robot's view, its voice on the same clock, and subtitles of what it said."""
+    import wave
+
+    import greeter.robot.demo as demo_mod
+
+    monkeypatch.setattr(demo_mod, "ffmpeg_exe", lambda: None)  # don't run ffmpeg in the tests
+    demo = demo_mod.DemoRecorder(str(tmp_path / "demo.mp4"))
+    io = MockRobotIO(speaker=False, mic=False)
+    core = RobotCore(io, FakeCamera(green_scene()), FakeDetector(), mock=True, demo=demo)
+    captions = []
+    real_caption = demo.caption
+    monkeypatch.setattr(demo, "caption", lambda who, text: (captions.append((who, text)), real_caption(who, text)))
+
+    async def scenario(app):
+        assert await wait_until(lambda: ("cooldown", "idle") in states(app), 25)
+
+    app, _ = run_in_process(core, scenario, demo_mod.CaptionTee(Recorder(tmp_path / "rec"), demo))
+    assert states(app)[: len(FULL_VISIT)] == FULL_VISIT
+    assert (tmp_path / "demo.mp4").stat().st_size > 10000  # closed when the core stopped
+    with wave.open(str(tmp_path / "demo-robot.wav")) as w:
+        voice = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2")
+    assert np.count_nonzero(voice) > 0.8 * len(io.played) // 2  # everything the robot played is in the track
+    assert ("Robot", "Hey, green top! Come and stand on the green spot and say hi?") in captions

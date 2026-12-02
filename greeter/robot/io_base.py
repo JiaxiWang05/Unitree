@@ -108,6 +108,7 @@ class SoundDeviceAudio:
         self._latency = 0.0
         self._out_rate, self._out_channels = AUDIO_RATE, 1
         self._rate_state = None  # audioop.ratecv state when the speaker can't do 16 kHz
+        self._end = 0.0  # monotonic time the last queued sample leaves the buffer
 
     def _open_output(self, sd):
         """16 kHz mono if the device takes it; else its own rate (many USB DACs: 44.1/48 kHz only), mono or stereo."""
@@ -234,18 +235,22 @@ class SoundDeviceAudio:
     def play(self, pcm: bytes) -> None:
         with self._lock:
             self._buf.extend(self._convert(pcm))
+            self._end = max(self._end, time.monotonic()) + len(pcm) / float(BYTES_PER_S)
 
     def stop(self) -> None:
         with self._lock:
             self._buf.clear()
             self._rate_state = None
+            self._end = time.monotonic()
 
     def playing_until(self) -> float:
+        """When the last queued sample will have left the speaker (may be in the past)."""
         with self._lock:
-            if not self._buf:
-                return 0.0
-            out_bytes_per_s = self._out_rate * SAMPLE_WIDTH * self._out_channels
-            return time.monotonic() + len(self._buf) / float(out_bytes_per_s) + self._latency
+            end = self._end
+            if self._buf:
+                out_bytes_per_s = self._out_rate * SAMPLE_WIDTH * self._out_channels
+                end = max(end, time.monotonic() + len(self._buf) / float(out_bytes_per_s))
+            return end + self._latency
 
     def close(self) -> None:
         for stream in (self._in, self._out):
@@ -266,7 +271,7 @@ class NetSpeaker:
 
     use_input, use_output = False, True
     BLOCK = BYTES_PER_S // 50  # 20 ms
-    LATENCY = 0.25  # the laptop player's buffer, roughly
+    LATENCY = 0.45  # the laptop's aplay buffer (250 ms) plus its sound server, roughly
 
     def __init__(self, address: str) -> None:
         host, _, port = address.rpartition(":")
@@ -275,6 +280,8 @@ class NetSpeaker:
         self._buf = bytearray()
         self._closed = False
         self._thread: Optional[threading.Thread] = None
+        self._end = 0.0  # monotonic time the last queued sample has been sent
+        self.connected = False
 
     def start(self, on_mic: Optional[MicCallback] = None) -> None:
         self._thread = threading.Thread(target=self._run, name="net-speaker", daemon=True)
@@ -297,6 +304,7 @@ class NetSpeaker:
                 continue
             log.info("speaker: streaming to %s:%d", self.host, self.port)
             warned = False
+            self.connected = True
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             next_t = time.monotonic()
             try:
@@ -314,21 +322,30 @@ class NetSpeaker:
             except OSError as exc:
                 log.warning("speaker %s:%d disconnected (%s); retrying", self.host, self.port, exc)
             finally:
+                self.connected = False
                 sock.close()
 
     def play(self, pcm: bytes) -> None:
         with self._lock:
             self._buf.extend(pcm)
+            self._end = max(self._end, time.monotonic()) + len(pcm) / float(BYTES_PER_S)
 
     def stop(self) -> None:
         with self._lock:
             self._buf.clear()
+            self._end = time.monotonic()
 
     def playing_until(self) -> float:
+        """When the laptop will have finished playing what was queued (may be in the past).
+
+        Includes the laptop's own buffer, so the half-duplex mic gate and "done speaking" don't
+        open while the tail of a line is still coming out of the laptop next to the mic.
+        """
         with self._lock:
-            if not self._buf:
-                return 0.0
-            return time.monotonic() + len(self._buf) / float(BYTES_PER_S) + self.LATENCY
+            end = self._end
+            if self._buf:
+                end = max(end, time.monotonic() + len(self._buf) / float(BYTES_PER_S))
+            return end + self.LATENCY
 
     def close(self) -> None:
         self._closed = True

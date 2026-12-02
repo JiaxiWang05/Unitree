@@ -264,7 +264,7 @@ def is_facing(keypoints: Optional[np.ndarray], keypoint_conf: Optional[np.ndarra
             return False
         # chest webcam: the face may be above the picture; judge from the shoulders and torso
         if not _visible(keypoint_conf, (LEFT_SHOULDER, RIGHT_SHOULDER), cfg.keypoint_conf):
-            return None
+            return False  # nothing to judge by (an unknown would still count towards facing time)
         shoulder_y = float(min(keypoints[LEFT_SHOULDER, 1], keypoints[RIGHT_SHOULDER, 1]))
         room = 0.7 * abs(float(keypoints[LEFT_SHOULDER, 0] - keypoints[RIGHT_SHOULDER, 0]))  # head ~0.7 shoulder widths
         if _visible(keypoint_conf, (LEFT_HIP, RIGHT_HIP), cfg.keypoint_conf):

@@ -68,6 +68,7 @@ class RobotCore:
         self.io, self.camera, self.detector = io, camera, detector
         self.demo = demo  # greeter.robot.demo.DemoRecorder: annotated video + audio of the session
         self._noticed_id: Optional[int] = None
+        self._led_rgb: Optional[RGB] = None
         self.scene = Scene(scene_cfg)
         # optional head D435i talk-spot detector: standalone, no matching to webcam tracks
         self.depth = depth
@@ -147,6 +148,7 @@ class RobotCore:
         self.io.stop_playback()
 
     def led(self, rgb: RGB) -> None:
+        self._led_rgb = tuple(rgb)
         self.io.led(rgb)
 
     # --- mic -----------------------------------------------------------------
@@ -213,7 +215,7 @@ class RobotCore:
                 self._noticed_id = person.track_id
             if self.demo is not None:
                 try:
-                    self.demo.frame(frame, detections, snap, self._demo_status(now), now)
+                    self.demo.frame(frame, detections, snap, self._demo_status(now), now, led=self._led_rgb)
                 except Exception:
                     log.exception("demo video failed; stopping it")
                     self.demo.close()
@@ -226,8 +228,8 @@ class RobotCore:
     def _demo_status(self, now: float) -> str:
         if now < self.io.playing_until():
             what = "SPEAKING"
-        elif not self._consumer_triggers:
-            what = "IN CONVERSATION" if self.mic_enabled else "INVITING"
+        elif not self._consumer_triggers:  # a visit is under way
+            what = "LISTENING" if self.mic_enabled else "NOTICED"
         else:
             what = "LOOKING"
         if self._noticed_id is not None:

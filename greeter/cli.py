@@ -295,7 +295,7 @@ def dialogue_config(args: argparse.Namespace):
     return DialogueConfig(max_visit_s=args.max_visit, silence_s=args.silence, invite=args.invite, roam=args.roam)
 
 
-def make_app(link, args):
+def make_app(link, args, demo=None):
     from greeter import clips
     from greeter.dialogue.app import GreeterApp
     from greeter.recorder import NullRecorder, Recorder
@@ -303,6 +303,10 @@ def make_app(link, args):
     chain = providers(args)
     logging.getLogger("greeter").info("providers: %s", " -> ".join(name for name, _ in chain))
     recorder = NullRecorder() if args.no_record else Recorder(Path(args.record_dir))
+    if demo is not None:  # --demo-video: what is said also becomes subtitles
+        from greeter.robot.demo import CaptionTee
+
+        recorder = CaptionTee(recorder, demo)
     return GreeterApp(link, chain, dialogue_config(args), transcripts=not args.no_transcripts, recorder=recorder, clips=clips.load())
 
 
@@ -402,4 +406,4 @@ def main(argv=None) -> None:
 
     require_providers(args)
     core = build_core(args, make_io(args))
-    asyncio.run(run_all_in_one(core, make_app(InProcessLink(core), args)))
+    asyncio.run(run_all_in_one(core, make_app(InProcessLink(core), args, demo=core.demo)))

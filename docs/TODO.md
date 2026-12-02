@@ -78,11 +78,12 @@ Camera decision: **detect with the chest-bracket Brio for now** (`GREETER_MOUNT=
 
 Before the session:
 - [ ] Charge the robot fully (43% on 2 Dec).
-- [ ] Send the progress email to the supervisor and the repair report to Unitree / the dealer (About Robot screenshot with firmware and SN, a video).
+- [ ] Send the progress email to the supervisor and the repair report to Unitree / the dealer: draft in [`notes/build/speaker-fault-report.md`](../notes/build/speaker-fault-report.md) (add the About Robot screenshot with firmware and SN, and a video).
 - [ ] Confirm the speaker purchase with the supervisor (Jabra Speak2 40 or Creative Pebble V3).
 - [ ] Check the OpenRouter key and credit.
 
-In the session:
+In the session, **one command does steps 1–7 and the demo** (asks y/n as it goes, starts the laptop speaker itself, copies the demo back and joins its sound):
+`cd ~/Unitree && git pull && bash scripts/robot-session.sh`. The steps it follows:
 1. [ ] Gantry, power on, cable; `ping 192.168.123.164` until it answers; `cd ~/Unitree && git pull && scripts/deploy.sh unitree@192.168.123.164 --no-service`.
 2. [ ] Terminal 2: `python3 ~/Unitree/scripts/laptop_speaker.py`, laptop next to the robot, volume up.
 3. [ ] Standing test with the chest Brio (chair moved away): walk up facing from 3 m; the log should show NOTICED then "in range and facing". If it still misses, tilt the Brio up a little and check a snapshot.
@@ -94,7 +95,7 @@ In the session:
 9. [ ] Rehearsal as on the open day: robot position, laptop position, volume, visitors' direction.
 10. [ ] Wrap up: results to Claude (TODO / HANDOVER), chat_go off, L2 + B, power off, charge.
 
-Code done after the session (not yet on the robot): no replies before the invitation (mic off from NOTICED until the invitation; only OPEN/CONVERSE/CLOSE reach the model); PortAudio "Expression … failed" lines hidden. Still to do: head camera (later).
+Code done after the session (not yet on the robot; demo recording also run end to end on a laptop with the test clip): demo subtitles of what the robot says and the LED colour on screen; laptop-speaker timing includes the laptop's own buffer (so the mic gate covers the tail of each line); the self-test says whether the laptop speaker is connected and which camera mount is set; no replies before the invitation (mic off from NOTICED until the invitation; only OPEN/CONVERSE/CLOSE reach the model); PortAudio "Expression … failed" lines hidden. Still to do: head camera (later).
 
 ## Next on the robot (in person)
 

@@ -144,6 +144,9 @@ def check_vision(args):
     _, frame = camera.latest()
     camera.stop()
     report("PASS", "camera", "%s: %dx%d" % (source, frame.shape[1], frame.shape[0]))
+    mount = getattr(args, "mount", "chest")
+    report("INFO", "mount", "%s (%s)" % (mount, "a face above the picture is judged from the shoulders and torso"
+                                            if mount == "chest" else "the face must be in the picture"))
     try:
         from greeter.cli import scene_config
         from greeter.robot.detector import PersonDetector
@@ -249,6 +252,14 @@ def check_robot(args) -> None:
         hint = ""
     status = "PASS" if not hint else ("WARN" if "clipping" in hint else "FAIL")
     report(status, "mic", "%d bytes in 3 s from %s, level %.0f dBFS%s" % (len(got), source, level, hint))
+    net = getattr(getattr(io, "_usb", None), "out", None)
+    if net is not None and hasattr(net, "connected"):  # GREETER_SPEAKER_DEVICE=tcp:HOST:PORT
+        where = (args.speaker_device or "")[4:]
+        if net.connected:
+            report("PASS", "speaker", "streaming to the laptop at %s" % where)
+        else:
+            report("FAIL", "speaker", "laptop at %s not reachable: run `python3 ~/Unitree/scripts/laptop_speaker.py` there; "
+                   "if it is running, `sudo ufw allow from 192.168.123.0/24 to any port 5600` on the laptop" % where)
     io.led((255, 255, 255))
     if args.check_sound:
         from greeter import clips

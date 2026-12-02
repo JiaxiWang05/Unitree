@@ -7,7 +7,7 @@ notes in `notes/`.
 ## Start here (new chat, 29 Nov 2026)
 
 - **Deadline:** working on the robot by **5 Dec 2026** (dress rehearsal 3 Dec, [`docs/TEST-PLAN.md`](docs/TEST-PLAN.md)).
-- **2 Dec (session 4):** full scripted visit ran end to end (Brio camera and mic, voice through the laptop: `scripts/laptop_speaker.py`). Robot speaker is a hardware fault. Detection stays on the **chest-bracket Brio** (`GREETER_MOUNT=chest`, faces out of view judged from the torso); head camera later. Demo recording: `--demo-video`. Log: [`notes/build/session-2026-12-02.md`](notes/build/session-2026-12-02.md); next steps: `docs/TODO.md` "Next session (3 Dec rehearsal)".
+- **2 Dec (session 4):** full scripted visit ran end to end (Brio camera and mic, voice through the laptop: `scripts/laptop_speaker.py`). Robot speaker is a hardware fault. Detection stays on the **chest-bracket Brio** (`GREETER_MOUNT=chest`, faces out of view judged from the torso); head camera later. Demo recording: `--demo-video` (robot's view with skeletons, state, LED and subtitles, plus both voices). Tomorrow's session is one command: `bash scripts/robot-session.sh`. Speaker repair draft: `notes/build/speaker-fault-report.md`. Log: [`notes/build/session-2026-12-02.md`](notes/build/session-2026-12-02.md); next steps: `docs/TODO.md` "Next session (3 Dec rehearsal)".
 - **Next thing to do (older plan below):** the next in-person robot session. Its 11-step list is in
   [`docs/TODO.md`](docs/TODO.md), section "Next on the robot (in person)": charge, cable + ssh,
   `sudo apt install -y libportaudio2`, `deploy.sh --no-service`, **`scripts/speaker_test.py`**,

@@ -43,7 +43,8 @@ def test_streams_speech_then_silence_at_audio_rate():
     assert bytes(got[: len(pcm)]) == pcm  # speech first, unchanged
     assert set(got[len(pcm):]) <= {0}  # then silence keeps the player fed
     assert 0.7 * BYTES_PER_S < len(got) < 1.4 * BYTES_PER_S  # paced at about real time
-    assert spk.playing_until() == 0.0
+    # finished on the robot side; the laptop's own buffer is counted on top
+    assert spk.playing_until() < time.monotonic() + NetSpeaker.LATENCY
 
 
 def test_stop_drops_queued_audio():
@@ -51,8 +52,17 @@ def test_stop_drops_queued_audio():
     spk.start(None)
     spk.play(b"\x01\x00" * 1000)
     spk.stop()
-    assert spk.playing_until() == 0.0
+    assert spk.playing_until() <= time.monotonic() + NetSpeaker.LATENCY
+    assert spk.connected is False
     spk.close()
+
+
+def test_playing_until_counts_the_laptop_buffer():
+    spk = NetSpeaker("127.0.0.1:9")
+    t = time.monotonic()
+    spk.play(b"\x00\x00" * (BYTES_PER_S // 2))  # 1 s
+    end = spk.playing_until()
+    assert t + 1.0 + NetSpeaker.LATENCY - 0.05 < end < time.monotonic() + 1.0 + NetSpeaker.LATENCY + 0.05
 
 
 def test_stereo_only_mic_is_mixed_to_mono(monkeypatch):
