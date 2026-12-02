@@ -6,7 +6,11 @@ interface here at all. Only audio and the LED strip.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import logging
+import os
+import sys
 import threading
 import time
 from typing import Callable, Optional, Tuple
@@ -66,6 +70,27 @@ class LatestValueThrottle:
         self._thread.join(timeout=1.0)
 
 
+@contextlib.contextmanager
+def _quiet_stderr():
+    """Hide PortAudio's C-level "Expression ... failed" lines while we try formats that may not fit.
+
+    The Python exception still says what went wrong if every format fails.
+    """
+    try:
+        fd = sys.stderr.fileno()
+    except (AttributeError, ValueError, io.UnsupportedOperation):
+        yield
+        return
+    saved = os.dup(fd)
+    try:
+        with open(os.devnull, "w") as null:
+            os.dup2(null.fileno(), fd)
+            yield
+    finally:
+        os.dup2(saved, fd)
+        os.close(saved)
+
+
 class SoundDeviceAudio:
     """Mic and/or speaker through PortAudio (laptop audio, or a USB mic/DAC on the Jetson).
 
@@ -93,10 +118,11 @@ class SoundDeviceAudio:
         last = None
         for rate, ch in ((AUDIO_RATE, 1), (native, 1), (native, 2), (48000, 2), (44100, 2)):
             try:
-                out = sd.RawOutputStream(
-                    samplerate=rate, channels=ch, dtype="int16", blocksize=max(320, rate // 50), latency="low",
-                    device=self.output_device, callback=self._fill,
-                )
+                with _quiet_stderr():
+                    out = sd.RawOutputStream(
+                        samplerate=rate, channels=ch, dtype="int16", blocksize=max(320, rate // 50), latency="low",
+                        device=self.output_device, callback=self._fill,
+                    )
             except Exception as exc:
                 last = exc
                 continue
@@ -158,10 +184,11 @@ class SoundDeviceAudio:
                 on_mic(self._mic_to_16k_mono(bytes(indata), rate, ch, state))
 
             try:
-                stream = sd.RawInputStream(
-                    samplerate=rate, channels=ch, dtype="int16", blocksize=max(800, rate // 20),
-                    device=self.input_device, callback=callback,
-                )
+                with _quiet_stderr():
+                    stream = sd.RawInputStream(
+                        samplerate=rate, channels=ch, dtype="int16", blocksize=max(800, rate // 20),
+                        device=self.input_device, callback=callback,
+                    )
             except Exception as exc:
                 last = exc
                 continue

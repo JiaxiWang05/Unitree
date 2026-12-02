@@ -16,6 +16,7 @@ from greeter.backends.base import Backend, ProviderDown
 from greeter.backends.spend import METER
 from greeter.dialogue.links import RobotLink
 from greeter.dialogue.machine import (
+    LISTENING_STATES,
     SESSION_STATES,
     AddNote,
     Begin,
@@ -194,7 +195,7 @@ class GreeterApp:
         kind, data = event.kind, event.data
         if kind == "mic":
             self.recorder.mic(data)
-            if self.backend_ready and self.backend is not None and self.dialogue.state in SESSION_STATES:
+            if self.backend_ready and self.backend is not None and self.dialogue.state in LISTENING_STATES:
                 self.stats["mic_bytes"] += len(data)
                 await self.backend.send_audio(data)
                 return

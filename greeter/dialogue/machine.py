@@ -51,6 +51,8 @@ class State(str, Enum):
 
 
 SESSION_STATES = (State.NOTICED, State.BID, State.OPEN, State.CONVERSE, State.CLOSE)
+# the visitor is heard only once invited (or once they started talking on the talk spot)
+LISTENING_STATES = (State.OPEN, State.CONVERSE, State.CLOSE)
 GOODBYE = re.compile(r"\b(good ?bye|bye|see (you|ya)|got(ta)? to go|have to go|i'?m off|cheers,? bye)\b", re.I)
 
 
@@ -226,6 +228,11 @@ class Dialogue:
             self.speech_until, self.turn_done, self.thinking = 0.0, False, False
             cfg = self.cfg
             note = prompts.scene_note(kw.get("distance"), self.group_size, cfg.invite)
+            # mic off until the invitation is out: IDLE may have it on for the talk spot, and the
+            # warm session would otherwise answer whatever bystanders say (2 Dec: "Thank you!" at 3.1 m)
+            if self.spot_listen:
+                self.spot_listen = False
+                a.append(Stream(mic=False, video=False))
             a += [EnableTriggers(False)] + self._led_mode("noticed")
             a += [OpenSession(kw["jpeg"], note), PrepareOpener(kw["jpeg"], prompts.opener_instruction(self.group_size, cfg.invite, cfg.roam))]
         elif state is State.BID:

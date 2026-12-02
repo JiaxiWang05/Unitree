@@ -94,7 +94,7 @@ In the session:
 9. [ ] Rehearsal as on the open day: robot position, laptop position, volume, visitors' direction.
 10. [ ] Wrap up: results to Claude (TODO / HANDOVER), chat_go off, L2 + B, power off, charge.
 
-Code still to do: no replies before the invitation (noticed state); silence the PortAudio "Expression … failed" lines; head camera (later).
+Code done after the session (not yet on the robot): no replies before the invitation (mic off from NOTICED until the invitation; only OPEN/CONVERSE/CLOSE reach the model); PortAudio "Expression … failed" lines hidden. Still to do: head camera (later).
 
 ## Next on the robot (in person)
 

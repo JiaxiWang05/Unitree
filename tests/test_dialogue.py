@@ -444,3 +444,33 @@ def test_walking_stops_talk_spot_listening():
     a = d.on_tracks(walking(snap(p(distance=1.0, at_spot=True))), 1.0)
     assert Stream(mic=True, video=False) not in a
     assert d.on_spot_speech(1.5) == []
+
+
+# --- no replies before the invitation (2 Dec) --------------------------------------
+
+
+def test_notice_turns_off_the_talk_spot_mic():
+    """Someone sits on the talk spot (mic on in IDLE), then a visitor is noticed far away:
+    the warm session must not hear the bystanders before the invitation is out."""
+    d = Dialogue()
+    d.start(0.0)
+    a = d.on_tracks(snap(spot=True), 0.5)
+    assert Stream(mic=True, video=False) in a
+    a = d.on_notice(NOTICE, b"jpeg", 1.0)
+    assert d.state is State.NOTICED and Stream(mic=False, video=False) in a
+    a = ticks(d, 1.1, 1.5, snap(p(distance=3.1, facing_for=0.0), spot=True))
+    assert Stream(mic=True, video=False) not in a  # stays off while noticed
+
+
+def test_notice_without_spot_listening_sends_no_extra_stream():
+    d = Dialogue()
+    d.start(0.0)
+    a = d.on_notice(NOTICE, b"jpeg", 1.0)
+    assert not any(isinstance(x, Stream) for x in a)
+
+
+def test_mic_reaches_the_model_only_once_invited():
+    from greeter.dialogue.machine import LISTENING_STATES
+
+    assert State.NOTICED not in LISTENING_STATES and State.BID not in LISTENING_STATES
+    assert State.OPEN in LISTENING_STATES and State.CONVERSE in LISTENING_STATES
