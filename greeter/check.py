@@ -261,9 +261,13 @@ def check_robot(args) -> None:
 
             t = np.arange(8000) / 16000.0
             pcm = int16_to_pcm(float_to_int16(0.3 * np.sin(2 * np.pi * 660 * t)))
+        if (args.speaker_device or "").startswith("tcp:"):
+            time.sleep(1.0)  # let the network speaker connect first
         io.play(pcm)
         time.sleep(len(pcm) / 32000.0 + 1.0)
-        via = "USB speaker '%s'" % args.speaker_device if args.speaker_device else "the robot's speaker (PlayStream)"
+        dev = args.speaker_device or ""
+        via = ("the laptop at %s (is scripts/laptop_speaker.py running?)" % dev[4:] if dev.startswith("tcp:")
+               else "USB speaker '%s'" % dev if dev else "the robot's speaker (PlayStream)")
         report("INFO", "speaker", "played a short line through %s; did you hear it?" % via)
     io.close()
 

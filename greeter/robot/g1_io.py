@@ -12,7 +12,8 @@ namanbansal013/unitree-openai-voice (MIT, (c) 2026 Naman Bansal):
   ``stream_id`` per utterance and ``PlayStop`` for barge-in.
 
 Tier 1 upgrade: ``mic_device`` / ``speaker_device`` switch either side to a USB
-mic (e.g. a Lark M2 receiver) or a USB-C DAC through ALSA/PortAudio.
+mic (e.g. a Lark M2 receiver) or a USB-C DAC through ALSA/PortAudio. ``speaker_device``
+``tcp:HOST:PORT`` streams the voice to ``scripts/laptop_speaker.py`` on another computer.
 
 With ``walk_detect`` it also reads the legs' joint speeds from ``rt/lowstate`` (read only)
 to tell when a team member is walking the robot with the remote (``greeter.robot.motion``).
@@ -31,7 +32,7 @@ import time
 from typing import Optional
 
 from greeter.audio import is_flat
-from greeter.robot.io_base import BYTES_PER_S, RGB, MicCallback, RobotIO, SoundDeviceAudio
+from greeter.robot.io_base import BYTES_PER_S, RGB, MicCallback, NetSpeaker, RobotIO, SoundDeviceAudio, SplitAudio
 
 log = logging.getLogger(__name__)
 
@@ -101,7 +102,10 @@ class G1RobotIO(RobotIO):
 
         self.local_ip = local_ip
         self._usb = None
-        if mic_device or speaker_device:
+        if speaker_device and speaker_device.startswith("tcp:"):  # robot speaker broken: play on the laptop
+            mic = SoundDeviceAudio(mic_device, None, use_input=True, use_output=False) if mic_device else None
+            self._usb = SplitAudio(mic, NetSpeaker(speaker_device[4:]))
+        elif mic_device or speaker_device:
             self._usb = SoundDeviceAudio(mic_device, speaker_device, use_input=bool(mic_device), use_output=bool(speaker_device))
         self._chunk_bytes = int(chunk_s * BYTES_PER_S) & ~1
         self._max_lead = max_lead_s

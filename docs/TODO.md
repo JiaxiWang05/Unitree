@@ -68,7 +68,8 @@ From the session transcript; the full `~/g1-session-logs/session-20261202-1610.l
 
 1. Unitree app: voice assistant to **wake-up mode** (Device > Data > Audio > Voice assistant), and in Device > Service Status check that the voice/audio service is running (switching off chat_go is fine, but not the service that owns the speaker). Re-run `scripts/speaker_test.py`, watching the head light.
 2. Firmware version in the app (About Robot); ask the lab whether the speaker ever worked, and Unitree support if not.
-3. **Plan for 5 Dec: a USB speaker** plugged into the neck panel. Any USB audio device works: a USB speaker, a USB speakerphone, or a USB-C-to-3.5 mm adapter with a powered speaker. Bluetooth does not. `python -m sounddevice` must list it, then `GREETER_SPEAKER_DEVICE=<part of its name>` in `greeter.env` and `--check --check-sound`. Devices that only take 44.1/48 kHz or stereo are converted automatically (since 2 Dec).
+3. **Today, no new hardware: the laptop's speakers.** `python3 scripts/laptop_speaker.py` on the lab laptop, `GREETER_SPEAKER_DEVICE=tcp:192.168.123.99:5600` on the robot: the robot streams its voice over the cable and the laptop plays it. Needs the cable (or the same network) and the laptop next to the robot.
+4. **Plan for 5 Dec: a USB speaker** plugged into the neck panel. Any USB audio device works: a USB speaker, a USB speakerphone, or a USB-C-to-3.5 mm adapter with a powered speaker. Bluetooth does not. `python -m sounddevice` must list it, then `GREETER_SPEAKER_DEVICE=<part of its name>` in `greeter.env` and `--check --check-sound`. Devices that only take 44.1/48 kHz or stereo are converted automatically (since 2 Dec).
 
 ## Next on the robot (in person)
 

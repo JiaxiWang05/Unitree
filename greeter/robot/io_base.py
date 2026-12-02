@@ -175,6 +175,117 @@ class SoundDeviceAudio:
                 stream.close()
 
 
+class NetSpeaker:
+    """Speaker on another computer: streams 16 kHz mono s16le over TCP in real time.
+
+    For a robot whose own speaker is silent: ``GREETER_SPEAKER_DEVICE=tcp:192.168.123.99:5600``
+    and ``python3 scripts/laptop_speaker.py`` on the laptop, which plays it through the laptop's
+    speakers. Sends 20 ms blocks at the audio rate, silence when there is nothing to say, so
+    the laptop's player never runs dry; reconnects every 2 s if the laptop isn't listening
+    (audio is dropped meanwhile).
+    """
+
+    use_input, use_output = False, True
+    BLOCK = BYTES_PER_S // 50  # 20 ms
+    LATENCY = 0.25  # the laptop player's buffer, roughly
+
+    def __init__(self, address: str) -> None:
+        host, _, port = address.rpartition(":")
+        self.host, self.port = host or "192.168.123.99", int(port)
+        self._lock = threading.Lock()
+        self._buf = bytearray()
+        self._closed = False
+        self._thread: Optional[threading.Thread] = None
+
+    def start(self, on_mic: Optional[MicCallback] = None) -> None:
+        self._thread = threading.Thread(target=self._run, name="net-speaker", daemon=True)
+        self._thread.start()
+
+    def _run(self) -> None:
+        import socket
+
+        warned = False
+        while not self._closed:
+            try:
+                sock = socket.create_connection((self.host, self.port), timeout=2.0)
+            except OSError as exc:
+                if not warned:
+                    log.warning("speaker %s:%d not reachable (%s); is scripts/laptop_speaker.py running?", self.host, self.port, exc)
+                    warned = True
+                with self._lock:
+                    self._buf.clear()
+                time.sleep(2.0)
+                continue
+            log.info("speaker: streaming to %s:%d", self.host, self.port)
+            warned = False
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            next_t = time.monotonic()
+            try:
+                while not self._closed:
+                    with self._lock:
+                        block = bytes(self._buf[: self.BLOCK])
+                        del self._buf[: self.BLOCK]
+                    sock.sendall(block + b"\x00" * (self.BLOCK - len(block)))
+                    next_t += 0.02
+                    delay = next_t - time.monotonic()
+                    if delay > 0:
+                        time.sleep(delay)
+                    elif delay < -0.5:
+                        next_t = time.monotonic()  # fell behind (laptop slow to read): resync
+            except OSError as exc:
+                log.warning("speaker %s:%d disconnected (%s); retrying", self.host, self.port, exc)
+            finally:
+                sock.close()
+
+    def play(self, pcm: bytes) -> None:
+        with self._lock:
+            self._buf.extend(pcm)
+
+    def stop(self) -> None:
+        with self._lock:
+            self._buf.clear()
+
+    def playing_until(self) -> float:
+        with self._lock:
+            if not self._buf:
+                return 0.0
+            return time.monotonic() + len(self._buf) / float(BYTES_PER_S) + self.LATENCY
+
+    def close(self) -> None:
+        self._closed = True
+        if self._thread is not None:
+            self._thread.join(timeout=1.0)
+
+
+class SplitAudio:
+    """A USB mic (or none) plus a separate output, with SoundDeviceAudio's interface."""
+
+    use_output = True
+
+    def __init__(self, mic: Optional[SoundDeviceAudio], out) -> None:
+        self.mic, self.out = mic, out
+        self.use_input = mic is not None
+
+    def start(self, on_mic: Optional[MicCallback]) -> None:
+        if self.mic is not None and on_mic is not None:
+            self.mic.start(on_mic)
+        self.out.start(None)
+
+    def play(self, pcm: bytes) -> None:
+        self.out.play(pcm)
+
+    def stop(self) -> None:
+        self.out.stop()
+
+    def playing_until(self) -> float:
+        return self.out.playing_until()
+
+    def close(self) -> None:
+        if self.mic is not None:
+            self.mic.close()
+        self.out.close()
+
+
 class RobotIO:
     """Speaker, mic and LED. Subclasses implement the ``_``-prefixed hooks.
 
