@@ -50,6 +50,24 @@ Things only a real key will show (check on the first turn):
 
 **Data protection:** `qwen/qwen3.8-omni-flash` has one provider, Alibaba, with data centres in Singapore and China, and no zero-data-retention option. If the ethics or data-protection review requires zero data retention (an OpenRouter privacy setting), Qwen cannot be used; use Gemini 3.8 Flash (Google Vertex) instead: `GREETER_OPENROUTER_MODEL=google/gemini-3.8-flash`.
 
+## Done on 2 December (session 4)
+
+From the session transcript; the full `~/g1-session-logs/session-20261202-1610.log` is on the lab laptop.
+
+- **Network:** `robot-session.sh` first stopped at "Robot not reachable". The cable and `g1` on `enp213s0` were right all along: the robot's computer was still booting and answered ping after about 30 s. (Moving `g1` to `enp130s0` on the way was a wrong guess and was undone.) The script now waits up to 3 minutes and warns if `g1`'s port has no cable.
+- **Deploy:** the code is up to date and all 16 clips are present. The log said "deploy: FAILED" only because `install.sh` exits 4 when its self-test lists to-dos (no key, robot mic zeros); the script now reports that as OK with to-dos.
+- **Speaker test:** every call returned 0 (`SetVolume(70)` moved the volume from 50 to 70; `LedControl` x4, `TtsMaker`, `PlayStream` [0,0,0,0,0]), but **nothing was heard: neither the robot's own TtsMaker voice nor our clip**. The head light change was **not seen** (asked to re-run; still no sound). So this is not our audio path: the robot's voice service accepts commands but neither speaks nor (apparently) lights up.
+- **Brio mic works in the program:** `--check` shows `PASS mic ... from USB mic 'BRIO', level -43 dBFS`. The built-in mic still sends zeros; the self-test says to set the voice assistant to wake-up mode.
+- **Calibration is wrong, redo it:** shoulder width 257 / 241 / 276 px at 1 / 2 / 3 m (it should roughly halve from 1 to 2 m), so the camera measured someone else, probably the person at the laptop. `GREETER_DIST_K=481` is not trustworthy. Redo with one person in view, after the Brio is in its final place.
+- **Talk spot reported occupied with no person:** the depth camera sees something in front of the robot (gantry, box?). Clear it or check before a visit.
+- Robot clock about 100 s behind the laptop (tar "in the future" warnings): harmless.
+
+### Speaker: what to try next
+
+1. Unitree app: voice assistant to **wake-up mode** (Device > Data > Audio > Voice assistant), and in Device > Service Status check that the voice/audio service is running (switching off chat_go is fine, but not the service that owns the speaker). Re-run `scripts/speaker_test.py`, watching the head light.
+2. Firmware version in the app (About Robot); ask the lab whether the speaker ever worked, and Unitree support if not.
+3. Fallback, no code change needed: a **USB speaker** (USB audio, not Bluetooth-only or 3.5 mm-only) plugged into the neck panel; `python -m sounddevice` must list it, then `GREETER_SPEAKER_DEVICE=<part of its name>` in `greeter.env`. Buy one now as insurance for 5 Dec.
+
 ## Next on the robot (in person)
 
 Bring: the lab Ubuntu laptop, Ethernet cable, robot remote (charged), Brio and its USB-C cable, Blu Tack and tape, floor tape and a tape measure, headphones. Done on 25 Nov and not repeated: TensorRT engine (loads fine), voice lines (valid).

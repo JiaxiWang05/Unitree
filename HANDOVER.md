@@ -99,6 +99,14 @@ Next: finish `deploy.sh`, then the self-test, speaker and mic.
 error, and **the built-in mic sends only zeros**. The robot also joined the lab Wi-Fi itself
 (wlan0), so it has internet without the laptop. Its copy of the code is behind: run `deploy.sh`.
 
+**Fourth robot session (2 Dec 2026):** deploy done (code current, 16 clips). **Brio mic PASS in
+the program** (`GREETER_MIC_DEVICE=BRIO`, -43 dBFS). **Speaker test: every SDK call returns 0
+but nothing is heard, neither TtsMaker nor our clip, and the head light change was not seen**,
+so the problem is the robot's voice service or speaker, not our audio path. Next: wake-up mode
+and the voice service in the app, then a USB speaker (`GREETER_SPEAKER_DEVICE`) as the fallback.
+The distance calibration that day is wrong (someone else in view): redo it. Details in
+[`docs/TODO.md`](docs/TODO.md), "Done on 2 December".
+
 **Hardware:** the Logitech Brio 4K for Business (960-001746) has arrived and works on the robot
 (`/dev/v4l/by-id/usb-046d_Logitech_BRIO_BC9F0E13-video-index0`). The head arch v2 is ready to print but not printed
 or fitted.
@@ -116,8 +124,10 @@ or fitted.
 | The robot switched off mid-install | Battery ran out | Charge first. All 16 voice lines were made on the laptop instead |
 | The self-test crashed with `EOFError` | `recorded.wav` was 0 bytes (made when the battery died) | Replaced by hand; `clips.load` now skips a broken clip |
 | Commands typed in the wrong place | Laptop and robot terminals look alike | Check the prompt: `adaptive@...` is the laptop, `unitree@ubuntu` the robot |
-| **Speaker silent (open)** | Not known: `PlayStream` returns no error | `scripts/speaker_test.py` on the robot: LED, then the robot's own TtsMaker voice, then our PlayStream, each with its return code. TtsMaker silent too = robot speaker, volume or voice service (ask the lab or Unitree; check the voice service firmware in the app, About Robot). TtsMaker heard but not ours = our audio path. A USB speaker also works: `GREETER_SPEAKER_DEVICE` |
-| **Built-in mic sends zeros (open)** | Wake-up mode (remote L1 + L2) not confirmed; L1 + L2 toggles, so pressing it again turns it off | Use the Brio's mic instead: `GREETER_MIC_DEVICE=BRIO` (see below) |
+| **Speaker silent (open)** | Not our audio path: on 2 Dec TtsMaker and PlayStream both return 0 and neither is heard; LED change not seen. Voice service off, or speaker hardware | `scripts/speaker_test.py` on the robot: LED, then the robot's own TtsMaker voice, then our PlayStream, each with its return code. TtsMaker silent too = robot speaker, volume or voice service (ask the lab or Unitree; check the voice service firmware in the app, About Robot). TtsMaker heard but not ours = our audio path. A USB speaker also works: `GREETER_SPEAKER_DEVICE` |
+| **Built-in mic sends zeros (open)** | Wake-up mode (remote L1 + L2) not confirmed; L1 + L2 toggles, so pressing it again turns it off | Use the Brio's mic instead: `GREETER_MIC_DEVICE=BRIO`, **working since 2 Dec** (see below) |
+| "Robot not reachable" at the start of a session | The robot's computer takes 1-2 min to boot after switching on | `robot-session.sh` now waits up to 3 min. `g1` stays on `enp213s0` |
+| "deploy: FAILED" although the code was installed | `install.sh` exits 4 when its self-test lists to-dos (no key, robot mic) | `robot-session.sh` now reports exit 4 as "OK, install left to-dos" |
 
 **Using the Brio's microphone instead of the robot's.** Supported: `GREETER_MIC_DEVICE` in
 `~/.config/g1-greeter/greeter.env` makes the program record from a USB mic through PortAudio

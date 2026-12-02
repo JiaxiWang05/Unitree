@@ -36,9 +36,23 @@ echo "Log: $LOG"
 
 step "1. Network"
 nmcli con up g1 >/dev/null 2>&1 && echo "nmcli: g1 up" || echo "nmcli: could not bring up 'g1' (fine if the cable link is already up)"
-if ! ping -c 2 -W 2 "${HOST#*@}" >/dev/null; then
-  echo "Robot not reachable on ${HOST#*@}. Check the cable and that the robot is on, then run again."; exit 1
+# 'g1 up' only means the laptop side is configured. Warn if its port has no cable while another does.
+DEV=$(nmcli -g GENERAL.DEVICES con show g1 2>/dev/null | head -1)
+if [[ -n $DEV && $(cat /sys/class/net/$DEV/carrier 2>/dev/null) != 1 ]]; then
+  echo "WARNING: 'g1' is on $DEV, which has no cable. Ports with a cable:"
+  for c in /sys/class/net/en*/carrier; do [[ $(cat "$c" 2>/dev/null) == 1 ]] && echo "  $(basename "$(dirname "$c")")"; done
+  echo "  Move the cable, or: sudo nmcli con mod g1 connection.interface-name <port> && nmcli con up g1"
 fi
+# The robot's computer takes 1-2 minutes to boot: keep trying for up to 3 minutes.
+echo "Waiting for the robot at ${HOST#*@} (up to 3 min; it takes 1-2 min after switching on)..."
+for i in $(seq 1 60); do
+  ping -c 1 -W 2 "${HOST#*@}" >/dev/null && break
+  if [[ $i == 60 ]]; then
+    echo "Robot not reachable on ${HOST#*@}. Check the robot is on, the cable at both ends, and the warning above; then run again."; exit 1
+  fi
+  sleep 1
+done
+echo "robot answers ping"
 echo "Log in to the robot (type its password if asked):"
 "${SSH[@]}" -fN "$HOST" || { echo "ssh failed"; exit 1; }
 note "ssh: OK"
@@ -63,11 +77,12 @@ echo "laptop code: $(git -C "$REPO" log --oneline -1)"
 # deploy.sh calls plain `ssh`; this makes it reuse the open connection (no new password).
 ssh() { command ssh -o ControlMaster=auto -o ControlPath="$SOCK" "$@"; }
 export -f ssh; export SOCK
-if bash "$REPO/scripts/deploy.sh" "$HOST" --no-service; then
-  note "deploy: OK"
-else
-  note "deploy: FAILED (scroll up for the error)"
-fi
+bash "$REPO/scripts/deploy.sh" "$HOST" --no-service; rc=$?
+case $rc in
+  0) note "deploy: OK" ;;
+  4) note "deploy: OK, install left to-dos (normal without a key; see 'still to do' above)" ;;
+  *) note "deploy: FAILED with code $rc (scroll up for the error)" ;;
+esac
 
 step "4. Speaker test: watch the head light and LISTEN"
 RUN '.venv/bin/python scripts/speaker_test.py'
