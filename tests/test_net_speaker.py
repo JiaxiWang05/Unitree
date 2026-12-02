@@ -53,3 +53,39 @@ def test_stop_drops_queued_audio():
     spk.stop()
     assert spk.playing_until() == 0.0
     spk.close()
+
+
+def test_stereo_only_mic_is_mixed_to_mono(monkeypatch):
+    """The Brio's hw device refuses mono: open stereo and mix down (2 Dec)."""
+    import sys
+    import types
+
+    from greeter.robot.io_base import SoundDeviceAudio
+
+    opened = []
+
+    class Stream:
+        def __init__(self, samplerate, channels, callback, **kw):
+            if channels != 2:
+                raise RuntimeError("Device unavailable")
+            opened.append((samplerate, channels))
+            self.callback = callback
+
+        def start(self):
+            pass
+
+        def stop(self):
+            pass
+
+        def close(self):
+            pass
+
+    sd = types.SimpleNamespace(RawInputStream=Stream, query_devices=lambda d, k: {"default_samplerate": 48000.0})
+    monkeypatch.setitem(sys.modules, "sounddevice", sd)
+    got = []
+    mic = SoundDeviceAudio("BRIO", None, use_input=True, use_output=False)
+    mic.start(got.append)
+    assert opened == [(16000, 2)]
+    # left 1000, right 3000 -> mono 2000
+    mic._in.callback(b"\xe8\x03\xb8\x0b" * 4, 4, None, None)
+    assert got == [b"\xd0\x07" * 4]

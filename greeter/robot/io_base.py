@@ -70,7 +70,8 @@ class SoundDeviceAudio:
     """Mic and/or speaker through PortAudio (laptop audio, or a USB mic/DAC on the Jetson).
 
     16 kHz mono s16le in and out, like the G1's own audio path. A speaker that only takes
-    44.1/48 kHz or stereo (most USB DACs and USB-C headphone adapters) gets converted audio.
+    44.1/48 kHz or stereo (most USB DACs and USB-C headphone adapters) gets converted audio;
+    a mic that only records stereo or at its own rate (the Brio: stereo only) is converted to 16 kHz mono.
     """
 
     def __init__(self, input_device=None, output_device=None, use_input: bool = True, use_output: bool = True) -> None:
@@ -137,11 +138,62 @@ class SoundDeviceAudio:
             self._out.start()
             self._latency = float(self._out.latency)
         if self.use_input and on_mic is not None:
-            self._in = sd.RawInputStream(
-                samplerate=AUDIO_RATE, channels=1, dtype="int16", blocksize=800, device=self.input_device,
-                callback=lambda indata, frames, t, status: on_mic(bytes(indata)),
-            )
+            self._in = self._open_input(sd, on_mic)
             self._in.start()
+
+    def _open_input(self, sd, on_mic: MicCallback):
+        """16 kHz mono if the mic takes it; else stereo and/or its own rate, mixed and resampled to 16 kHz mono.
+
+        The Brio's ALSA hw device, for one, records stereo only ("Channels count non available" for mono).
+        """
+        try:
+            native = int(sd.query_devices(self.input_device, "input")["default_samplerate"])
+        except Exception:
+            native = 48000
+        last = None
+        for rate, ch in ((AUDIO_RATE, 1), (AUDIO_RATE, 2), (native, 1), (native, 2), (48000, 2)):
+            state = {"ratecv": None}
+
+            def callback(indata, frames, t, status, rate=rate, ch=ch, state=state):
+                on_mic(self._mic_to_16k_mono(bytes(indata), rate, ch, state))
+
+            try:
+                stream = sd.RawInputStream(
+                    samplerate=rate, channels=ch, dtype="int16", blocksize=max(800, rate // 20),
+                    device=self.input_device, callback=callback,
+                )
+            except Exception as exc:
+                last = exc
+                continue
+            if (rate, ch) != (AUDIO_RATE, 1):
+                log.info("mic %r: recording at %d Hz, %d channel(s), converted to 16 kHz mono", self.input_device, rate, ch)
+            return stream
+        raise last if last is not None else RuntimeError("cannot open mic %r" % (self.input_device,))
+
+    @staticmethod
+    def _mic_to_16k_mono(pcm: bytes, rate: int, ch: int, state: dict) -> bytes:
+        if ch == 2:
+            try:
+                import audioop
+
+                pcm = audioop.tomono(pcm, 2, 0.5, 0.5)
+            except ImportError:
+                import numpy as np
+
+                x = np.frombuffer(pcm, dtype="<i2").reshape(-1, 2).astype(np.int32)
+                pcm = ((x[:, 0] + x[:, 1]) // 2).astype("<i2").tobytes()
+        if rate != AUDIO_RATE:
+            try:
+                import audioop
+
+                pcm, state["ratecv"] = audioop.ratecv(pcm, 2, 1, rate, AUDIO_RATE, state["ratecv"])
+            except ImportError:
+                from greeter.audio import StreamResampler
+
+                if state["ratecv"] is None:
+                    state["ratecv"] = StreamResampler(rate, AUDIO_RATE)
+                pcm = state["ratecv"].process(pcm)
+        return pcm
 
     def _fill(self, outdata, frames, time_info, status) -> None:
         n = len(outdata)
