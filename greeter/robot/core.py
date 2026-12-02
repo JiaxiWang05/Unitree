@@ -63,8 +63,11 @@ class RobotCore:
         depth=None,
         spot_cfg: Optional[SpotConfig] = None,
         depth_pose: Optional[CameraPose] = None,
+        demo=None,
     ) -> None:
         self.io, self.camera, self.detector = io, camera, detector
+        self.demo = demo  # greeter.robot.demo.DemoRecorder: annotated video + audio of the session
+        self._noticed_id: Optional[int] = None
         self.scene = Scene(scene_cfg)
         # optional head D435i talk-spot detector: standalone, no matching to webcam tracks
         self.depth = depth
@@ -122,6 +125,8 @@ class RobotCore:
         self._refresh()
 
     def release(self, track_id: int) -> None:
+        if self._noticed_id == track_id:
+            self._noticed_id = None
         self.scene.release(track_id)
 
     def set_stream(self, mic: Optional[bool] = None, video: Optional[bool] = None) -> None:
@@ -134,6 +139,8 @@ class RobotCore:
             log.info("streaming mic=%s video=%s", self.mic_enabled, self.video_enabled)
 
     def play(self, pcm: bytes) -> None:
+        if self.demo is not None:
+            self.demo.robot_audio(pcm)
         self.io.play(pcm)
 
     def stop_audio(self) -> None:
@@ -144,6 +151,8 @@ class RobotCore:
 
     # --- mic -----------------------------------------------------------------
     def _on_mic_threadsafe(self, pcm: bytes) -> None:
+        if self.demo is not None:
+            self.demo.mic_audio(pcm)
         if self.loop is not None and self.mic_enabled:
             self.loop.call_soon_threadsafe(self._on_mic, pcm)
 
@@ -200,10 +209,30 @@ class RobotCore:
                         },
                     )
                 )
+            if person is not None:
+                self._noticed_id = person.track_id
+            if self.demo is not None:
+                try:
+                    self.demo.frame(frame, detections, snap, self._demo_status(now), now)
+                except Exception:
+                    log.exception("demo video failed; stopping it")
+                    self.demo.close()
+                    self.demo = None
             if now - last_tracks >= self.tracks_interval_s:
                 last_tracks = now
                 self._deliver_threadsafe(RobotEvent("tracks", snap.to_dict()))
             time.sleep(max(0.0, self.detect_period - (time.monotonic() - t0)))
+
+    def _demo_status(self, now: float) -> str:
+        if now < self.io.playing_until():
+            what = "SPEAKING"
+        elif not self._consumer_triggers:
+            what = "IN CONVERSATION" if self.mic_enabled else "INVITING"
+        else:
+            what = "LOOKING"
+        if self._noticed_id is not None:
+            what += "  (target #%d)" % self._noticed_id
+        return what
 
     def _depth_loop(self) -> None:
         last_seq, was = -1, (False, False)
@@ -286,3 +315,5 @@ class RobotCore:
                 self.depth.stop()
             self.io.close()
             self.camera.stop()
+            if self.demo is not None:
+                self.demo.close()

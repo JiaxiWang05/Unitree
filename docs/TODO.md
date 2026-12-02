@@ -71,6 +71,31 @@ From the session transcript; the full `~/g1-session-logs/session-20261202-1610.l
 3. **Today, no new hardware: the laptop's speakers.** `python3 scripts/laptop_speaker.py` on the lab laptop, `GREETER_SPEAKER_DEVICE=tcp:192.168.123.99:5600` on the robot: the robot streams its voice over the cable and the laptop plays it. Needs the cable (or the same network) and the laptop next to the robot.
 4. **Plan for 5 Dec: a USB speaker** plugged into the neck panel. Any USB audio device works: a USB speaker, a USB speakerphone, or a USB-C-to-3.5 mm adapter with a powered speaker. Bluetooth does not. `python -m sounddevice` must list it, then `GREETER_SPEAKER_DEVICE=<part of its name>` in `greeter.env` and `--check --check-sound`. Devices that only take 44.1/48 kHz or stereo are converted automatically (since 2 Dec).
 
+## Next session (3 Dec rehearsal)
+
+Full log of 2 Dec: [`notes/build/session-2026-12-02.md`](../notes/build/session-2026-12-02.md).
+Camera decision: **detect with the chest-bracket Brio for now** (`GREETER_MOUNT=chest`, the default); head camera later.
+
+Before the session:
+- [ ] Charge the robot fully (43% on 2 Dec).
+- [ ] Send the progress email to the supervisor and the repair report to Unitree / the dealer (About Robot screenshot with firmware and SN, a video).
+- [ ] Confirm the speaker purchase with the supervisor (Jabra Speak2 40 or Creative Pebble V3).
+- [ ] Check the OpenRouter key and credit.
+
+In the session:
+1. [ ] Gantry, power on, cable; `ping 192.168.123.164` until it answers; `cd ~/Unitree && git pull && scripts/deploy.sh unitree@192.168.123.164 --no-service`.
+2. [ ] Terminal 2: `python3 ~/Unitree/scripts/laptop_speaker.py`, laptop next to the robot, volume up.
+3. [ ] Standing test with the chest Brio (chair moved away): walk up facing from 3 m; the log should show NOTICED then "in range and facing". If it still misses, tilt the Brio up a little and check a snapshot.
+4. [ ] Recalibrate with one person in view: `calibrate --stand-at 1 2 3`.
+5. [ ] Self-test: `--check --check-sound --scripted` (mic PASS, "Hello" from the laptop).
+6. [ ] Visitor tests, standing: walk up facing (invite + reply); walk past side-on (no invite); walk away mid-chat (quick goodbye); stand at 2 m (distance near 2.0).
+7. [ ] **Demo from the robot's point of view:** `.venv/bin/python -m greeter --scripted --demo-video ~/demo.mp4`, one or two visits, Ctrl-C. Copy `~/demo*.mp4` and `~/demo-*.wav` to the laptop (`scp`), and if `demo-final.mp4` is missing run the ffmpeg command from the log there.
+8. [ ] Real dialogue if the key is ready.
+9. [ ] Rehearsal as on the open day: robot position, laptop position, volume, visitors' direction.
+10. [ ] Wrap up: results to Claude (TODO / HANDOVER), chat_go off, L2 + B, power off, charge.
+
+Code still to do: no replies before the invitation (noticed state); silence the PortAudio "Expression … failed" lines; head camera (later).
+
 ## Next on the robot (in person)
 
 Bring: the lab Ubuntu laptop, Ethernet cable, robot remote (charged), Brio and its USB-C cable, Blu Tack and tape, floor tape and a tape measure, headphones. Done on 25 Nov and not repeated: TensorRT engine (loads fine), voice lines (valid).

@@ -77,6 +77,11 @@ class SceneConfig:
     inherit_window_s: float = 8.0
     max_remembered: int = 10000
     invite: str = "anyone"  # "anyone": invite whoever is near and interested; "green": only people in green
+    # Where the webcam sits. "chest" (the 3D-printed chest bracket, the original setup): a standing
+    # visitor's face can be above the top of the picture close up, so with no face in view, facing
+    # is judged from the shoulders (front, not back) and the torso angle. "head": the face is needed.
+    mount: str = "chest"
+    hip_shoulder_ratio: float = 0.70  # hip keypoint width / shoulder width, for distance with no shoulders in view
 
 
 @dataclass
@@ -247,11 +252,27 @@ def torso_yaw_deg(keypoints: Optional[np.ndarray], keypoint_conf: Optional[np.nd
 
 
 def is_facing(keypoints: Optional[np.ndarray], keypoint_conf: Optional[np.ndarray], cfg: SceneConfig) -> Optional[bool]:
-    """Nose and both eyes visible, head yaw and shoulder line within the limits, not their back."""
+    """Nose and both eyes visible, head yaw and shoulder line within the limits, not their back.
+
+    With ``mount="chest"`` and no face in view, the shoulders and torso alone decide.
+    """
     if keypoints is None or keypoint_conf is None:
         return None
     yaw = head_yaw_deg(keypoints, keypoint_conf, cfg.keypoint_conf)
-    if yaw is None or abs(yaw) > cfg.max_head_yaw_deg:
+    if yaw is None:
+        if cfg.mount != "chest":
+            return False
+        # chest webcam: the face may be above the picture; judge from the shoulders and torso
+        if not _visible(keypoint_conf, (LEFT_SHOULDER, RIGHT_SHOULDER), cfg.keypoint_conf):
+            return None
+        shoulder_y = float(min(keypoints[LEFT_SHOULDER, 1], keypoints[RIGHT_SHOULDER, 1]))
+        room = 0.7 * abs(float(keypoints[LEFT_SHOULDER, 0] - keypoints[RIGHT_SHOULDER, 0]))  # head ~0.7 shoulder widths
+        if _visible(keypoint_conf, (LEFT_HIP, RIGHT_HIP), cfg.keypoint_conf):
+            hip_y = float(keypoints[LEFT_HIP, 1] + keypoints[RIGHT_HIP, 1]) / 2.0
+            room = max(room, 0.5 * (hip_y - shoulder_y))  # ... or half a torso length
+        if shoulder_y > room:
+            return False  # the head should be in the picture: no face means turned away
+    elif abs(yaw) > cfg.max_head_yaw_deg:
         return False
     if _visible(keypoint_conf, (LEFT_SHOULDER, RIGHT_SHOULDER), cfg.keypoint_conf):
         if keypoints[LEFT_SHOULDER, 0] <= keypoints[RIGHT_SHOULDER, 0]:
@@ -270,7 +291,7 @@ def shoulder_px(keypoints: Optional[np.ndarray], keypoint_conf: Optional[np.ndar
 
 
 def estimate_distance(det: Detection, frame_h: int, cfg: SceneConfig) -> Optional[float]:
-    """Metres to the person: from shoulder width, else from full-body height."""
+    """Metres to the person: from shoulder width, else full-body height, else hip width."""
     width = shoulder_px(det.keypoints, det.keypoint_conf, cfg.keypoint_conf)
     if width is not None:
         return cfg.dist_k / width
@@ -278,6 +299,10 @@ def estimate_distance(det: Detection, frame_h: int, cfg: SceneConfig) -> Optiona
     if y1 > 2 and y2 < frame_h - 2 and y2 - y1 > 10:  # whole body in view
         focal = cfg.dist_k / cfg.shoulder_m
         return focal * PERSON_HEIGHT_M / (y2 - y1)
+    if det.keypoints is not None and _visible(det.keypoint_conf, (LEFT_HIP, RIGHT_HIP), cfg.keypoint_conf):
+        hip = float(np.hypot(*(det.keypoints[LEFT_HIP] - det.keypoints[RIGHT_HIP])))
+        if hip > 2.0:  # shoulders out of view (close to a chest webcam): rougher, from the hips
+            return cfg.dist_k * cfg.hip_shoulder_ratio / hip
     return None
 
 

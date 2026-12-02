@@ -67,6 +67,10 @@ def add_vision_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--min-chroma", type=float, default=20.0, help="CIELAB C* above which a pixel counts as coloured")
     g.add_argument("--dist-k", type=float, default=float(env("GREETER_DIST_K", 160.0)),
                    help="shoulder px x metres; calibrate with python -m greeter.robot.calibrate --stand-at 1 2 3")
+    g.add_argument("--mount", choices=("chest", "head"), default=env("GREETER_MOUNT", "chest"),
+                   help="where the webcam is: chest bracket (face may be out of view close up) or head/arch")
+    g.add_argument("--demo-video", default=env("GREETER_DEMO_VIDEO"),
+                   help="record what the robot sees, with boxes, distance and state, to this .mp4 (plus -robot.wav and -mic.wav)")
     g.add_argument("--depth", choices=("auto", "realsense", "synthetic", "off"), default=env("GREETER_DEPTH", "auto"),
                    help="talk spot from the head D435i depth (auto: on the robot when pyrealsense2 works; off in --mock)")
     g.add_argument("--depth-scenario", choices=("visit", "walkby", "bag", "empty"), default="visit",
@@ -107,6 +111,7 @@ def scene_config(args: argparse.Namespace) -> SceneConfig:
         green=GreenConfig(hue_lo=args.hue[0], hue_hi=args.hue[1], chroma_min=args.min_chroma, min_ratio=args.min_green),
         dist_k=args.dist_k,
         invite=args.invite,
+        mount=getattr(args, "mount", "chest"),
     )
 
 
@@ -275,7 +280,13 @@ def build_core(args: argparse.Namespace, io):
     detector = PersonDetector(args.yolo_model, imgsz=args.imgsz, device=args.device, tracker=args.tracker)
     depth = open_depth_source(args)
     pose = CameraPose(pitch_deg=args.depth_pitch, height_m=args.depth_height)
-    return RobotCore(io, camera, detector, scene_config(args), mock=args.mock, gate_mic=not args.duplex, depth=depth, depth_pose=pose)
+    demo = None
+    if getattr(args, "demo_video", None):
+        from greeter.robot.demo import DemoRecorder
+
+        demo = DemoRecorder(args.demo_video)
+    return RobotCore(io, camera, detector, scene_config(args), mock=args.mock, gate_mic=not args.duplex, depth=depth,
+                     depth_pose=pose, demo=demo)
 
 
 def dialogue_config(args: argparse.Namespace):
