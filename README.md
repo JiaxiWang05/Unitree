@@ -267,9 +267,24 @@ Keys are never kept in the code.
   or funding; the robot passes those to the team.
 - **Walking (`--roam`):** while the robot is being walked, nothing new starts,
   an invitation in progress is dropped, and walking on for 2 s during a chat
-  closes it with a goodbye. "Walking" is the RMS speed of the 12 leg joints
-  from `rt/lowstate`, read only (`greeter/robot/motion.py`); the thresholds
-  still need checking on the robot.
+  closes it with a goodbye. After it stops, noticing waits 1 s more, because
+  people's speeds still carry the robot's own motion. "Walking" is the RMS
+  speed of the 12 leg joints from `rt/lowstate`, or a remote stick pushed past
+  20 %, read only (`greeter/robot/motion.py`); the thresholds still need
+  checking on the robot. The depth talk spot is ignored while walking.
+- **Remote buttons (`--roam`):** the operator holds SELECT with a D-pad key on
+  the Unitree remote. Read from `rt/lowstate` too; nothing is sent to the robot.
+
+  | chord | action |
+  |---|---|
+  | SELECT + UP | invite the nearest person ahead (within 4 m, 1.5 m to either side) now, even while walking. That visit is not dropped or ended by walking; facing isn't needed |
+  | SELECT + DOWN | end the chat with a goodbye, or cancel the invitation in progress |
+  | SELECT + LEFT | pause / restart inviting by itself (the button invite still works) |
+
+  Change them with `GREETER_REMOTE_INVITE`, `GREETER_REMOTE_END`,
+  `GREETER_REMOTE_PAUSE` (e.g. `R1+X`; keys: r1 l1 start select r2 l2 f1 f2 a b
+  x y up right down left). **Check on the robot first** that none of these
+  chords does anything in its own walking mode.
 
 ## How it sees green, distance and facing
 

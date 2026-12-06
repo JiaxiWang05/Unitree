@@ -16,7 +16,7 @@ import logging
 import threading
 import time
 from dataclasses import dataclass
-from typing import Any, Callable, Optional
+from typing import Any, Callable, List, Optional
 
 from greeter.robot.camera import encode_jpeg
 from greeter.robot.depth_spot import CameraPose, DepthSpotDetector, SpotConfig
@@ -30,8 +30,10 @@ log = logging.getLogger(__name__)
 class RobotEvent:
     """``kind`` and ``data``:
 
-    ``notice``    dict: track_id, distance, bbox, green_ratio, group_size, frame_size, jpeg (bytes)
-    ``tracks``    dict: people (list of Person dicts), crowd, spot_occupied, spot_webcam, walking (about 5 Hz)
+    ``notice``    dict: track_id, distance, bbox, green_ratio, group_size, frame_size, manual, jpeg (bytes)
+                  (manual: the operator pressed the remote's invite button)
+    ``tracks``    dict: people (list of Person dicts), crowd, spot_occupied, spot_webcam, walking,
+                  remote (actions such as "end", once each), auto (False: inviting paused) (about 5 Hz)
     ``playback``  "playing" or "idle"
     ``mic``       16 kHz mono s16le bytes (only while mic streaming is on)
     ``video``     JPEG bytes, every ``frame_interval_s`` (only while video streaming is on)
@@ -68,6 +70,7 @@ class RobotCore:
         self.io, self.camera, self.detector = io, camera, detector
         self.demo = demo  # greeter.robot.demo.DemoRecorder: annotated video + audio of the session
         self._noticed_id: Optional[int] = None
+        self._remote_pending: List[str] = []  # remote actions for the dialogue, sent with the next tracks
         self._led_rgb: Optional[RGB] = None
         self.scene = Scene(scene_cfg)
         # optional head D435i talk-spot detector: standalone, no matching to webcam tracks
@@ -190,10 +193,25 @@ class RobotCore:
                 else:  # depth gone for a while: fall back to the webcam's own estimate
                     snap.spot = {"source": "depth", "stale": True}
             snap.walking = self.io.walking()
-            person = self.scene.notice(snap)
+            presses = self.io.remote_presses()
+            if presses:
+                log.info("remote: %s", ", ".join(presses))
+            if "pause" in presses:
+                self.scene.auto = not self.scene.auto
+                log.info("inviting by itself %s (remote)", "on" if self.scene.auto else "paused")
+            snap.auto = self.scene.auto
+            self._remote_pending += [a for a in presses if a == "end"]
+            person = manual = None
+            if "invite" in presses:
+                person = manual = self.scene.invite_ahead(snap)
+                if manual is None:
+                    log.info("remote invite: nobody ahead within %.1f m (or a chat is running)", self.scene.cfg.manual_max_dist)
+            if person is None:
+                person = self.scene.notice(snap)
             if person is not None:
                 log.info(
-                    "NOTICED track %d: green %.0f%%, %.1f m, %s",
+                    "%s track %d: green %.0f%%, %.1f m, %s",
+                    "INVITE (remote)" if manual is not None else "NOTICED",
                     person.track_id, 100 * person.green_ratio, person.distance,
                     "group of %d" % person.group_size if person.group_size > 1 else "alone",
                 )
@@ -206,6 +224,7 @@ class RobotCore:
                             "distance": round(person.distance, 2),
                             "green_ratio": round(person.green_ratio, 3),
                             "group_size": person.group_size,
+                            "manual": manual is not None,
                             "frame_size": [frame.shape[1], frame.shape[0]],
                             "jpeg": encode_jpeg(frame),
                         },
@@ -220,8 +239,9 @@ class RobotCore:
                     log.exception("demo video failed; stopping it")
                     self.demo.close()
                     self.demo = None
-            if now - last_tracks >= self.tracks_interval_s:
+            if now - last_tracks >= self.tracks_interval_s or self._remote_pending:
                 last_tracks = now
+                snap.remote, self._remote_pending = self._remote_pending, []
                 self._deliver_threadsafe(RobotEvent("tracks", snap.to_dict()))
             time.sleep(max(0.0, self.detect_period - (time.monotonic() - t0)))
 

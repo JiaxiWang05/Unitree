@@ -474,3 +474,66 @@ def test_mic_reaches_the_model_only_once_invited():
 
     assert State.NOTICED not in LISTENING_STATES and State.BID not in LISTENING_STATES
     assert State.OPEN in LISTENING_STATES and State.CONVERSE in LISTENING_STATES
+
+
+# --- the remote's buttons (--roam) ----------------------------------------------------
+
+MANUAL = dict(NOTICE, manual=True)
+
+
+def test_remote_invite_starts_even_while_walking_and_is_not_dropped():
+    d = Dialogue(DialogueConfig(roam=True))
+    d.start(0.0)
+    d.on_tracks(walking(snap(p(distance=3.5, facing_for=0.0))), 0.5)
+    d.on_notice(MANUAL, b"j", 1.0)
+    assert d.state is State.NOTICED and d.manual
+    d.on_opener_ready(1.1)
+    ticks(d, 1.0, 1.3, walking(snap(p(distance=3.5, facing_for=0.0))))  # 3.5 m, not facing, walking
+    assert d.state is State.BID
+
+
+def test_a_manual_chat_survives_walking_until_the_end_button():
+    d = Dialogue(DialogueConfig(roam=True))
+    d.start(0.0)
+    d.on_notice(MANUAL, b"j", 1.0)
+    d.on_opener_ready(1.1)
+    ticks(d, 1.0, 1.3, snap(p()))
+    d.on_bot_audio(1.0, 1.3)
+    ticks(d, 1.4, 3.0, snap(p(facing_for=0.0)))
+    d.on_user_activity(3.1)
+    assert d.state is State.CONVERSE
+    ticks(d, 3.2, 8.0, walking(snap(p())))
+    assert d.state is State.CONVERSE  # walked on for 5 s: still talking
+    a = d.on_tracks(dict(walking(snap(p())), remote=["end"]), 8.1)
+    assert d.state is State.CLOSE and ("converse", "close", "ended from the remote") in d.transitions
+    assert SendText(prompts.CLOSE_INSTRUCTION) in a
+    ticks(d, 8.2, 20.0, snap())
+    assert d.state is State.IDLE and not d.manual
+
+
+def test_end_button_cancels_an_invitation():
+    d = bid()
+    d.on_tracks(dict(snap(p()), remote=["end"]), 1.5)
+    assert d.state is State.IDLE and ("bid", "idle", "ended from the remote") in d.transitions
+
+
+def test_end_button_does_nothing_when_idle():
+    d = Dialogue()
+    d.start(0.0)
+    assert d.on_tracks(dict(snap(), remote=["end"]), 1.0) == []
+    assert d.state is State.IDLE
+
+
+def test_remote_invite_works_for_someone_invited_before():
+    d = noticed()
+    d.invited[3] = 0.5
+    d._enter(State.IDLE, 1.2)
+    assert d.on_notice(NOTICE, b"j", 2.0) == []  # automatic: remembered as invited
+    d.on_notice(MANUAL, b"j", 2.1)
+    assert d.state is State.NOTICED
+
+
+def test_the_talk_spot_is_ignored_while_walking():
+    d = opened()
+    ticks(d, 3.1, 3.5, walking(snap(p(facing_for=0.0), spot=True)))
+    assert d.state is not State.CONVERSE or ("open", "converse", "stepped onto the spot") not in d.transitions

@@ -264,13 +264,73 @@ def test_anyone_is_invited_by_default_and_green_mode_needs_green():
 
 
 def test_nobody_is_noticed_while_the_robot_walks():
-    scene = Scene(SceneConfig(notice_min_present_s=0.0))
+    scene = Scene(SceneConfig(notice_min_present_s=0.0, settle_after_walk_s=0.0))
     for i in range(12):
         snap = scene.update(frame_of(person(1)), [person(1)[0]], i * 0.1)
         snap.walking = True
         assert scene.notice(snap) is None
     snap.walking = False
     assert scene.notice(snap).track_id == 1
+
+
+def test_noticing_waits_a_moment_after_the_robot_stops():
+    scene = Scene(SceneConfig(notice_min_present_s=0.0))  # settle_after_walk_s = 1.0
+    t = 0.0
+    for i in range(10):
+        t = i * 0.1
+        snap = scene.update(frame_of(person(1)), [person(1)[0]], t)
+        snap.walking = True
+        scene.notice(snap)
+    found = None
+    while found is None and t < 3.0:
+        t += 0.1
+        snap = scene.update(frame_of(person(1)), [person(1)[0]], t)
+        found = scene.notice(snap)
+    assert found is not None and t >= 0.9 + 1.0 - 1e-6
+
+
+def test_pause_stops_noticing_but_not_the_remote_invite():
+    scene = Scene(SceneConfig(notice_min_present_s=0.0))
+    scene.auto = False
+    snap = None
+    for i in range(12):
+        snap = scene.update(frame_of(person(1)), [person(1)[0]], i * 0.1)
+        assert scene.notice(snap) is None
+    assert "auto" not in snap.to_dict()  # the core copies scene.auto into the snapshot; True is left out
+    snap.auto = False
+    assert snap.to_dict()["auto"] is False
+    assert scene.invite_ahead(snap).track_id == 1
+
+
+def test_remote_invite_takes_the_nearest_person_ahead_even_while_walking():
+    scene = Scene(SceneConfig())
+    near, far = person(1, cx=320.0, w=120.0), person(2, cx=330.0, w=80.0)
+    snap = scene.update(frame_of(near, far), [near[0], far[0]], 0.0)  # just appeared, robot walking
+    snap.walking = True
+    assert scene.notice(snap) is None
+    assert scene.invite_ahead(snap).track_id == 1
+    scene.enabled = False  # a chat is running
+    assert scene.invite_ahead(snap) is None
+
+
+def test_remote_invite_ignores_people_off_to_the_side_or_too_far():
+    scene = Scene(SceneConfig())
+    side = person(1, cx=600.0, w=60.0)  # far to the right
+    snap = scene.update(frame_of(side), [side[0]], 0.0)
+    if snap.people[0].x is not None and abs(snap.people[0].x) > scene.cfg.manual_max_x:
+        assert scene.invite_ahead(snap) is None
+    scene2 = Scene(SceneConfig(manual_max_dist=1.0))
+    far = person(2, w=40.0)
+    snap2 = scene2.update(frame_of(far), [far[0]], 0.0)
+    assert scene2.invite_ahead(snap2) is None
+
+
+def test_snapshot_carries_remote_actions_only_when_there_are_some():
+    scene = Scene()
+    snap = scene.update(frame_of(person(1)), [person(1)[0]], 0.0)
+    assert "remote" not in snap.to_dict() and "auto" not in snap.to_dict()
+    snap.remote = ["end"]
+    assert snap.to_dict()["remote"] == ["end"]
 
 
 def test_snapshot_keeps_the_webcam_spot_estimate_for_comparison():

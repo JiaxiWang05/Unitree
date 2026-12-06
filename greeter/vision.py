@@ -82,6 +82,11 @@ class SceneConfig:
     # is judged from the shoulders (front, not back) and the torso angle. "head": the face is needed.
     mount: str = "chest"
     hip_shoulder_ratio: float = 0.70  # hip keypoint width / shoulder width, for distance with no shoulders in view
+    # Walking with the remote (--roam): the camera moves with the robot, so people's speeds are
+    # wrong while it walks and for a moment after; wait this long after it stops before noticing.
+    settle_after_walk_s: float = 1.0
+    manual_max_dist: float = 4.0  # the remote's "invite" button: nearest person ahead within this ...
+    manual_max_x: float = 1.5  # ... and this far to either side
 
 
 @dataclass
@@ -138,6 +143,8 @@ class Snapshot:
     spot: Optional[dict] = None  # depth talk-spot details (greeter.robot.depth_spot.SpotState)
     spot_webcam: bool = False  # the webcam's own estimate, kept even when depth decides (to compare them)
     walking: Optional[bool] = None  # the robot is being walked (None: not measured)
+    remote: List[str] = field(default_factory=list)  # remote actions for the dialogue ("end"), once each
+    auto: bool = True  # inviting by itself (False: paused from the remote)
 
     def get(self, track_id: int) -> Optional[Person]:
         return next((p for p in self.people if p.track_id == track_id), None)
@@ -149,6 +156,10 @@ class Snapshot:
             d["spot"] = self.spot
         if self.walking is not None:
             d["walking"] = self.walking
+        if self.remote:
+            d["remote"] = list(self.remote)
+        if not self.auto:
+            d["auto"] = False
         return d
 
 
@@ -334,6 +345,8 @@ class Scene:
     def __init__(self, cfg: Optional[SceneConfig] = None) -> None:
         self.cfg = cfg or SceneConfig()
         self.enabled = True  # noticing on/off (off while a conversation runs)
+        self.auto = True  # noticing by itself; the remote's "pause" button turns it off and on
+        self._walked_at = float("-inf")  # last frame on which the robot was walking
         self._tracks: Dict[int, _Track] = {}
         self._pairs: Dict[Tuple[int, int], float] = {}
         self._noticed: "OrderedDict[int, None]" = OrderedDict()
@@ -500,11 +513,34 @@ class Scene:
 
     def notice(self, snap: Snapshot) -> Optional[Person]:
         """At most one newly noticeable person per frame (nearest first); marks them."""
-        if not self.enabled or snap.crowd or snap.walking:
+        if snap.walking:
+            self._walked_at = snap.t
             return None
+        if not self.enabled or not self.auto or snap.crowd:
+            return None
+        if snap.t - self._walked_at < self.cfg.settle_after_walk_s:
+            return None  # speeds still carry the robot's own motion
         ready = [p for p in snap.people if not self.was_noticed(p.track_id) and self.noticeable(p)]
         if not ready:
             return None
         best = min(ready, key=lambda p: p.distance)
+        self._mark(best.track_id)
+        return best
+
+    def invite_ahead(self, snap: Snapshot) -> Optional[Person]:
+        """The remote's "invite" button: the nearest person roughly ahead, whatever their speed,
+        whether the robot is walking, or whether they were noticed before (the operator decided)."""
+        if not self.enabled:
+            return None  # a conversation is running
+        cfg = self.cfg
+        ahead = [
+            p for p in snap.people
+            if p.distance is not None and p.distance <= cfg.manual_max_dist
+            and (p.x is None or abs(p.x) <= cfg.manual_max_x)
+            and (p.green or cfg.invite != "green")
+        ]
+        if not ahead:
+            return None
+        best = min(ahead, key=lambda p: p.distance)
         self._mark(best.track_id)
         return best

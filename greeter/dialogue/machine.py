@@ -20,7 +20,9 @@
 
 ``roam``: a team member walks the robot with the Unitree remote. While the robot
 side reports walking, nothing new starts and an invitation in progress is dropped;
-walking on for 2 s during a chat closes it.
+walking on for 2 s during a chat closes it. The remote's buttons (``greeter.robot.motion``)
+override that: "invite" starts an invitation to the person ahead even while walking, and
+that visit is only ended by the visitor, the usual timers or the "end" button.
 
 Pure logic with an explicit ``now``: every input returns a list of actions for
 the runner (``greeter.dialogue.app``). This program never moves the robot.
@@ -162,6 +164,10 @@ class DialogueConfig:
     wrap_after_s: float = 90.0  # tell the model to start wrapping up (0 = off)
     bye_min_visit_s: float = 15.0  # the robot's own goodbye ends the chat after this long
     walk_close_s: float = 2.0  # robot walked on this long during a chat: close it
+    # The remote's "invite" button (--roam): the operator chose this person, so walking doesn't
+    # drop the invitation or end the chat (the "end" button does), and facing isn't required.
+    manual_max_dist: float = 4.0
+    manual_cooldown_s: float = 2.0
 
 
 class Dialogue:
@@ -196,6 +202,7 @@ class Dialogue:
         self.bot_goodbye = False
         self.walking = False
         self.walking_since = 0.0
+        self.manual = False  # this visit started from the remote's invite button
         self._spot_source = "webcam"
         self.session_ended_at = float("-inf")
         self.end_reason = ""
@@ -220,7 +227,7 @@ class Dialogue:
         self.state, self.entered_at = state, now
         a: List[Action] = []
         if state is State.IDLE:
-            self.target_id, self.target, self.thinking = None, {}, False
+            self.target_id, self.target, self.thinking, self.manual = None, {}, False, False
             self.spot_listen = bool(self.snapshot.get("spot_occupied"))
             a += [Stream(mic=self.spot_listen, video=False), EnableTriggers(True)] + self._led_mode("idle")
         elif state is State.NOTICED:
@@ -278,6 +285,8 @@ class Dialogue:
     def _bid_ready(self, now: float) -> bool:
         cfg, t = self.cfg, self.target
         dist = t.get("distance")
+        if self.manual:  # the operator picked them: no facing, crowd or range rule beyond "near enough"
+            return dist is not None and dist <= cfg.manual_max_dist and now - self.last_bid >= cfg.manual_cooldown_s
         return (
             dist is not None
             and cfg.bid_min_dist <= dist <= cfg.bid_max_dist
@@ -318,16 +327,20 @@ class Dialogue:
 
     def on_notice(self, event: Dict[str, Any], jpeg: bytes, now: float) -> List[Action]:
         tid = int(event["track_id"])
-        if self.state is not State.IDLE or self.walking:
+        manual = bool(event.get("manual"))
+        if self.state is not State.IDLE or (self.walking and not manual):
             return [Release(tid)]  # busy: let the robot notice them again later
-        if now - self.invited.get(tid, -1e9) < self.cfg.invited_memory_s:
+        if not manual and now - self.invited.get(tid, -1e9) < self.cfg.invited_memory_s:
             return []
+        self.manual = manual
         self.target_id, self.target_box, self.target_seen = tid, tuple(event.get("bbox") or (0, 0, 0, 0)), now
         self.group_size = int(event.get("group_size") or 1)
         self.target = {"id": tid, "distance": event.get("distance"), "facing_for": 0.0}
         return self._enter(State.NOTICED, now, "noticed at %.1f m" % (event.get("distance") or 0), jpeg=jpeg, distance=event.get("distance"))
 
     def on_tracks(self, snapshot: Dict[str, Any], now: float) -> List[Action]:
+        if snapshot.get("walking") and snapshot.get("spot_occupied"):
+            snapshot = dict(snapshot, spot_occupied=False)  # the floor moves under the camera while walking
         occupied_now = bool(snapshot.get("spot_occupied"))
         spot = snapshot.get("spot") or {}
         source = "depth" if spot.get("source") == "depth" and not spot.get("stale") else "webcam"
@@ -347,7 +360,12 @@ class Dialogue:
             log.info("robot is standing again")
         self.walking = walking
         a: List[Action] = []
-        if walking and self.state in (State.NOTICED, State.BID, State.OPEN):
+        if "end" in (snapshot.get("remote") or ()):
+            if self.state in (State.NOTICED, State.BID, State.OPEN):
+                return self._drop(now, "ended from the remote", release=False)
+            if self.state is State.CONVERSE:
+                return self._enter(State.CLOSE, now, "ended from the remote")
+        if walking and not self.manual and self.state in (State.NOTICED, State.BID, State.OPEN):
             return self._drop(now, "robot walking", release=self.state is State.NOTICED)
         if self.state is State.IDLE:
             occupied = bool(snapshot.get("spot_occupied")) and not walking
@@ -498,7 +516,7 @@ class Dialogue:
                 return self._enter(State.CLOSE, now, "nobody there", spoken=False)
             if self.bot_goodbye and not self.speaking(now):
                 return self._enter(State.CLOSE, now, "robot said goodbye", spoken=False)
-            if self.walking and now - self.walking_since >= cfg.walk_close_s:
+            if self.walking and not self.manual and now - self.walking_since >= cfg.walk_close_s:
                 return self._enter(State.CLOSE, now, "robot walked on")
             if visit >= cfg.max_visit_s:
                 return self._enter(State.CLOSE, now, "4 min cap")

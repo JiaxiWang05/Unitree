@@ -16,7 +16,9 @@ mic (e.g. a Lark M2 receiver) or a USB-C DAC through ALSA/PortAudio. ``speaker_d
 ``tcp:HOST:PORT`` streams the voice to ``scripts/laptop_speaker.py`` on another computer.
 
 With ``walk_detect`` it also reads the legs' joint speeds from ``rt/lowstate`` (read only)
-to tell when a team member is walking the robot with the remote (``greeter.robot.motion``).
+to tell when a team member is walking the robot with the remote (``greeter.robot.motion``), and
+the remote's own keys and sticks from the same message: a pushed stick counts as walking at once,
+and SELECT chords give the operator invite / end / pause buttons.
 
 This module never imports the arm, waist or locomotion clients.
 """
@@ -29,7 +31,7 @@ import socket
 import struct
 import threading
 import time
-from typing import Optional
+from typing import List, Optional
 
 from greeter.audio import is_flat
 from greeter.robot.io_base import BYTES_PER_S, RGB, MicCallback, NetSpeaker, RobotIO, SoundDeviceAudio, SplitAudio
@@ -121,6 +123,9 @@ class G1RobotIO(RobotIO):
             self._subscribe_battery()
         self._walk = None
         self._walk_t = 0.0
+        self._buttons = None
+        self._presses: List[str] = []
+        self._presses_lock = threading.Lock()
         self._low_sub = None
         if walk_detect:
             self._subscribe_lowstate()
@@ -152,21 +157,33 @@ class G1RobotIO(RobotIO):
 
     # --- walk detection (read only) ---------------------------------------
     def _subscribe_lowstate(self) -> None:
-        from greeter.robot.motion import LEG_MOTORS, WalkDetector
+        from greeter.robot.motion import LEG_MOTORS, RemoteButtons, WalkDetector, decode_remote
 
         try:
             from unitree_sdk2py.core.channel import ChannelSubscriber
             from unitree_sdk2py.idl.unitree_hg.msg.dds_ import LowState_
 
             self._walk = WalkDetector()
+            try:
+                self._buttons = RemoteButtons()
+            except ValueError as exc:  # a bad GREETER_REMOTE_* chord: no buttons, walk detection still on
+                log.warning("remote buttons off: %s", exc)
+                self._buttons = None
             count = [0]
 
             def on_low(msg) -> None:
                 count[0] += 1
                 if count[0] % 10:  # ~50 Hz is plenty
                     return
-                self._walk.feed([m.dq for m in msg.motor_state[:LEG_MOTORS]], time.monotonic())
-                self._walk_t = time.monotonic()
+                now = time.monotonic()
+                keys, stick = decode_remote(getattr(msg, "wireless_remote", None) or ())
+                self._walk.feed([m.dq for m in msg.motor_state[:LEG_MOTORS]], now, stick)
+                self._walk_t = now
+                if self._buttons is not None:
+                    fired = self._buttons.feed(keys, now)
+                    if fired:
+                        with self._presses_lock:
+                            self._presses.extend(fired)
 
             self._low_sub = ChannelSubscriber(LOWSTATE_TOPIC, LowState_)
             self._low_sub.Init(on_low, 10)
@@ -179,6 +196,11 @@ class G1RobotIO(RobotIO):
         if self._walk is None or time.monotonic() - self._walk_t > 2.0:
             return None  # off, or no recent leg data
         return self._walk.walking
+
+    def remote_presses(self) -> List[str]:
+        with self._presses_lock:
+            fired, self._presses = self._presses, []
+        return fired
 
     def status(self) -> dict:
         bat = dict(self._battery)

@@ -71,6 +71,15 @@ From the session transcript; the full `~/g1-session-logs/session-20261202-1610.l
 3. **Today, no new hardware: the laptop's speakers.** `python3 scripts/laptop_speaker.py` on the lab laptop, `GREETER_SPEAKER_DEVICE=tcp:192.168.123.99:5600` on the robot: the robot streams its voice over the cable and the laptop plays it. Needs the cable (or the same network) and the laptop next to the robot.
 4. **Plan for 5 Dec: a USB speaker** plugged into the neck panel. Any USB audio device works: a USB speaker, a USB speakerphone, or a USB-C-to-3.5 mm adapter with a powered speaker. Bluetooth does not. `python -m sounddevice` must list it, then `GREETER_SPEAKER_DEVICE=<part of its name>` in `greeter.env` and `--check --check-sound`. Devices that only take 44.1/48 kHz or stereo are converted automatically (since 2 Dec).
 
+## Walking version (code done 6 Dec, not yet on the robot)
+
+`--roam` now has remote buttons (SELECT + UP invite, + DOWN end, + LEFT pause), counts a pushed stick as walking, waits 1 s after stopping before noticing, and ignores the depth talk spot while walking. 220 tests pass (Hamilton). On the robot, robot on the gantry first:
+- [ ] Each SELECT chord does nothing in the robot's own walking mode (watch the robot), and the log shows `remote: invite` / `end` / `pause`.
+- [ ] Walk detection thresholds: standing, stepping in place, walking slowly; log `robot is walking` / `standing again` at the right moments.
+- [ ] Off the gantry, a spotter beside it, remote ready (L2 + B): walk, stop near a team member, check the invitation after the 1 s settle; then SELECT + UP while walking slowly.
+- [ ] Mic noise from the legs while walking (record one chat with `--demo-video`).
+- [ ] Risk assessment updated before it walks among visitors.
+
 ## Next session (3 Dec rehearsal)
 
 Full log of 2 Dec: [`notes/build/session-2026-12-02.md`](../notes/build/session-2026-12-02.md).

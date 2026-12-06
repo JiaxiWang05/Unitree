@@ -146,7 +146,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     d.add_argument("--invite", choices=INVITE_MODES, default=env("GREETER_INVITE", "anyone"),
                    help="anyone (default): invite whoever looks interested; green: only people wearing green")
     d.add_argument("--roam", action="store_true", default=env("GREETER_ROAM") == "1",
-                   help="a team member walks the robot with the Unitree remote: pause invitations while it walks")
+                   help="a team member walks the robot with the Unitree remote: pause invitations while it walks; SELECT+UP/DOWN/LEFT on the remote = invite ahead / end / pause")
     d.add_argument("--max-visit", type=float, default=float(env("GREETER_MAX_VISIT", 240.0)), help="seconds")
     d.add_argument("--silence", type=float, default=float(env("GREETER_SILENCE", 15.0)), help="close after this much silence (0 = never)")
     d.add_argument("--no-transcripts", action="store_true", default=env("GREETER_TRANSCRIPTS") == "0", help="don't print what is said")

@@ -13,7 +13,7 @@ import os
 import sys
 import threading
 import time
-from typing import Callable, Optional, Tuple
+from typing import Callable, List, Optional, Tuple
 
 from greeter.protocol import AUDIO_RATE, SAMPLE_WIDTH
 
@@ -425,3 +425,7 @@ class RobotIO:
     def walking(self) -> Optional[bool]:
         """Whether the robot is being walked right now; None when not measured."""
         return None
+
+    def remote_presses(self) -> List[str]:
+        """Greeter actions pressed on the robot's remote since the last call ("invite", "end", "pause")."""
+        return []
