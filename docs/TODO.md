@@ -71,6 +71,23 @@ From the session transcript; the full `~/g1-session-logs/session-20261202-1610.l
 3. **Today, no new hardware: the laptop's speakers.** `python3 scripts/laptop_speaker.py` on the lab laptop, `GREETER_SPEAKER_DEVICE=tcp:192.168.123.99:5600` on the robot: the robot streams its voice over the cable and the laptop plays it. Needs the cable (or the same network) and the laptop next to the robot.
 4. **Plan for 5 Dec: a USB speaker** plugged into the neck panel. Any USB audio device works: a USB speaker, a USB speakerphone, or a USB-C-to-3.5 mm adapter with a powered speaker. Bluetooth does not. `python -m sounddevice` must list it, then `GREETER_SPEAKER_DEVICE=<part of its name>` in `greeter.env` and `--check --check-sound`. Devices that only take 44.1/48 kHz or stereo are converted automatically (since 2 Dec).
 
+## Next session (session 5): one command
+
+`cd ~/Unitree && git pull && bash scripts/robot-session.sh` on the lab laptop. It asks y/n as it goes and saves `~/g1-session-logs/session-<time>.log` plus `trials-<time>.csv`; send both to Claude.
+
+Bring: robot charged, remote, Brio on the chest bracket, **USB speaker** (it must show up as a USB sound card on the robot; Bluetooth won't), Ethernet cable, floor tape and tape measure (marks at 1, 2, 3 m), a second person for the trials, a phone sound-meter app.
+
+What it covers, in order:
+1. [ ] Network, deploy (as before).
+2. [ ] **Speaker**: finds a USB speaker on the robot and asks to use it; if there is none, or it stays silent, switches to this laptop's speakers (`laptop_speaker.py`). Loudness at 1 m, if you have a meter app.
+3. [ ] Self-test with sound.
+4. [ ] **Walking version on the gantry** (`--roam`): SELECT+UP/DOWN/LEFT do nothing to the robot itself and the greeter logs them; walk detection sees stepping and standing again.
+5. [ ] Standing visitors with the chest-camera facing rule (invite / walk past / walk away / no early reply).
+6. [ ] **A1 detection trials for the paper**: 5 types (approach, pass, look, back, pair) x 5 trials, start/end times on the robot's clock, demo video and recordings copied back.
+7. [ ] Calibration with one person in view.
+8. [ ] Live AI chat if an OpenRouter key is stored (felt reply delay, fees question, clothing in the opener).
+9. [ ] Demo video.
+
 ## Walking version (code done 6 Dec, not yet on the robot)
 
 `--roam` now has remote buttons (SELECT + UP invite, + DOWN end, + LEFT pause), counts a pushed stick as walking, waits 1 s after stopping before noticing, and ignores the depth talk spot while walking. 220 tests pass (Hamilton). On the robot, robot on the gantry first:
