@@ -1,38 +1,56 @@
-# Hand-over: where the G1 Open Day greeter stands (29 Nov 2026)
+# Hand-over: where the G1 Open Day greeter stands (6 Dec 2026)
 
 Read this first in a new chat. It says what exists, what has been checked, what is next and
 which decisions are already made. Details live in `README.md`, the guides in `docs/` and the
-notes in `notes/`.
+notes in `notes/`. Live checklist: [`docs/TODO.md`](docs/TODO.md).
 
-## Start here (new chat, 29 Nov 2026)
+## Start here (new chat, 6 Dec 2026)
 
-- **Deadline:** working on the robot by **5 Dec 2026** (dress rehearsal 3 Dec, [`docs/TEST-PLAN.md`](docs/TEST-PLAN.md)).
-- **2 Dec (session 4):** full scripted visit ran end to end (Brio camera and mic, voice through the laptop: `scripts/laptop_speaker.py`). Robot speaker is a hardware fault. Detection stays on the **chest-bracket Brio** (`GREETER_MOUNT=chest`, faces out of view judged from the torso); head camera later. Demo recording: `--demo-video` (robot's view with skeletons, state, LED and subtitles, plus both voices). Tomorrow's session is one command: `bash scripts/robot-session.sh`. Speaker repair draft: `notes/build/speaker-fault-report.md`. Log: [`notes/build/session-2026-12-02.md`](notes/build/session-2026-12-02.md); next steps: `docs/TODO.md` "Next session (3 Dec rehearsal)".
-- **Next thing to do (older plan below):** the next in-person robot session. Its 11-step list is in
-  [`docs/TODO.md`](docs/TODO.md), section "Next on the robot (in person)": charge, cable + ssh,
-  `sudo apt install -y libportaudio2`, `deploy.sh --no-service`, **`scripts/speaker_test.py`**,
-  **Brio mic** (`GREETER_MIC_DEVICE=BRIO`), Brio on the head with Blu Tack, floor tape + calibrate,
-  `--scripted` visit, OpenRouter key if the credit has arrived.
-- **Two blockers:** the robot's speaker is silent (cause unknown; `speaker_test.py` narrows it
-  down) and its built-in mic sends zeros (use the Brio mic). Everything else on the robot passed
-  on 25 Nov: camera, YOLO with TensorRT, depth camera, SDK.
-- **AI backend:** OpenRouter (cheaper than OpenAI; the team asked for it). Code is in
-  `greeter/backends/openrouter.py` (`GREETER_BACKEND=openrouter`), reviewed against the live API
-  docs and unit-tested with a fake client, **never run with a real key yet**. The school is buying
-  credit: £200 (£100 development, £100 for five Open Days a year), see
-  [`docs/openrouter-budget.xlsx`](docs/openrouter-budget.xlsx). Default model Qwen 3.8 Omni Flash
-  (data processed in Singapore/China, no zero-data-retention; switch to a Gemini model if that matters).
-- **When the user comes back from the robot** they paste terminal output. Read the outputs of
-  `speaker_test.py` (which of LED / TtsMaker / PlayStream was heard, return codes) and the mic check, then
-  update `docs/TODO.md` and this file and push.
+- **Where it stands:** on 2 Dec (session 4) a full scripted visit ran end to end on the robot:
+  Brio camera and mic, robot's voice through the laptop. The robot's own speaker is a
+  **hardware fault**; its built-in mic sends zeros (the Brio mic replaces it). **Live AI dialogue
+  has never run on the robot** (no OpenRouter key yet). No session results after 2 Dec are in the
+  repo; if a 3 Dec rehearsal or the 5 Dec open day happened, ask the user how it went.
+- **Next thing to do: session 5, one command** on the lab laptop:
+  `cd ~/Unitree && git pull && bash scripts/robot-session.sh`. It deploys, picks the speaker (a USB
+  speaker plugged into the robot, else the laptop's speakers), self-tests, checks the walking
+  version on the gantry, runs the standing-visitor test, records **A1 detection trials** for the
+  paper (`~/g1-session-logs/trials-*.csv`), calibrates, runs a live AI chat if a key is stored,
+  and records a demo video. Checklist: `docs/TODO.md`, "Next session (session 5)".
+- **When the user comes back from the robot** they send `session-<time>.log` and `trials-<time>.csv`.
+  Summarise them (A1: invited n of N per trial type), update `docs/TODO.md`, this file and the
+  paper's TODO marks, then push.
+- **New since 2 Dec (code, tested on Hamilton, 220 tests pass; not yet on the robot):**
+  - Walking version for later (`--roam`): a team member walks the robot with the Unitree remote;
+    the program still sends no motion commands. Remote chords read from `rt/lowstate`:
+    **SELECT+UP** invite the person ahead now (even while walking), **SELECT+DOWN** end the chat,
+    **SELECT+LEFT** pause/resume inviting. A pushed stick counts as walking; noticing waits 1 s
+    after the robot stops; the depth talk spot is ignored while walking. Chords changeable with
+    `GREETER_REMOTE_INVITE/_END/_PAUSE`. **Check on the gantry first that no chord clashes with
+    Unitree's own controls**, and update the risk assessment before it walks among visitors.
+  - Session script: USB speaker detection with laptop fallback, roam checks, A1 trials.
+- **Paper:** an HRI 2027 late-breaking report draft exists **outside this repo** (anonymous
+  review, this repo is public): `~/Desktop/PhD/papers/g1-greeter-lbr/` on the user's Mac
+  (`main.tex`, `refs.bib`, `experiment-plan.tex`, Overleaf zip, its own `HANDOVER.md`).
+  Due **8 Dec 2026 23:59 AoE** on PCS. Never copy it into this repo.
+- **AI backend:** OpenRouter (`GREETER_BACKEND=openrouter`, `greeter/backends/openrouter.py`),
+  unit-tested with a fake client, never run with a real key. School budget £200
+  ([`docs/openrouter-budget.xlsx`](docs/openrouter-budget.xlsx)). Default model Qwen 3.8 Omni Flash
+  (data processed in Singapore/China, no zero-data retention; a Gemini model if that matters).
+- **Speaker for the open day:** buy one (Jabra Speak2 40 or Creative Pebble V3 suggested; confirm
+  with the supervisor). Repair report draft for the robot's speaker: `notes/build/speaker-fault-report.md`.
 - **How the user likes to work:** replies in Chinese, short, step by step, commands ready to copy;
   say which machine each command runs on (laptop `adaptive@...`, robot `unitree@ubuntu`). Keep token
-  use low; don't widen scope or redesign without asking. Push to GitHub when asked and log progress
-  in `docs/TODO.md`.
+  use low; don't widen scope or redesign without asking. Push to GitHub and log progress in
+  `docs/TODO.md`. Prefer scripts the user can just run.
 - **Machines:** the user's Mac has the clone `~/Documents/GitHub/Unitree`; the lab Ubuntu laptop has
   `~/Unitree` (deploys from there). Robot Jetson: `unitree@192.168.123.164` by cable (laptop
-  `192.168.123.99`); the robot also joins the lab Wi-Fi itself (wlan0, `192.168.50.207` on 25 Nov).
-  Durham's Hamilton cluster can run the tests when the Mac is slow.
+  `192.168.123.99`); the robot also joins the lab Wi-Fi itself (wlan0). **Tests run on Hamilton**
+  (the Mac's `.venv` has no OpenCV): the user logs in with
+  `ssh -M -S ~/.ssh/cm-hamilton -o ControlPersist=12h tggq61@hamilton8.dur.ac.uk` (they type the
+  password), then copy to `/nobackup/tggq61/Unitree` and `sbatch run_tests.sbatch` there (it loads
+  `module python/3.10.8`, uses `/nobackup/tggq61/envs/g1-greeter-test`, and puts pytest's temp dir on
+  /nobackup because the nodes' local disk is nearly full).
 - **Personal website:** `~/Documents/GitHub/JiaxiWang05.github.io` (`research.html#open-day` links the
   camera mounts page and 3D viewer). Its folder also holds an old copy of this project
   (`greeter/`, `scripts/`, `phd/`...): never commit, publish or deploy those.
@@ -70,7 +88,11 @@ Features: invite anyone or green; groups and two people talking at once; Durham 
 assessment questions handed to staff; polite cut-in after 20 s of non-stop talk; wrap-up at
 90 s; the robot's own goodbye ends a chat; `--duplex` barge-in (off by default); both
 talk-spot answers logged (`python -m greeter.spot_compare`); `--roam` pauses inviting while
-a person walks the robot with the remote (read-only leg-speed detection).
+a person walks the robot with the remote (read-only leg-speed and stick detection) and gives the
+operator remote buttons (invite ahead / end / pause); chest-camera facing rule (`GREETER_MOUNT=chest`);
+`--demo-video` (robot's view with skeletons, state, LED and subtitles, plus both voices); laptop
+speaker over TCP (`scripts/laptop_speaker.py`); USB speakers and mics at any rate or channel count.
+220 tests (6 Dec, Hamilton).
 
 **First robot session (11 Nov 2026), from the session's notes:**
 - Lab setup: robot `G1_06864`; lab Ubuntu laptop `adaptive@adaptive-Recoil-18`, wired port `enp213s0` (NetworkManager connection `g1`, manual `192.168.123.99/24`, no gateway), Wi-Fi `wlp131s0f0`. Passwords are not kept in this repo.
@@ -127,48 +149,46 @@ or fitted.
 | The robot switched off mid-install | Battery ran out | Charge first. All 16 voice lines were made on the laptop instead |
 | The self-test crashed with `EOFError` | `recorded.wav` was 0 bytes (made when the battery died) | Replaced by hand; `clips.load` now skips a broken clip |
 | Commands typed in the wrong place | Laptop and robot terminals look alike | Check the prompt: `adaptive@...` is the laptop, `unitree@ubuntu` the robot |
-| **Speaker silent (open)** | Robot speaker output faulty: on 2 Dec the LED changes and all services are Functional, but TtsMaker and PlayStream (codes 0) are both silent | USB speaker on the neck panel, `GREETER_SPEAKER_DEVICE`. Report to the lab and Unitree | `scripts/speaker_test.py` on the robot: LED, then the robot's own TtsMaker voice, then our PlayStream, each with its return code. TtsMaker silent too = robot speaker, volume or voice service (ask the lab or Unitree; check the voice service firmware in the app, About Robot). TtsMaker heard but not ours = our audio path. A USB speaker also works: `GREETER_SPEAKER_DEVICE` |
+| **Speaker silent (open)** | Robot speaker output faulty: on 2 Dec the LED follows commands and all services are Functional, but the robot's own TtsMaker and our PlayStream (codes 0) are both silent, also after a power cycle | USB speaker on the robot (`GREETER_SPEAKER_DEVICE`, any rate/channels) or the laptop's speakers (`scripts/laptop_speaker.py`, `GREETER_SPEAKER_DEVICE=tcp:192.168.123.99:5600`). Repair report: `notes/build/speaker-fault-report.md` |
 | **Built-in mic sends zeros (open)** | Wake-up mode (remote L1 + L2) not confirmed; L1 + L2 toggles, so pressing it again turns it off | Use the Brio's mic instead: `GREETER_MIC_DEVICE=BRIO`, **working since 2 Dec** (see below) |
 | `FAIL mic cannot open BRIO: Device unavailable` (2 Dec, after a reboot) | The Brio's ALSA hw device records stereo only (`arecord -c 1`: "Channels count non available"); the mic was opened mono | `SoundDeviceAudio` now falls back to stereo and/or the mic's own rate and mixes to 16 kHz mono |
 | "Robot not reachable" at the start of a session | The robot's computer takes 1-2 min to boot after switching on | `robot-session.sh` now waits up to 3 min. `g1` stays on `enp213s0` |
 | "deploy: FAILED" although the code was installed | `install.sh` exits 4 when its self-test lists to-dos (no key, robot mic) | `robot-session.sh` now reports exit 4 as "OK, install left to-dos" |
 
-**Using the Brio's microphone instead of the robot's.** Supported: `GREETER_MIC_DEVICE` in
-`~/.config/g1-greeter/greeter.env` makes the program record from a USB mic through PortAudio
-(`sounddevice`) instead of the robot's multicast stream. On 11 Nov the Brio mic recorded clear
-speech with `arecord`. It has not worked in the program yet because the pieces were not all on the
-robot: `setup-jetson.sh` ran from a laptop copy older than the change that installs
-`libportaudio2`, so `sounddevice` cannot load PortAudio, and the robot's runtime is behind. To set it up:
-1. `sudo apt install -y libportaudio2` on the robot (it has internet), then run `deploy.sh` from the laptop.
-2. `cd ~/g1-greeter && .venv/bin/python -m sounddevice` must list a device with `BRIO` in its name.
-3. Add `GREETER_MIC_DEVICE=BRIO` to the settings file; `--check` should then show `mic PASS` from `USB mic 'BRIO'`.
-The Brio has no speaker, so it cannot replace the robot's speaker; a USB speaker can (`GREETER_SPEAKER_DEVICE`).
+**Using the Brio's microphone instead of the robot's (working since 2 Dec).** `GREETER_MIC_DEVICE=BRIO`
+in `~/.config/g1-greeter/greeter.env` records from the Brio through PortAudio (`libportaudio2` on the
+robot); the Brio is stereo-only, so the program opens it in stereo and mixes to 16 kHz mono (-42 dBFS
+speech on 2 Dec). `robot-session.sh` sets it automatically when `python -m sounddevice` lists a BRIO.
+The Brio has no speaker.
 
 ## Next steps, in order
 
-The detailed checklist, with the problems found on 11 Nov (no `sounddevice` in `install.sh`,
-the service crash-looping without a key, `--scripted` only chiming), is in
-[`docs/TODO.md`](docs/TODO.md). In short:
-
-1. Update the robot's code: `git pull` on the laptop, then `scripts/deploy.sh unitree@192.168.123.164 --no-service`.
-   Then `scripts/speaker_test.py` (speaker) and the Brio mic setup above. Step-by-step list: [`docs/TODO.md`](docs/TODO.md), "Next on the robot".
-2. Self-test without a key: `.venv/bin/python -m greeter --check --check-sound --scripted`,
-   then the full loop with `--scripted`.
-3. Mic: use the Brio's mic (`GREETER_MIC_DEVICE=BRIO`) unless the built-in mic starts working.
-4. Once the school buys the OpenRouter credit (budget: `docs/openrouter-budget.xlsx`), store the key with
-   `scripts/set-api-key.sh unitree@<robot> OPENROUTER_API_KEY` (typed by the user, never pasted into a chat),
-   set `GREETER_BACKEND=openrouter`, then deploy again **without** `--no-service`.
-5. Print the trial feet (PLA) and fit them on the shoulder rings; check whether the rings are
-   fixed or swivel. Then print the arch in PETG and fit it (install animation above).
-6. After moving the Brio to the head, re-run the distance calibration
-   (`python -m greeter.robot.calibrate --stand-at 1 2 3`).
-7. Test on the robot: a 20 s non-stop talker, two people at once, a fees question, a 90 s chat,
-   `--roam` with someone walking it, and an echo test before ever turning on `--duplex`.
-8. Update the risk assessment before the robot walks among visitors.
+1. **Session 5** with `scripts/robot-session.sh` (see "Start here"). Brio stays on the chest bracket.
+2. **OpenRouter key**: when the credit arrives, the user stores it with
+   `scripts/set-api-key.sh unitree@192.168.123.164 OPENROUTER_API_KEY` (typed by the user, never
+   pasted into a chat); the session script then runs a live chat. Measure reply delay.
+3. **Speaker**: buy and test a USB speaker (`GREETER_SPEAKER_DEVICE`); send the repair report.
+4. **Paper evidence (Tier A, lab, no ethics needed)**: A1 detection trials (in the script), A2 distance
+   error, A3 depth talk spot, A4 reply latency (needs timestamps in the event log, not written yet),
+   A5 2 h soak with faults. Plan: `experiment-plan.tex` in the paper folder.
+5. **Ethics application now** (department portal) if the field study (personal vs generic opener at
+   the spring post-offer days and June open days) is to happen; covers 16-17-year-olds and cloud
+   processing. Code to change first: no frame to the cloud before the visitor accepts, study mode
+   without stored frames, prompt not assuming "adult students", opener randomisation
+   (`notes/research/opener-randomisation.patch`).
+6. **Walking version** on the robot: gantry checks (in the script), then off the gantry with a spotter,
+   then the risk assessment before walking among visitors.
+7. Head camera later: print the trial feet (PLA), fit them on the shoulder rings, then the arch (PETG);
+   recalibrate after any camera move (`python -m greeter.robot.calibrate --stand-at 1 2 3`).
+8. Before `--duplex`: echo test. Also still to test on the robot: 20 s talker, two people at once,
+   fees question, 90 s chat.
 
 ## Decisions already made (don't reopen without a reason)
 
 - Invite anyone by default; `--invite green` keeps the original study rule.
+- **Detection stays on the chest-bracket Brio for now** (decided 2 Dec); the head arch comes later.
+- The walking version keeps the no-motion rule: the operator walks the robot with the remote and
+  presses SELECT chords; the program never turns or walks the robot towards anyone.
 - The program sends no motion commands; walking is only ever a person with the remote.
 - Half duplex by default (mic muted while the robot speaks) until the echo test.
 - Brio on the head arch hung from the two shoulder lifting rings (confirmed again on 12 Nov after a trial bracket inside the head was drawn: the arch keeps both the Brio and the built-in depth camera usable; its legs shade about 10° of the lidar on each side). Until the arch is printed, the camera is stuck on top of the head with Blu Tack for standing tests only (docs/TODO.md). Unitree's own head camera
@@ -181,7 +201,9 @@ the service crash-looping without a key, `--scripted` only chiming), is in
 
 - Are the shoulder rings fixed, or do they swivel or wobble?
 - Why does the built-in mic send zeros? (Workaround: the Brio mic.)
-- Why is the robot's speaker silent? (`scripts/speaker_test.py` will narrow it down.)
+- Did the robot's speaker ever work? (Ask the dealer / Unitree with the repair report.)
+- Do any of the SELECT chords do something in the G1's own walking mode? (Session 5 checks.)
+- Did the 3 Dec rehearsal / 5 Dec open day happen, and how did it go? (Not recorded in the repo.)
 - Is the purple test print of the chest bracket PLA? (The final one should be PETG.)
 
 ## Rules for any AI session working on this repo
@@ -193,6 +215,7 @@ the service crash-looping without a key, `--scripted` only chiming), is in
 - Never ask for, paste or commit passwords or API keys; the user types them into prompts.
 - Don't add motion commands; `tests/test_setup.py` fails if any arm, waist or walking client
   is used.
+- Never copy the anonymous paper draft (`~/Desktop/PhD/papers/`) into this public repo.
 
 ## Private links (open only for the user)
 
