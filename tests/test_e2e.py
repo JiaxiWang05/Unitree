@@ -266,6 +266,8 @@ def test_led_colours():
     assert led_colour("thinking", 0) == (255, 140, 0)
     dim, bright = led_colour("idle", 0.0), led_colour("idle", 2.0)
     assert dim[0] == dim[1] == dim[2] and bright[0] > dim[0]  # white breathing
+    on, off = led_colour("noticed", 0.2), led_colour("noticed", 0.7)  # blue blink: unlike white idle or green chat
+    assert on != off and all(c[2] > c[0] and c[2] > c[1] for c in (on, off))
 
 
 def test_spot_ears_hear_speech_over_hall_noise():

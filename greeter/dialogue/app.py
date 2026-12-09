@@ -44,14 +44,18 @@ log = logging.getLogger(__name__)
 Provider = Tuple[str, Callable[[], Backend]]
 
 LED_COLOURS = {
-    "noticed": (120, 255, 120),  # light green
     "listening": (0, 255, 0),  # green
     "thinking": (255, 140, 0),  # amber
     "speaking": (0, 200, 60),
 }
 
 
+NOTICED_BLUE, NOTICED_DIM = (0, 90, 255), (0, 15, 45)
+
+
 def led_colour(mode: str, t: float) -> Tuple[int, int, int]:
+    if mode == "noticed":  # seen someone, opener on its way: blue, blinking once a second
+        return NOTICED_BLUE if t % 1.0 < 0.5 else NOTICED_DIM
     if mode in LED_COLOURS:
         return LED_COLOURS[mode]
     level = 0.15 + 0.85 * (0.5 - 0.5 * math.cos(2 * math.pi * t / 4.0))  # idle: white breathing, 4 s

@@ -3,7 +3,7 @@
 * IDLE      perception only, LED white breathing.
 * NOTICED   someone worth inviting (anyone by default; only people in green with
             ``invite="green"``) within 5 m who isn't walking past: open a warm
-            session and generate the opener in the background (LED light green).
+            session and generate the opener in the background (LED blinks blue).
 * BID       target at 1.2-2.2 m, facing us >= 0.8 s, no crowd, 8 s since the last
             bid, not invited in the last 30 min: play the opener (<= 15 words,
             names something they wear, invites them over). Not ready within 1 s:

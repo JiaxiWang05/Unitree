@@ -29,7 +29,7 @@ design doc.
  │                                                                     │               │
  │ mic (UDP multicast 239.168.123.161:5555) ─► 24 kHz ─► OpenAI Realtime gpt-realtime-2.1│
  │ AudioClient.PlayStream ◄── 16 kHz ◄── reply     (fresh frame at every visitor turn)  │
- │ LedControl: white breathing / light green / green / amber                            │
+ │ LedControl: white breathing / blinking blue / green / amber                           │
  │ recordings/: WAVs, frames, transcripts, detector trace (for tuning)                  │
  └────────────────────────────────────┬────────────────────────────────────────────────┘
                                       │ Wi-Fi: pocket 4G/5G router (or a phone hotspot)
@@ -237,7 +237,7 @@ Keys are never kept in the code.
 | state | LED | what happens | next |
 |---|---|---|---|
 | **IDLE** | white breathing | perception only | someone (in green, with `--invite green`) within 5 m, not walking past (sideways < 0.6 m/s, watched ≥ 1 s), while the robot isn't walking → NOTICED |
-| **NOTICED** | light green | open a warm session and generate the opener *out of band*: `response.create` with `conversation: "none"`, the frame as `input_image` plus a scene note, audio out, ≤ 15 words naming something they wear | target at 1.2–2.2 m **and** facing ≥ 0.8 s **and** no crowd **and** 8 s since the last bid → BID. Left, 20 s without coming closer, or the robot starts walking → IDLE |
+| **NOTICED** | blinking blue | open a warm session and generate the opener *out of band*: `response.create` with `conversation: "none"`, the frame as `input_image` plus a scene note, audio out, ≤ 15 words naming something they wear | target at 1.2–2.2 m **and** facing ≥ 0.8 s **and** no crowd **and** 8 s since the last bid → BID. Left, 20 s without coming closer, or the robot starts walking → IDLE |
 | **BID** | green | play the opener; if it isn't ready within 1 s, play the canned "Hey there! Come and say hi!" ("Hey, you in the green!" with `--invite green`) | invitation played → OPEN |
 | **OPEN** | green | listen | they reply, step onto the talk spot, or keep facing 1.5 s → CONVERSE. Otherwise drop silently; they count as invited for 30 min |
 | **CONVERSE** | green listening / amber thinking | one fresh session per visitor or group, append-only (no item deletes, prompt cache stays warm). A frame goes in at speech start, and again at commit if the scene changed | their goodbye or the robot's own, nobody there for 4 s, someone queued 30 s after 2 min of chat, the 4 min cap, 15 s of silence, or the robot walked on for 2 s → CLOSE |
