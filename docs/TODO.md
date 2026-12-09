@@ -73,6 +73,8 @@ From the session transcript; the full `~/g1-session-logs/session-20261202-1610.l
 
 ## Next session (session 5): one command
 
+**9 Dec:** in the lab now. OpenRouter account and key ready; external speaker plugged into the robot. Before `robot-session.sh`: store the key (`bash scripts/set-api-key.sh unitree@192.168.123.164 OPENROUTER_API_KEY`, typed by the user) and set `GREETER_BACKEND=openrouter`; `--check --check-sound` should pass the key and model lines. Results to come.
+
 `cd ~/Unitree && git pull && bash scripts/robot-session.sh` on the lab laptop. It asks y/n as it goes and saves `~/g1-session-logs/session-<time>.log` plus `trials-<time>.csv`; send both to Claude.
 
 Bring: robot charged, remote, Brio on the chest bracket, **USB speaker** (it must show up as a USB sound card on the robot; Bluetooth won't), Ethernet cable, floor tape and tape measure (marks at 1, 2, 3 m), a second person for the trials, a phone sound-meter app.

@@ -1,10 +1,26 @@
-# Hand-over: where the G1 Open Day greeter stands (6 Dec 2026)
+# Hand-over: where the G1 Open Day greeter stands (9 Dec 2026)
 
 Read this first in a new chat. It says what exists, what has been checked, what is next and
 which decisions are already made. Details live in `README.md`, the guides in `docs/` and the
 notes in `notes/`. Live checklist: [`docs/TODO.md`](docs/TODO.md).
 
-## Start here (new chat, 6 Dec 2026)
+## Start here (new chat, 9 Dec 2026)
+
+- **9 Dec, user in the lab for session 5:** the user now has an **OpenRouter account and API key**
+  and has plugged an **external speaker** into the robot. No results from today are in the repo yet:
+  ask for `~/g1-session-logs/session-*.log` and `trials-*.csv`, and how the 3 Dec rehearsal and
+  5 Dec open day went (no record of either here).
+- **Setup order given today** (lab laptop `adaptive@adaptive-Recoil-18`): `ping` until the robot
+  answers → `bash scripts/deploy.sh unitree@192.168.123.164 --no-service` → (optional)
+  `.venv/bin/python -m sounddevice` on the robot to see the USB speaker → the user types the key with
+  `bash scripts/set-api-key.sh unitree@192.168.123.164 OPENROUTER_API_KEY` → set
+  `GREETER_BACKEND=openrouter` (create `~/.config/g1-greeter/greeter.env` first if missing) →
+  `--check --check-sound` must show `PASS api key` and `PASS openrouter … listed` →
+  `bash scripts/robot-session.sh`. Never handle or ask for the key itself.
+- **First real-key run of `greeter/backends/openrouter.py`:** expect teething errors; fix from the
+  user's pasted output (the key is masked there).
+
+## Earlier state (6 Dec 2026)
 
 - **Where it stands:** on 2 Dec (session 4) a full scripted visit ran end to end on the robot:
   Brio camera and mic, robot's voice through the laptop. The robot's own speaker is a
