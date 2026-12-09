@@ -452,6 +452,9 @@ class Dialogue:
     def on_turn_complete(self, now: float, said: str = "") -> List[Action]:
         """The model finished its turn; ``said`` is what the robot said in it."""
         self.turn_done = True
+        if self.thinking and not said:  # nothing said (noise ignored): back to listening
+            self.thinking = False
+            return self._led_mode("listening") if self.state is State.CONVERSE else []
         if (
             self.state is State.CONVERSE
             and now - self.visit_started >= self.cfg.bye_min_visit_s

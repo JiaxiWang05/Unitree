@@ -59,7 +59,9 @@ FAILS_BEFORE_DOWN = 3   # consecutive failed turns (any visit) before giving up 
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 MAX_TURN_S = 30.0       # longest visitor turn sent (the dialogue cuts in long before)
 PREROLL_CHUNKS = 10     # audio kept from just before speech was detected
-ECHO_GUARD_S = 0.4      # keep ignoring the mic this long after the robot's speech should have ended
+# keep ignoring the mic this long after the robot's speech should have ended. 1.0 s, not 0.4: on 9 Dec
+# the laptop speaker (tcp:) played later than estimated and the Brio heard the robot's own voice.
+ECHO_GUARD_S = float(os.environ.get("GREETER_ECHO_GUARD_S", "1.0"))
 HEARD_OPEN, HEARD_CLOSE = "«", "»"   # the model is asked to put what it heard in << >>
 REASK = "Sorry, it's a bit noisy in here. Could you say that again?"
 
@@ -68,7 +70,7 @@ TURN_RULES = (
     "with the robot's current camera view. Start every reply to their speech with what you heard, in "
     + HEARD_OPEN + "double angle quotes" + HEARD_CLOSE + ", then answer out loud in one or two short "
     "spoken sentences. If you could not make it out, put " + HEARD_OPEN + "?" + HEARD_CLOSE
-    + " and ask them to say it again. Lines starting 'Note for the robot:' are instructions, not the visitor. "
+    + " and ask them to say it again (only if someone clearly spoke). Lines starting 'Note for the robot:' are instructions, not the visitor. "
     "When a message has no audio (only an instruction for you), do not quote anything: just say your line."
 )
 
@@ -440,6 +442,7 @@ class OpenRouterBackend(Backend):
         start = self._turn_end_at if self._turn_end_at else time.monotonic()
         self._turn_end_at = 0.0
         text, heard, pos, first_word, first_audio = "", None, 0, None, None
+        no_words = False
         has_audio = any(p.get("type") == "input_audio" for p in message["content"])
         try:
             for attempt in (1, 2):
@@ -455,6 +458,9 @@ class OpenRouterBackend(Backend):
                             continue
                         if h is not None and heard is None:
                             heard = h
+                            if has_audio and not re.search(r"\w", h):
+                                no_words = True   # «?»: noise, not speech (9 Dec): say nothing
+                                break
                             if has_audio:   # with no audio the quote is our own instruction echoed back
                                 self._emit("user_text", h)
                         while True:   # speak each finished sentence once, in order
@@ -471,6 +477,10 @@ class OpenRouterBackend(Backend):
                         log.info("OpenRouter: %s; trying once more", exc)
                         continue
                     raise
+            if no_words:
+                log.info("openrouter turn: no words heard (noise); not answering")
+                self._emit("turn_complete")
+                return
             h, body, complete = split_heard(text)
             if not complete:
                 h, body = unclosed_heard(text)

@@ -261,6 +261,12 @@ def test_open_no_response_drops_silently_and_never_reinvites():
 # --- CONVERSE / CLOSE / COOLDOWN ----------------------------------------------------
 
 
+def test_silent_turn_puts_the_light_back_to_listening():
+    d = conversing()
+    d.on_user_turn_end(4.0)
+    assert d.on_turn_complete(5.0, "") == [LedMode("listening")]
+
+
 def test_thinking_and_speaking_leds():
     d = conversing()
     assert d.on_user_turn_end(4.0) == [LedMode("thinking")]

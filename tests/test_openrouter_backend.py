@@ -118,6 +118,21 @@ def test_answered_turns_keep_no_audio_in_the_history():
     assert len(audio_messages) == 1 and audio_messages[0] is second[-1]
 
 
+def test_noise_heard_as_question_mark_is_not_answered():
+    async def run():
+        client = FakeClient(["«?» Sorry, I couldn't", " quite catch that."])
+        b = orb.OpenRouterBackend(client=client)
+        await speak(b)
+        events = await collect(b)
+        history = list(b.history)
+        await b.close()
+        return client, events, history
+
+    client, events, history = asyncio.run(run())
+    assert client.spoken == [] and events[-1].kind == "turn_complete"
+    assert [e for e in events if e.kind == "user_text"] == [] and len(history) == 1
+
+
 def test_no_quote_and_leading_whitespace_is_spoken_once():
     async def run():
         client = FakeClient(["\n Hello there. ", "How are you?"])
