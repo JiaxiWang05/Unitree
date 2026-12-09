@@ -57,7 +57,6 @@ DOWN_STATUS = (400, 401, 402, 403, 404)
 RETRY_STATUS = (408, 429, 500, 502, 503, 504)   # worth one more try, if nothing has been said yet
 FAILS_BEFORE_DOWN = 3   # consecutive failed turns (any visit) before giving up on OpenRouter for the day
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
-KEEP_AUDIO_TURNS = 3    # earlier visitor turns stay in the history as their transcript only
 MAX_TURN_S = 30.0       # longest visitor turn sent (the dialogue cuts in long before)
 PREROLL_CHUNKS = 10     # audio kept from just before speech was detected
 ECHO_GUARD_S = 0.4      # keep ignoring the mic this long after the robot's speech should have ended
@@ -69,7 +68,8 @@ TURN_RULES = (
     "with the robot's current camera view. Start every reply to their speech with what you heard, in "
     + HEARD_OPEN + "double angle quotes" + HEARD_CLOSE + ", then answer out loud in one or two short "
     "spoken sentences. If you could not make it out, put " + HEARD_OPEN + "?" + HEARD_CLOSE
-    + " and ask them to say it again. Lines starting 'Note for the robot:' are instructions, not the visitor."
+    + " and ask them to say it again. Lines starting 'Note for the robot:' are instructions, not the visitor. "
+    "When a message has no audio (only an instruction for you), do not quote anything: just say your line."
 )
 
 
@@ -346,17 +346,14 @@ class OpenRouterBackend(Backend):
         return self.history + [message]
 
     def _remember(self, message: dict, reply: str, heard: Optional[str]) -> None:
-        """Images never stay in the history; each audio turn keeps its audio for a few turns, then only
-        its own transcript."""
-        parts = [p for p in message["content"] if p.get("type") != "image_url"]
-        if any(p.get("type") == "input_audio" for p in parts):
+        """Images and audio never stay in the history: an answered audio turn keeps only its own
+        transcript. (With earlier clips still attached, the model sometimes transcribed and answered
+        an old clip again instead of the newest one: seen on the robot on 9 Dec.)"""
+        parts = [p for p in message["content"] if p.get("type") not in ("image_url", "input_audio")]
+        if any(p.get("type") == "input_audio" for p in message["content"]):
             parts = [{"type": "text", "text": "(The visitor said: %s)" % (heard or "something")} if p.get("type") == "text" else p
                      for p in parts]
         self.history += [{"role": "user", "content": parts}, {"role": "assistant", "content": reply}]
-        audio_turns = [m for m in self.history if m["role"] == "user" and isinstance(m["content"], list)
-                       and any(p.get("type") == "input_audio" for p in m["content"])]
-        for old in audio_turns[:-KEEP_AUDIO_TURNS]:
-            old["content"] = [p for p in old["content"] if p.get("type") != "input_audio"]
 
     # --- the conversation ----------------------------------------------------
     async def open(self, jpeg: Optional[bytes], note: str) -> None:
@@ -458,7 +455,8 @@ class OpenRouterBackend(Backend):
                             continue
                         if h is not None and heard is None:
                             heard = h
-                            self._emit("user_text", h)
+                            if has_audio:   # with no audio the quote is our own instruction echoed back
+                                self._emit("user_text", h)
                         while True:   # speak each finished sentence once, in order
                             m = SENTENCE_END.search(body, pos)
                             if not m:
@@ -479,7 +477,8 @@ class OpenRouterBackend(Backend):
                 log.warning("reply's << >> quote never closed")
                 if h and heard is None:
                     heard = h
-                    self._emit("user_text", h)
+                    if has_audio:
+                        self._emit("user_text", h)
                 pos = 0
             rest = body[pos:].strip()
             if rest:

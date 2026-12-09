@@ -222,6 +222,33 @@ def test_open_keep_facing_starts_conversation():
     assert d.state is State.CONVERSE and Begin(prompts.BEGIN_INSTRUCTION) in a
 
 
+def test_long_invitation_is_heard_out_before_open():
+    # 9 Dec: an AI invitation still playing at 6 s went to OPEN early and the reply window ran out
+    d = bid()
+    d.on_bot_audio(7.0, 2.0)  # starts at 2.0, ends at 9.0
+    ticks(d, 1.4, 8.5, snap(p()))
+    assert d.state is State.BID
+    ticks(d, 8.6, 9.5, snap(p()))
+    assert d.state is State.OPEN
+
+
+def test_open_waits_for_a_reply_even_when_the_camera_loses_them():
+    # walking up to the robot takes a visitor out of the chest camera's picture
+    d = opened()
+    t0 = d.entered_at
+    ticks(d, t0, t0 + 3.5, snap())  # nobody in view
+    assert d.state is State.OPEN
+    d.on_user_activity(t0 + 3.6)
+    assert d.state is State.CONVERSE
+
+
+def test_open_lost_and_silent_drops_after_the_reply_window():
+    d = opened()
+    t0 = d.entered_at
+    ticks(d, t0, t0 + 4.5, snap())
+    assert d.state is State.IDLE
+
+
 def test_open_no_response_drops_silently_and_never_reinvites():
     d = opened()
     a = ticks(d, 3.1, 8.0, snap(p(facing_for=0.0)))

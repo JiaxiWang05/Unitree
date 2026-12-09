@@ -110,9 +110,10 @@ start_laptop_speaker() {
 step "4. Speaker: USB speaker on the robot, or this laptop"
 DEVICES=$(RUN '.venv/bin/python -m sounddevice' | tr -d '\r')
 printf '%s\n' "$DEVICES"
-# an output-capable device that is not the Brio or the Jetson's own audio (HDA/tegra/APE)
-USB_OUT=$(printf '%s\n' "$DEVICES" | grep -E '[0-9]+ out\)' | grep -viE 'brio|tegra|hda|ape|hdmi|default|pulse|sysdefault|dmix' \
-  | grep -vE '\(0 out\)' | head -1 | sed -E 's/^[ *>]*[0-9]+ //; s/, ALSA.*//; s/ \(hw:.*//; s/: -$//')
+# a real sound card (hw:N,M) with at least one output that is not the Brio or the Jetson's own
+# audio (HDA/tegra/APE). ALSA plugins such as 'spdif (2 in, 0 out)' have no hw: and are skipped.
+USB_OUT=$(printf '%s\n' "$DEVICES" | grep -E '\(hw:[0-9]+,[0-9]+\), ALSA \([0-9]+ in, [1-9][0-9]* out\)' \
+  | grep -viE 'brio|tegra|hda|ape|hdmi' | head -1 | sed -E 's/^[ *>]*[0-9]+ //; s/, ALSA.*//; s/ \(hw:.*//; s/: -$//')
 SPEAKER_KIND=laptop
 if [[ -n $USB_OUT ]] && ask "Found a USB speaker on the robot: '$USB_OUT'. Use it?"; then
   setenv GREETER_SPEAKER_DEVICE "$USB_OUT" && note "speaker: USB on the robot (GREETER_SPEAKER_DEVICE=$USB_OUT)"

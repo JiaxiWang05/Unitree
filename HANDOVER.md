@@ -4,7 +4,31 @@ Read this first in a new chat. It says what exists, what has been checked, what 
 which decisions are already made. Details live in `README.md`, the guides in `docs/` and the
 notes in `notes/`. Live checklist: [`docs/TODO.md`](docs/TODO.md).
 
-## Start here (new chat, 9 Dec 2026)
+## Start here (new chat, after 9 Dec 2026)
+
+- **9 Dec (session 5) results: the live AI ran on the robot for the first time.** OpenRouter
+  (`qwen/qwen3.8-omni-flash` + Kokoro `bf_emma`) held natural chats: the opener named the visitor's
+  top ("nice maroon top", "red Wisconsin t-shirt"), fees and department questions went to the
+  team, replies started 2-5 s after the visitor stopped (some 6-7 s). A ~4 min demo with sound is on
+  the lab laptop: `~/g1-session-logs/demo-today-final.mp4` (not in the repo: it shows the user).
+  Sound came from the **laptop** (`GREETER_SPEAKER_DEVICE=tcp:…`): the ReSpeaker was not seen by
+  the robot or the laptop (`lsusb` had no 2886/Seeed device; probably a charge-only cable or I2S
+  firmware). Battery ran down to 5% mid-session; the user swapped it.
+- **Fixed after the session (pushed, tested on Hamilton, not yet on the robot):** speaker detection
+  picked the ALSA plugin `spdif (2 in, 0 out)` and broke the mic check; an AI invitation still
+  playing at 6 s went to OPEN, and OPEN dropped at once when the chest camera lost the visitor
+  walking up ("no response" in the same second); the wrap-up instruction was logged as
+  "visitor: Wrap up now…"; older audio clips in the history made the model answer an earlier
+  sentence twice; prompt: no comments on phones or what people do, one name per clothing item,
+  no specific claims about Durham; the demo's ffmpeg hint is now quoted; the camera-busy error
+  names the usual cause on the robot (a greeter left running after a closed terminal).
+  Head light blinks blue while a visitor is noticed (235bc3e; also untested on the robot).
+- **Still open from 9 Dec:** a visitor's name was misheard; noise heard as "?" gets
+  "couldn't catch that"; the robot may hear its own voice from the laptop speaker (keep it away
+  from the Brio); 6-7 s replies; a visitor who walks straight to 1 m without pausing at 1.2-2.2 m
+  is never invited (by design of the bid rule; change only if the user wants); the boot service
+  `g1-greeter` now starts for real because `GREETER_BACKEND=openrouter` is set, so a deploy
+  without `--no-service` makes the robot greet (and spend) on its own.
 
 - **9 Dec, user in the lab for session 5:** the user now has an **OpenRouter account and API key**
   and has plugged an **external speaker** into the robot. No results from today are in the repo yet:

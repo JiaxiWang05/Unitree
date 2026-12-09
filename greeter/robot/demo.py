@@ -16,6 +16,7 @@ from __future__ import annotations
 import atexit
 import logging
 import queue
+import shlex
 import shutil
 import subprocess
 import threading
@@ -171,13 +172,13 @@ class DemoRecorder:
         cmd = mux_command(self.path, self.robot.path, self.mic.path, final, exe or "ffmpeg")
         if exe is None:
             log.info("demo: saved %s, %s, %s. To join them (on the laptop, with ffmpeg):\n  %s",
-                     self.path, self.robot.path.name, self.mic.path.name, " ".join(cmd))
+                     self.path, self.robot.path.name, self.mic.path.name, shlex.join(cmd))
             return
         try:
             subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
             log.info("demo: video with sound saved to %s", final)
         except Exception as exc:
-            log.warning("demo: ffmpeg failed (%s); run it by hand:\n  %s", exc, " ".join(cmd))
+            log.warning("demo: ffmpeg failed (%s); run it by hand:\n  %s", exc, shlex.join(cmd))
 
 
 def ffmpeg_exe() -> Optional[str]:

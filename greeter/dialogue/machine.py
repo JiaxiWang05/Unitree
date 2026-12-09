@@ -497,7 +497,8 @@ class Dialogue:
                 return [PlayClip("hey_green" if cfg.invite == "green" else "hey_there")]
             # a live (non pre-generated) invitation takes a moment to start: wait for its audio
             done = self.bid_audio_seen and in_state > 0.3 and not self.speaking(now)
-            if self.bid_played and (done or in_state >= 6.0):
+            never_started = not self.bid_audio_seen and in_state >= 6.0
+            if self.bid_played and (done or never_started or in_state >= 15.0):
                 return self._enter(State.OPEN, now, "invitation played")
         elif state is State.OPEN:
             # the spot filling up around the invitation is the visitor accepting it (the head
@@ -508,8 +509,8 @@ class Dialogue:
             facing_for = self.target.get("facing_for") or 0.0
             if not lost and in_state >= cfg.open_facing_s and facing_for >= in_state:
                 return self._enter(State.CONVERSE, now, "kept facing", begin=prompts.BEGIN_INSTRUCTION)
-            if lost or in_state >= cfg.open_timeout_s:
-                return self._drop(now, "no response", release=False)
+            if now - max(self.entered_at, self.speech_until) >= cfg.open_timeout_s:
+                return self._drop(now, "no response (target lost)" if lost else "no response", release=False)
         elif state is State.CONVERSE:
             visit = now - self.visit_started
             if now - self.in_range_seen >= cfg.spot_empty_s:

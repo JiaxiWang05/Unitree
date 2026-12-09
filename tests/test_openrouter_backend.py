@@ -77,9 +77,45 @@ def test_turn_hears_answers_sentence_by_sentence():
     assert all(e.rate == 24000 for e in events if e.kind == "audio")
     assert [e.data["cost_usd"] for e in events if e.kind == "usage"] == [0.0012]
     assert [p["type"] for p in client.requests[0][-1]["content"]] == ["input_audio", "image_url", "text"]
-    remembered = history[-2]["content"]   # its own transcript, no image kept
-    assert [p["type"] for p in remembered] == ["input_audio", "text"]
+    remembered = history[-2]["content"]   # its own transcript only: no image, no audio kept
+    assert [p["type"] for p in remembered] == ["text"]
     assert remembered[-1]["text"] == "(The visitor said: what do you do?)"
+
+
+def test_instruction_echoed_as_a_quote_is_not_the_visitor():
+    # 9 Dec: the wrap-up instruction came back as «...» and was logged as "visitor: Wrap up now..."
+    async def run():
+        client = FakeClient(["«Wrap up now in one short line.» Lovely chatting,", " enjoy the open day!"])
+        b = orb.OpenRouterBackend(client=client)
+        await b.send_text("Wrap up now in one short line.")
+        events = await collect(b)
+        await b.close()
+        return client, events
+
+    client, events = asyncio.run(run())
+    assert [e for e in events if e.kind == "user_text"] == []
+    assert client.spoken == ["Lovely chatting, enjoy the open day!"]
+
+
+def test_answered_turns_keep_no_audio_in_the_history():
+    # older clips in the history made the model re-hear and answer an earlier turn twice
+    async def run():
+        client = FakeClient(["«hello» Hi there!"])
+        b = orb.OpenRouterBackend(client=client)
+        await speak(b)
+        await collect(b)
+        b._speaking_until = 0.0   # the fake reply "played" instantly: the mic is open again
+        await speak(b)
+        await collect(b)
+        requests = client.requests
+        await b.close()
+        return requests
+
+    requests = asyncio.run(run())
+    second = requests[1]
+    audio_messages = [m for m in second if m["role"] == "user" and isinstance(m["content"], list)
+                      and any(p.get("type") == "input_audio" for p in m["content"])]
+    assert len(audio_messages) == 1 and audio_messages[0] is second[-1]
 
 
 def test_no_quote_and_leading_whitespace_is_spoken_once():

@@ -105,10 +105,12 @@ class Camera:
             cap.set(cv2.CAP_PROP_FPS, self.fps)
             cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         if not cap.isOpened():
-            raise RuntimeError(
-                "cannot open camera %r (on macOS, allow camera access for your terminal "
-                "in System Settings > Privacy & Security > Camera)" % (self.source,)
-            )
+            if sys.platform == "darwin":
+                hint = "allow camera access for your terminal in System Settings > Privacy & Security > Camera"
+            else:  # on the robot: usually a greeter left running (a closed terminal) or the service
+                hint = ("is another greeter using it? Check with: pgrep -af 'python -m greeter' and "
+                        "systemctl --user is-active g1-greeter; stop it, then try again")
+            raise RuntimeError("cannot open camera %r (%s)" % (self.source, hint))
         return cap
 
     def start(self) -> "Camera":
