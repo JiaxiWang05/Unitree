@@ -142,8 +142,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     b.add_argument("--asr-model", default=env("GREETER_ASR_MODEL"), help="default base.en on the Jetson, small.en elsewhere")
     b.add_argument("--kokoro-voice", default="bf_emma")
     b.add_argument("--openrouter-model", default=env("GREETER_OPENROUTER_MODEL", "qwen/qwen3.8-omni-flash"), help="hears + sees, replies in text")
-    b.add_argument("--openrouter-tts", default=env("GREETER_OPENROUTER_TTS", "hexgrad/kokoro-82m"), help="OpenRouter text-to-speech model")
-    b.add_argument("--openrouter-voice", default=env("GREETER_OPENROUTER_VOICE", "bf_emma"))
+    b.add_argument("--openrouter-tts", default=env("GREETER_OPENROUTER_TTS", "mistralai/voxtral-mini-tts-3-1"), help="OpenRouter text-to-speech model")
+    b.add_argument("--openrouter-voice", default=env("GREETER_OPENROUTER_VOICE", "voice_590"))
 
     d = p.add_argument_group("dialogue")
     d.add_argument("--invite", choices=INVITE_MODES, default=env("GREETER_INVITE", "anyone"),

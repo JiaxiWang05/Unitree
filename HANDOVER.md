@@ -6,9 +6,9 @@ notes in `notes/`. Live checklist: [`docs/TODO.md`](docs/TODO.md).
 
 ## Start here (new chat, after 9 Dec 2026)
 
-- **29 Dec, branch `open-day-experience` (uncommitted, never run on the robot, 257 tests with a fake AI):** busy-day greeting,
+- **29 Dec, branch `open-day-experience` (never run on the robot, 277 tests with a fake AI):** busy-day greeting,
   second try, faster replies, checked facts, clear light colours (green = your turn), stand sign, and a more human way of
-  thinking, listening and talking. Details: last entries of `notes/build/build-log.md`. First on the robot: render the clips
+  thinking, listening and talking, and a new voice with melody (Voxtral 3.1; choose by ear with `python -m greeter.voices`). Details: last entries of `notes/build/build-log.md`. First on the robot: render the clips
   again, then `python -m greeter.bench` on the 9 Dec recordings to see that the model follows the new rules.
 
 - **9 Dec (session 5) results: the live AI ran on the robot for the first time.** OpenRouter

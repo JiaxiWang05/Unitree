@@ -13,3 +13,4 @@ models/
 # Unitree's STEP, downloaded by hardware/head_brio_mount/head_brio_mount.py
 hardware/head_brio_mount/unitree_ref/
 review*.md
+/voices/

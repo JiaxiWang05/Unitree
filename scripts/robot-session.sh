@@ -269,9 +269,9 @@ if ask "Record a demo now (one or two visits, then Ctrl-C)?"; then
   NAME="demo-$(date +%Y%m%d-%H%M)"
   MODE="--scripted"
   if "${SSH[@]}" "$HOST" 'grep -q "^OPENROUTER_API_KEY=." ~/.config/g1-greeter/greeter.env 2>/dev/null' \
-     && ask "Use the real AI for the demo (OpenRouter, cheapest models: Qwen3.8 Omni Flash + Kokoro)?"; then
-    MODE="--backend openrouter --openrouter-model qwen/qwen3.8-omni-flash --openrouter-tts hexgrad/kokoro-82m"
-    note "demo: live AI (cheapest models)"
+     && ask "Use the real AI for the demo (OpenRouter, Qwen3.8 Omni Flash + the chosen voice)?"; then
+    MODE="--backend openrouter --openrouter-model qwen/qwen3.8-omni-flash"
+    note "demo: live AI"
   fi
   RUN "mkdir -p ~/demos && .venv/bin/python -m greeter $MODE --demo-video ~/demos/$NAME.mp4"
   if scp -q -o ControlPath="$SOCK" "$HOST:demos/$NAME*" "$LOGDIR/"; then

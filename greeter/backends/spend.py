@@ -14,6 +14,18 @@ PRICES: Dict[str, Dict[str, float]] = {
     "gpt-realtime-2.1": {"text_in": 4.0, "audio_in": 32.0, "image_in": 5.0, "cached_in": 0.40, "text_out": 24.0, "audio_out": 64.0},
 }
 
+# USD per 1M characters of speech on OpenRouter (model list, checked 2026-12-29); others are not counted
+SPEECH_PRICES: Dict[str, float] = {
+    "mistralai/voxtral-mini-tts-3-1": 13.0, "fish-audio/s3-pro": 15.0, "inworld/inworld-tts-2": 20.0,
+    "microsoft/mai-voice-2.1-flash": 15.0, "elevenlabs/eleven-v4-turbo": 40.0, "elevenlabs/eleven-v4": 80.0,
+    "google/gemini-3.8-flash-tts": 16.5, "hexgrad/kokoro-82m": 0.99,   # Gemini bills tokens: a typical figure
+}
+
+
+def speech_cost(model: str, characters: int) -> float:
+    return SPEECH_PRICES.get(model, 0.0) * characters / 1e6
+
+
 # error codes / messages that mean "this provider is done for today"
 DOWN_MARKERS = ("spend_limit", "insufficient_quota", "billing", "quota_exceeded", "invalid_api_key", "account_deactivated")
 

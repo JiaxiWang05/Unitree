@@ -12,6 +12,7 @@ talk. They are marked, and the next ``--render`` with a key replaces them.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import logging
 import os
@@ -49,6 +50,14 @@ LINES: Dict[str, str] = {
     "thanks": "Thank you!",
     "goodbye": "Thanks for stopping by, and enjoy the open day!",
     "welcome_back": "Welcome back!",
+}
+
+
+# How each line should sound in the OpenRouter chat voice (cues as in greeter.voice).
+CUES: Dict[str, str] = {
+    "hey_green": "excited", "hey_there": "happy", "hello": "happy", "just_talk": "playful", "thinking": "reflective",
+    "say_again": "apologetic", "one_moment": "curious", "cant_move": "playful", "brain_offline": "apologetic",
+    "busy": "happy", "what_am_i": "proud", "goodbye": "happy", "welcome_back": "excited", "thanks": "happy",
 }
 
 
@@ -117,13 +126,16 @@ def render_openrouter(directory: Path, api_key: str, voice: str, model: str, for
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     mark = directory / VOICE_MARK
-    same = mark.exists() and mark.read_text().strip() == "%s %s" % (model, voice)
+    lines = {name: ("{%s} " % CUES[name] if name in CUES else "") + text for name, text in LINES.items()}
+    # the mark also covers the wording, so a changed line is made again without --force
+    made_with = "%s %s %s" % (model, voice, hashlib.sha1(json.dumps(lines, sort_keys=True).encode()).hexdigest()[:8])
+    same = mark.exists() and mark.read_text().strip() == made_with
     made = 0
     for name, text in LINES.items():
         path = directory / (name + ".wav")
         if path.exists() and same and not force:
             continue
-        pcm, rate = client.speech(model, text, voice)
+        pcm, rate = client.speech(model, lines[name], voice)
         with tempfile.NamedTemporaryFile(dir=str(directory), suffix=".part", delete=False) as tmp:
             part = Path(tmp.name)
         with wave.open(str(part), "wb") as w:
@@ -133,7 +145,7 @@ def render_openrouter(directory: Path, api_key: str, voice: str, model: str, for
             w.writeframes(to_16k(pcm, rate))
         part.replace(path)  # a failure half-way keeps the old clip
         made += 1
-    mark.write_text("%s %s\n" % (model, voice))  # only once every line is in this voice
+    mark.write_text(made_with + "\n")  # only once every line is in this voice
     if (directory / OFFLINE_MARK).exists():
         (directory / OFFLINE_MARK).unlink()
     return made

@@ -198,7 +198,8 @@ OPENAI_API_KEY=
 # GREETER_BACKEND=openai        # openai | openrouter | gemini | local | scripted
 # OPENROUTER_API_KEY=           # for GREETER_BACKEND=openrouter (scripts/set-api-key.sh ... OPENROUTER_API_KEY)
 # GREETER_OPENROUTER_MODEL=qwen/qwen3.8-omni-flash
-# GREETER_OPENROUTER_TTS=hexgrad/kokoro-82m
+# GREETER_OPENROUTER_TTS=mistralai/voxtral-mini-tts-3-1
+# GREETER_OPENROUTER_VOICE=voice_590   # choose with: python -m greeter.voices
 # GREETER_OPENAI_VOICE=marin
 # GREETER_VOLUME=80
 # GREETER_DIST_K=160            # set by: python -m greeter.robot.calibrate --stand-at 1 2 3

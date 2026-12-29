@@ -75,7 +75,7 @@ def test_turn_hears_answers_sentence_by_sentence():
     assert [e.data.strip() for e in events if e.kind == "bot_text"] == ["I greet visitors.", "Come and say hi!"]
     assert client.spoken == ["I greet visitors.", "Come and say hi!"]
     assert all(e.rate == 24000 for e in events if e.kind == "audio")
-    assert [e.data["cost_usd"] for e in events if e.kind == "usage"] == [0.0012]
+    assert [e.data["cost_usd"] for e in events if e.kind == "usage" and not e.data.get("estimated")] == [0.0012]
     assert [p["type"] for p in client.requests[0][-1]["content"]] == ["input_audio", "image_url", "text"]
     remembered = history[-2]["content"]   # its own transcript only: no image, no audio kept
     assert [p["type"] for p in remembered] == ["text"]
@@ -363,8 +363,8 @@ def test_sentences_are_made_in_parallel_and_played_in_order():
         return events, took
 
     events, took = asyncio.run(run())
-    assert [e.data.strip() for e in events if e.kind == "bot_text"] == ["One.", "Two.", "Three."]
-    assert took < 0.58  # one after another would take at least 0.6 s
+    assert [e.data.strip() for e in events if e.kind == "bot_text"] == ["One.", "Two. Three."]
+    assert took < 0.48  # one after another would take at least 0.5 s
 
 
 def test_bench_cuts_turns_and_times_them(tmp_path):

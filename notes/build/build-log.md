@@ -210,3 +210,15 @@ bmsstate topic, setup/install scripts), live OpenAI/Gemini/Ollama, TTS clip rend
   asked to differ from the last four, `greeter.review`, `greeter.bench --prompt`.
 - Tests: two failures first (a label, and the held half-sentence saved too late), then 257 on Hamilton, no failures, fake client.
 - Not known: whether Qwen follows the "..." and [note] rules. Check with the bench on the 9 Dec recordings before visitors.
+
+## 2026-12-29 23:13: a voice with melody
+
+- Goal: the voice sounded flat. Kokoro is 76th in the Artificial Analysis blind listening arena (Elo 1062); Voxtral 3.1 is 2nd (1348).
+- Done: default voice is now Voxtral 3.1 `voice_590` (British); the chat model writes a cue such as {curious} before a sentence and
+  `greeter/voice.py` translates it for each speech model; the first sentence plays as its sound arrives, the rest is made in one
+  piece so that the melody is not cut; Kokoro takes over if the voice fails, then espeak-ng; speech is counted in the spend.
+- Not chosen: ElevenLabs v4 Turbo (4th). Its docs say the default voices expire on 31 December 2026.
+- Raw sound may be 16-bit or 32-bit float and the docs do not say: the format is recognised from the data (wrong = loud noise).
+- `python -m greeter.voices` makes a page with the same lines in eight voices, names hidden, to choose by ear.
+- Tests: two failures first (a test that did not expect the speech cost, a wrong import), then 277 on Hamilton, no failures, fake client.
+- Not heard yet: needs the real key. On the robot: greeter.voices, then `python -m greeter.clips --render-openrouter`.

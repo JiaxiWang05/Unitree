@@ -5,11 +5,12 @@ OpenRouter has no realtime voice connection, so each turn is a request:
     visitor stops talking (energy detector, as the canned backend)
     -> the visitor's audio + the latest camera frame go to an omni model (default Qwen3.8 Omni Flash),
        which streams back a text reply
-    -> each finished sentence goes to a text-to-speech model on OpenRouter (default Kokoro, raw PCM)
-       and is played while the next one is made
+    -> the first sentence goes to a text-to-speech model on OpenRouter at once (default Voxtral 3.1) and
+       is played as its sound arrives; the rest of the reply follows in one piece, so its melody is not cut up
 
-No new Python packages (urllib only), so it runs on the Jetson's Python 3.8. If the
-speech model fails, sentences are spoken with the robot's espeak-ng instead.
+The omni model also writes how a sentence should sound, e.g. {curious}; ``greeter.voice`` turns that into
+what the speech model understands. No new Python packages (urllib only), so it runs on the Jetson's
+Python 3.8. If the speech model fails, Kokoro speaks, then the robot's own espeak-ng.
 
 Half duplex: the visitor cannot interrupt a reply, and the backend ignores the microphone until
 its own speech has played. Expect 1.5-3 s from the end of the visitor's turn to the robot's first
@@ -43,21 +44,25 @@ from typing import AsyncIterator, Dict, Iterator, List, Optional, Tuple
 from greeter.audio import rms_dbfs
 from greeter.backends.base import Backend
 from greeter.backends.scripted import _EnergyEars
-from greeter.backends.spend import METER
+from greeter.backends.spend import METER, speech_cost
 from greeter.dialogue.prompts import SYSTEM_PROMPT
+from greeter.voice import CUE_RULES, PcmDecoder, direct, keep_cues, strip_cues
 
 log = logging.getLogger(__name__)
 
 API = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "qwen/qwen3.8-omni-flash"
-DEFAULT_TTS = "hexgrad/kokoro-82m"
-DEFAULT_VOICE = "bf_emma"
+DEFAULT_TTS = "mistralai/voxtral-mini-tts-3-1"
+DEFAULT_VOICE = "voice_590"   # Harriet, British; compare others with python -m greeter.voices
+SPARE_TTS, SPARE_VOICE = "hexgrad/kokoro-82m", "bf_emma"   # if the chosen speech model fails
+LEAD_S = 0.25    # sound collected before a sentence starts playing, so that a slow network does not make it stutter
+PIECE_CHARS = 160   # after the first sentence, send this much text to the speech model at once
 # These do not clear by trying again on the next visit: bad key, no credit, key limit, bad request
 # (e.g. a mistyped model) or no provider left (e.g. a zero-data-retention setting). Use the next rung.
 DOWN_STATUS = (400, 401, 402, 403, 404)
 RETRY_STATUS = (408, 429, 500, 502, 503, 504)   # worth one more try, if nothing has been said yet
 FAILS_BEFORE_DOWN = 3   # consecutive failed turns (any visit) before giving up on OpenRouter for the day
-SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+SENTENCE_END = re.compile(r"(?<=[.!?])(?<!\.\.\.)\s+")   # "Hmm... let me see" is one sentence
 MAX_TURN_S = 30.0       # longest visitor turn sent (the dialogue cuts in long before)
 PREROLL_CHUNKS = 10     # audio kept from just before speech was detected
 # keep ignoring the mic this long after the robot's speech should have ended. 1.0 s, not 0.4: on 9 Dec
@@ -86,7 +91,7 @@ TURN_RULES = (
     "and then ... and nothing else: they are still thinking. Short answers and complete questions are not unfinished. "
     "After your spoken words you may add one private note in [square brackets], at most 15 words: what they care about "
     "and what you want to do next. Nobody hears it. Never write about their looks, age, gender, ethnicity or health "
-    "in it, and never use square brackets for anything else."
+    "in it, and never use square brackets for anything else. " + CUE_RULES
 )
 
 ACTIONS = r"(?:laugh|smile|wave|nod|pause|sigh|wink|giggle|chuckle|grin|shrug|beep|lean|tilt|gesture|point)(?:s|es|ing)?"
@@ -248,16 +253,39 @@ class OpenRouterClient:
                     piece += (choice.get("delta") or {}).get("content") or ""
                 yield piece, chunk.get("usage")
 
-    def speech(self, model: str, text: str, voice: str) -> Tuple[bytes, int]:
-        """(16-bit mono PCM, rate). OpenRouter's speech models offer mp3 or raw pcm, not wav."""
-        body = {"model": model, "input": text, "voice": voice, "response_format": "pcm"}
+    def speech_stream(self, model: str, text: str, voice: str) -> Iterator[Tuple[bytes, int]]:
+        """(16-bit mono PCM, rate) pieces as they arrive. ``text`` may hold {cues}."""
+        words, instructions = direct(model, text)
+        body = {"model": model, "input": words, "voice": voice, "response_format": "pcm"}
+        if instructions:
+            body["instructions"] = instructions
         with self._request("/audio/speech", body) as resp:
-            data, ctype = resp.read(), resp.headers.get("Content-Type", "")
-        if data[:4] == b"RIFF":
-            return read_wav(data)
-        if "mpeg" in ctype or not data:
-            raise ValueError("no PCM audio in the reply (%s, %d bytes)" % (ctype or "no type", len(data)))
-        return data[: len(data) // 2 * 2], pcm_rate(ctype)
+            ctype = resp.headers.get("Content-Type", "")
+            read = getattr(resp, "read1", resp.read)
+            first = read(4096)
+            if first[:4] == b"RIFF":
+                yield read_wav(first + resp.read())
+                return
+            if "mpeg" in ctype or "json" in ctype or not first:
+                raise ValueError("no PCM audio in the reply (%s, %d bytes)" % (ctype or "no type", len(first)))
+            rate, decoder, piece = pcm_rate(ctype), PcmDecoder(), first
+            while piece:
+                pcm = decoder.feed(piece)
+                if pcm:
+                    yield pcm, rate
+                piece = read(4096)
+            pcm = decoder.finish()
+            if pcm:
+                yield pcm, rate
+
+    def speech(self, model: str, text: str, voice: str) -> Tuple[bytes, int]:
+        """(16-bit mono PCM, rate) of the whole text."""
+        pcm, rate = b"", 24000
+        for piece, rate in self.speech_stream(model, text, voice):
+            pcm += piece
+        if not pcm:
+            raise ValueError("no PCM audio in the reply")
+        return pcm, rate
 
 
 def espeak(text: str) -> Tuple[bytes, int]:
@@ -272,6 +300,76 @@ def espeak(text: str) -> Tuple[bytes, int]:
         subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         pcm, rate = read_wav(out.read_bytes())
     return to_16k(pcm, rate), 16000
+
+
+class _Line:
+    """One piece of speech on its way: sound is taken from ``pieces()`` while more is still being made."""
+
+    def __init__(self, backend: "OpenRouterBackend", text: str) -> None:
+        self.text = text
+        self.words = strip_cues(text)
+        self._queue: "asyncio.Queue[tuple]" = asyncio.Queue()
+        self._stop = False
+        self._task = backend._spawn(self._run(backend))
+
+    async def _run(self, backend: "OpenRouterBackend") -> None:
+        loop = asyncio.get_running_loop()
+
+        def work(model: str, voice: str) -> int:
+            """Runs in a thread. Returns how many bytes of sound were passed on."""
+            stream = getattr(backend.client, "speech_stream", None)
+            source = stream(model, self.text, voice) if stream else [backend.client.speech(model, self.text, voice)]
+            lead, sent = b"", 0
+            try:
+                for pcm, rate in source:
+                    if self._stop:
+                        return sent
+                    lead += pcm
+                    if sent or len(lead) >= LEAD_S * 2 * rate:
+                        loop.call_soon_threadsafe(self._queue.put_nowait, (lead, rate))
+                        sent, lead = sent + len(lead), b""
+            except Exception as exc:
+                if not sent:
+                    raise
+                log.warning("speech broke off (%s)", exc)   # half a sentence was heard: do not say it twice
+            if lead:
+                loop.call_soon_threadsafe(self._queue.put_nowait, (lead, rate))
+                sent += len(lead)
+            return sent
+
+        while backend._voices:
+            model, voice = voice_used = backend._voices[0]
+            try:
+                if not await loop.run_in_executor(None, work, model, voice):
+                    raise ValueError("no sound")
+                backend._emit_speech_cost(model, self.text)
+                break
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                log.warning("speech from %s failed (%s): using the next voice for this visit", model, exc)
+                if backend._voices and backend._voices[0] == voice_used:
+                    backend._voices.pop(0)
+        else:
+            try:
+                self._queue.put_nowait(await loop.run_in_executor(None, espeak, self.words))
+            except Exception as exc:
+                self._queue.put_nowait((exc, 0))
+                return
+        self._queue.put_nowait((None, 0))
+
+    async def pieces(self) -> AsyncIterator[Tuple[bytes, int]]:
+        while True:
+            pcm, rate = await self._queue.get()
+            if pcm is None:
+                return
+            if isinstance(pcm, Exception):
+                raise pcm
+            yield pcm, rate
+
+    def cancel(self) -> None:
+        self._stop = True
+        self._task.cancel()
 
 
 class _Early:
@@ -328,7 +426,9 @@ class OpenRouterBackend(Backend):
         self._collecting = False
         self._reply: Optional["asyncio.Future"] = None
         self._speaking_until = 0.0
-        self._tts_ok = True
+        self._voices = [(tts_model, voice)]
+        if tts_model != SPARE_TTS:
+            self._voices.append((SPARE_TTS, SPARE_VOICE))
         self._turn_end_at = 0.0
         self._early: Optional[_Early] = None
         self._early_count = 0
@@ -391,14 +491,17 @@ class OpenRouterBackend(Backend):
             yield a, b
 
     async def _synth(self, text: str) -> Tuple[bytes, int]:
-        loop = asyncio.get_running_loop()
-        if self._tts_ok:
-            try:
-                return await loop.run_in_executor(None, self.client.speech, self.tts_model, text, self.voice)
-            except Exception as exc:
-                log.warning("OpenRouter speech failed (%s): using espeak-ng for this visit", exc)
-                self._tts_ok = False
-        return await loop.run_in_executor(None, espeak, text)
+        """The whole sound at once (for the invitation, which is made before it is needed)."""
+        line, pcm, rate = _Line(self, text), b"", 16000
+        async for piece, rate in line.pieces():
+            pcm += piece
+        return pcm, rate
+
+    def _emit_speech_cost(self, model: str, text: str) -> None:
+        cost = speech_cost(model, len(text))
+        if cost:
+            METER.add(cost)
+            self._emit("usage", {"model": "openrouter:" + model, "cost_usd": cost, "tokens": 0, "estimated": True})
 
     @staticmethod
     def _retryable(exc: Exception) -> bool:
@@ -464,8 +567,9 @@ class OpenRouterBackend(Backend):
                 if usage:
                     self._emit_usage(usage)
             _, text, _ = split_heard(text)
-            text = text.strip()
+            text = keep_cues(spoken(split_note(text)[0]))
             pcm, rate = await self._synth(text) if text else (b"", 16000)
+            text = strip_cues(text)
             self._emit("opener_ready", {"pcm": pcm, "rate": rate, "text": text})
         except asyncio.CancelledError:
             raise
@@ -561,20 +665,22 @@ class OpenRouterBackend(Backend):
             self._early = _Early(self, self._message(None, audio, self.latest_jpeg))
 
     async def _speaker(self, lines: "asyncio.Queue", start: float) -> Optional[float]:
-        """Plays the sentences in order; each one's speech is already being made while the last plays."""
+        """Plays the lines in order, each as its sound arrives; the next one is already being made."""
         first_audio = None
         while True:
             item = await lines.get()
             if item is None:
                 return first_audio
-            sentence, making = item
-            pcm, rate = await making
-            self._emit("bot_text", sentence + " ")
-            self._emit("audio", pcm, rate)
-            now = time.monotonic()
-            self._speaking_until = max(now, self._speaking_until) + len(pcm) / (2.0 * rate)
-            if first_audio is None:
-                first_audio = now - start
+            told = False
+            async for pcm, rate in item.pieces():
+                if not told:
+                    self._emit("bot_text", item.words + " ")
+                    told = True
+                self._emit("audio", pcm, rate)
+                now = time.monotonic()
+                self._speaking_until = max(now, self._speaking_until) + len(pcm) / (2.0 * rate)
+                if first_audio is None:
+                    first_audio = now - start
 
     async def _respond(self, message: dict, early: Optional[_Early] = None) -> None:
         start = self._turn_end_at if self._turn_end_at else time.monotonic()
@@ -582,13 +688,13 @@ class OpenRouterBackend(Backend):
         text, heard, pos, first_word = "", None, 0, None
         lines: "asyncio.Queue" = asyncio.Queue()
         speaker = self._spawn(self._speaker(lines, start))
-        making: List["asyncio.Future"] = []
+        making: List[_Line] = []
 
         def say(sentence: str) -> None:
-            sentence = spoken(sentence)
-            if re.search(r"\w", sentence):
-                making.append(self._spawn(self._synth(sentence)))
-                lines.put_nowait((sentence, making[-1]))
+            sentence = keep_cues(spoken(sentence))
+            if re.search(r"\w", strip_cues(sentence)):
+                making.append(_Line(self, sentence))
+                lines.put_nowait(making[-1])
 
         no_words = False
         has_audio = any(p.get("type") == "input_audio" for p in message["content"])
@@ -618,8 +724,8 @@ class OpenRouterBackend(Backend):
                             if has_audio:   # with no audio the quote is our own instruction echoed back
                                 self._emit("user_text", h)
                         body, _ = split_note(body)
-                        while True:   # speak each finished sentence once, in order
-                            m = SENTENCE_END.search(body, pos)
+                        while True:   # the first sentence at once, then larger pieces: one melody, no seams
+                            m = SENTENCE_END.search(body, pos + PIECE_CHARS if making else pos)
                             if not m:
                                 break
                             say(body[pos:m.start()])
@@ -658,8 +764,8 @@ class OpenRouterBackend(Backend):
             rest = body[pos:].strip()
             if rest:
                 say(rest)
-            reply = spoken(body)
-            if not re.search(r"\w", reply):
+            reply = keep_cues(spoken(body))   # with its cues: the model goes on using them if it sees its own
+            if not re.search(r"\w", strip_cues(reply)):
                 if not has_audio:
                     raise RuntimeError("empty reply")
                 reply = REASK   # a reasoning model used up its budget, or the quote never closed
@@ -687,7 +793,7 @@ class OpenRouterBackend(Backend):
 
     def _emit_usage(self, usage: Dict) -> None:
         cost = float(usage.get("cost") or 0.0)
-        METER.add(cost)   # speech (TTS) cost is not reported per request: see the OpenRouter activity page
+        METER.add(cost)   # speech is added in _emit_speech_cost, from the list price
         self._emit("usage", {"model": "openrouter:" + self.model, "cost_usd": cost,
                              "tokens": int(usage.get("total_tokens") or 0)})
 
