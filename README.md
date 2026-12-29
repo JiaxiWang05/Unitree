@@ -29,7 +29,7 @@ design doc.
  │                                                                     │               │
  │ mic (UDP multicast 239.168.123.161:5555) ─► 24 kHz ─► OpenAI Realtime gpt-realtime-2.1│
  │ AudioClient.PlayStream ◄── 16 kHz ◄── reply     (fresh frame at every visitor turn)  │
- │ LedControl: white breathing / blinking blue / green / amber                           │
+ │ LedControl: white breathing / blinking blue / green / amber / blue                    │
  │ recordings/: WAVs, frames, transcripts, detector trace (for tuning)                  │
  └────────────────────────────────────┬────────────────────────────────────────────────┘
                                       │ Wi-Fi: pocket 4G/5G router (or a phone hotspot)
@@ -237,12 +237,39 @@ Keys are never kept in the code.
 | state | LED | what happens | next |
 |---|---|---|---|
 | **IDLE** | white breathing | perception only | someone (in green, with `--invite green`) within 5 m, not walking past (sideways < 0.6 m/s, watched ≥ 1 s), while the robot isn't walking → NOTICED |
-| **NOTICED** | blinking blue | open a warm session and generate the opener *out of band*: `response.create` with `conversation: "none"`, the frame as `input_image` plus a scene note, audio out, ≤ 15 words naming something they wear | target at 1.2–2.2 m **and** facing ≥ 0.8 s **and** no crowd **and** 8 s since the last bid → BID. Left, 20 s without coming closer, or the robot starts walking → IDLE |
-| **BID** | green | play the opener; if it isn't ready within 1 s, play the canned "Hey there! Come and say hi!" ("Hey, you in the green!" with `--invite green`) | invitation played → OPEN |
-| **OPEN** | green | listen | they reply, step onto the talk spot, or keep facing 1.5 s → CONVERSE. Otherwise drop silently; they count as invited for 30 min |
-| **CONVERSE** | green listening / amber thinking | one fresh session per visitor or group, append-only (no item deletes, prompt cache stays warm). A frame goes in at speech start, and again at commit if the scene changed | their goodbye or the robot's own, nobody there for 4 s, someone queued 30 s after 2 min of chat, the 4 min cap, 15 s of silence, or the robot walked on for 2 s → CLOSE |
-| **CLOSE** | green | one line: a stand highlight plus a callback to something they said or wore (the green item with `--invite green`); skipped if they left or the robot already said goodbye | → COOLDOWN |
+| **NOTICED** | blinking blue | open a warm session and generate the opener *out of band*: `response.create` with `conversation: "none"`, the frame as `input_image` plus a scene note, audio out, ≤ 15 words naming something they wear | target at 1.2–2.2 m **and** facing ≥ 0.8 s **and** 8 s since the last bid → BID. Nearer than 1.2 m and facing (walked straight up) → "Hello!" and CONVERSE. Not looking for 2 s while someone else in range is → IDLE, then that person. Left, 20 s without coming closer, or the robot starts walking → IDLE |
+| **BID** | blue | play the opener; if it isn't ready within 1 s, play the canned "Hey there! Come and say hi!" ("Hey, you in the green!" with `--invite green`) | invitation played → OPEN |
+| **OPEN** | green | listen | they reply, step onto the talk spot, or keep facing 1.5 s → CONVERSE. No answer in 4 s but still standing within 2.5 m → one second try ("When my light is green, just talk to me…"), then OPEN again. Otherwise drop silently; they count as invited for 30 min |
+| **CONVERSE** | green your turn / amber thinking / blue speaking | one fresh session per visitor or group, append-only (no item deletes, prompt cache stays warm). A frame goes in at speech start, and again at commit if the scene changed | their goodbye or the robot's own, nobody there for 4 s, someone queued 30 s after 2 min of chat, the 4 min cap, 15 s of silence, or the robot walked on for 2 s → CLOSE |
+| **CLOSE** | blue | one line: a stand highlight plus a callback to something they said or wore (the green item with `--invite green`); skipped if they left or the robot already said goodbye | → COOLDOWN |
 | **COOLDOWN** | white | close the session | 2 s → IDLE |
+
+**Speed.** The OpenRouter backend starts asking the model 0.4 s into a pause and throws the answer away if the
+visitor goes on (`GREETER_EARLY_S`, 0 = off), and makes the speech of later sentences while the first one plays.
+`python -m greeter.bench recordings/<day>` compares models on recorded turns (first sound, what was heard, the answer).
+
+**What it knows.** `greeter/facts.md` plus `~/.config/g1-greeter/facts.md` on the robot (one checked fact per line,
+starting with `- `: talk times, rooms, what is on the stand). Anything else about Durham still goes to the team.
+
+**Light and sign.** Green only ever means "your turn": it comes on once the microphone counts again (about 1 s after the
+robot stops, `GREETER_ECHO_GUARD_S`). Print [`docs/stand-sign.html`](docs/stand-sign.html) (A4) for the stand.
+
+**More like a person** (OpenRouter backend). *Thinks:* after its spoken words the model may write one private note
+(what they care about, what to do next); it is never spoken, and it can use it in the next turn. *Listens:* if a sentence
+breaks off ("I was wondering if…") it waits up to 2 s for the rest (`GREETER_HOLD_S`, 0 = off). *Notices:* each turn says
+how many people are near and whether someone joined or left. *Quiet moments:* after 7 s one relaxed remark
+(`--nudge-after`, 0 = off). *Talks:* stage directions, markdown and emoji are never spoken; each invitation is asked to differ
+from the last four.
+
+**Learning from a day.** `python -m greeter.review recordings/<day> > review.md` writes the chats, the robot's notes and
+marked problems on one page. Give it to Claude for a changed prompt, then compare old and new on the same recorded turns:
+`python -m greeter.bench recordings/<day> --prompt new.txt`. A person decides what is kept. The page holds visitors' words:
+never put it in this public repository.
+
+**In a crowd** (3 groups or more than 8 people within 2.5 m) only people already facing the robot are
+invited; `--crowd-pauses` stops inviting instead. `--no-second-try` gives up after one invitation. If a reply takes
+longer than 3 s the robot says "Hmm, let me think" (`--filler-after 0` turns it off).
+`python -m greeter.report recordings/<day>` prints who looked interested, who was missed, and the reply times.
 
 **Other triggers:**
 - **Talk spot:** anyone (any clothing) who speaks while standing on the talk

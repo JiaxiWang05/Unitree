@@ -157,3 +157,56 @@ bmsstate topic, setup/install scripts), live OpenAI/Gemini/Ollama, TTS clip rend
   closest 15 mm; lens 0.978 m up, 160 mm ahead of the torso origin; faces 1.6 m from 0.76 m, 1.75 m from 0.90 m;
   30 N bump ~2 MPa in the shelf, <1 MPa across layers. README rewritten (three-turns screw check, velcro strain
   relief through the channel, washers). Report v4 published (J88uJ8WEhdBfYvRk3g8Rbh). Deck unchanged (no numbers).
+
+## 2026-12-29 22:00 +08: greeting on a busy open day (branch open-day-experience)
+- Goal: the robot should start more conversations; fix the rules that kept it quiet.
+- Done: in a crowd it still invites people who are facing it (`--crowd-pauses` = old behaviour); someone looking goes
+  before someone nearer; walking straight up to it gets "Hello!" at once; one second try when there is no answer but
+  the person is still near (`--no-second-try`); "Hmm, let me think" when a reply takes over 3 s (`--filler-after`);
+  the pre-recorded lines can be made in the chat voice (`python -m greeter.clips --render-openrouter`, install.sh does it
+  when only the OpenRouter key is set); every state change is in trace.jsonl, reply delays in events.jsonl;
+  `python -m greeter.report recordings/<day>` lists missed people and reply times.
+- Files: greeter/{vision,cli,clips,report}.py, greeter/dialogue/{machine,app,prompts}.py, scripts/install.sh, README.md, tests.
+- Tests: first run 1 failure (an old test expected giving up after one try; updated). Second run on Hamilton: 242 passed.
+- Not tried on the robot. The OpenRouter clip rendering has only run with a fake client.
+- Next: robot session to check crowd, walk-up, second try and filler; then compare reports before and after.
+
+## 2026-12-29 22:06 +08: faster and better-informed replies (branch open-day-experience)
+- Goal: replies took 2-5 s, sometimes 6-7 s, and the robot knew little.
+- Done: the OpenRouter backend asks the model 0.4 s into a pause and drops the answer if the visitor goes on
+  (`GREETER_EARLY_S`); later sentences are made while the first plays; the first sentence is asked to be short;
+  checked facts in `greeter/facts.md` + `~/.config/g1-greeter/facts.md`; prompt lines on answering first and
+  remembering the chat; `python -m greeter.bench recordings/<day>` compares models on recorded turns.
+- Files: greeter/backends/openrouter.py, greeter/{bench.py,facts.md}, greeter/dialogue/prompts.py, README.md, tests.
+- Tests: one failure first (a limit in a new test was too tight), then 248 passed on Hamilton. All with a fake client.
+- Not tried on the robot or with a real key: the real gain in reply time is not measured.
+- Next: run the bench on the 9 Dec recordings, choose the model, then a robot session.
+
+## 2026-12-29 22:12: department and course facts for the robot
+
+- Added Computer Science building, courses, 2027-entry offers, fees and modules to `greeter/facts.md`, read from durham.ac.uk (sources in the file).
+- 2027 open day and visit day dates, times and rooms are not published yet. The 2026 ones were left out so the robot does not give old times.
+- Not tried on the robot.
+
+## 2026-12-29 22:38: what other open-day robots do that this one did not
+
+- Read: Pepper at the UTS open day (85 visitors, 179 questions: 8% about the university, most about the robot itself, 69% of
+  visitors asked only 1 or 2) and two lobby robots at UW-Madison (1,021 sessions; not knowing when to speak was the
+  commonest trouble).
+- Fault found: the head light was green both while speaking and while listening, and turned green about 1 s before the
+  microphone counted. Now blue = speaking, amber = thinking, green = your turn, only once the microphone counts.
+- Added: facts about the robot itself (name, height, age, battery, language), a way to start and to keep going for quiet
+  visitors (a sum, a joke), a second-try line that explains the light, `docs/stand-sign.html` (A4), and chats and visitor
+  turns per chat in `greeter.report`.
+- Tests: 249 on Hamilton, no failures, with a fake client. Not tried on the robot.
+- Next on the robot: render the clips again (one line changed), check that the three colours are easy to tell apart.
+
+## 2026-12-29 22:45: think, act and talk more like a person
+
+- Ideas taken from: Social Harness (nightly review, replay before accepting a change, no narrated movements), Smart Turn and
+  LiveKit (is the sentence finished?), the Furhat multi-party system (tell the model who is present).
+- Done: private note after each reply, waiting for unfinished sentences, who is near and who joined with every turn, one
+  remark after 7 s of quiet, rewritten "how you talk / think" in the prompt, only speakable words are spoken, invitations
+  asked to differ from the last four, `greeter.review`, `greeter.bench --prompt`.
+- Tests: two failures first (a label, and the held half-sentence saved too late), then 257 on Hamilton, no failures, fake client.
+- Not known: whether Qwen follows the "..." and [note] rules. Check with the bench on the 9 Dec recordings before visitors.

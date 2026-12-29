@@ -6,6 +6,11 @@ notes in `notes/`. Live checklist: [`docs/TODO.md`](docs/TODO.md).
 
 ## Start here (new chat, after 9 Dec 2026)
 
+- **29 Dec, branch `open-day-experience` (uncommitted, never run on the robot, 257 tests with a fake AI):** busy-day greeting,
+  second try, faster replies, checked facts, clear light colours (green = your turn), stand sign, and a more human way of
+  thinking, listening and talking. Details: last entries of `notes/build/build-log.md`. First on the robot: render the clips
+  again, then `python -m greeter.bench` on the 9 Dec recordings to see that the model follows the new rules.
+
 - **9 Dec (session 5) results: the live AI ran on the robot for the first time.** OpenRouter
   (`qwen/qwen3.8-omni-flash` + Kokoro `bf_emma`) held natural chats: the opener named the visitor's
   top ("nice maroon top", "red Wisconsin t-shirt"), fees and department questions went to the

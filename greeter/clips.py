@@ -27,12 +27,15 @@ from typing import Dict
 log = logging.getLogger(__name__)
 
 DEFAULT_DIR = Path(__file__).resolve().parent.parent / "models" / "clips"
+VOICE_MARK = "VOICE"  # file in the clips folder: the OpenRouter speech model and voice they were made with
 OFFLINE_MARK = "OFFLINE"  # file in the clips folder: these were made without OpenAI
 
 LINES: Dict[str, str] = {
     "hey_green": "Hey, you in the green! Come and say hi!",
     "hey_there": "Hey there! Come and say hi!",
     "hello": "Hello! Lovely to meet you.",
+    "just_talk": "When my light is green, just talk to me. Ask me anything!",
+    "thinking": "Hmm, let me think.",
     "step_closer": "Come and stand on the green spot in front of me.",
     "say_again": "Sorry, it's a bit noisy in here. Could you say that again?",
     "one_moment": "Ooh, good question, give me a second.",
@@ -101,6 +104,37 @@ def render(directory: Path, api_key: str, voice: str = "marin", model: str = "gp
             w.writeframes(pcm16)
         made += 1
     if stand_ins:
+        (directory / OFFLINE_MARK).unlink()
+    return made
+
+
+def render_openrouter(directory: Path, api_key: str, voice: str, model: str, force: bool = False, client=None) -> int:
+    """Render the lines with the same speech model and voice as the OpenRouter chat, so the instant
+    lines and the live replies sound like one robot. Returns how many were made."""
+    from greeter.backends.openrouter import OpenRouterClient, to_16k
+
+    client = client or OpenRouterClient(api_key, timeout=60.0)
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    mark = directory / VOICE_MARK
+    same = mark.exists() and mark.read_text().strip() == "%s %s" % (model, voice)
+    made = 0
+    for name, text in LINES.items():
+        path = directory / (name + ".wav")
+        if path.exists() and same and not force:
+            continue
+        pcm, rate = client.speech(model, text, voice)
+        with tempfile.NamedTemporaryFile(dir=str(directory), suffix=".part", delete=False) as tmp:
+            part = Path(tmp.name)
+        with wave.open(str(part), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(16000)
+            w.writeframes(to_16k(pcm, rate))
+        part.replace(path)  # a failure half-way keeps the old clip
+        made += 1
+    mark.write_text("%s %s\n" % (model, voice))  # only once every line is in this voice
+    if (directory / OFFLINE_MARK).exists():
         (directory / OFFLINE_MARK).unlink()
     return made
 
@@ -175,6 +209,7 @@ def main(argv=None) -> None:
     p = argparse.ArgumentParser(prog="python -m greeter.clips")
     p.add_argument("--render", action="store_true", help="render missing clips with OpenAI TTS")
     p.add_argument("--render-offline", action="store_true", help="render missing clips without a key (espeak-ng, or say on a Mac)")
+    p.add_argument("--render-openrouter", action="store_true", help="render all clips in the OpenRouter chat voice (OPENROUTER_API_KEY)")
     p.add_argument("--force", action="store_true", help="re-render all clips")
     p.add_argument("--dir", default=str(DEFAULT_DIR))
     p.add_argument("--voice", default=os.environ.get("GREETER_OPENAI_VOICE", "marin"))
@@ -185,6 +220,18 @@ def main(argv=None) -> None:
             sys.exit("OPENAI_API_KEY is not set")
         made = render(Path(args.dir), key, voice=args.voice, force=args.force)
         print("rendered %d clips into %s" % (made, args.dir))
+    if args.render_openrouter:
+        from greeter.backends.openrouter import DEFAULT_TTS, DEFAULT_VOICE
+
+        key = os.environ.get("OPENROUTER_API_KEY")
+        if not key:
+            sys.exit("OPENROUTER_API_KEY is not set")
+        try:
+            made = render_openrouter(Path(args.dir), key, os.environ.get("GREETER_OPENROUTER_VOICE", DEFAULT_VOICE),
+                                     os.environ.get("GREETER_OPENROUTER_TTS", DEFAULT_TTS), force=args.force)
+        except (RuntimeError, OSError, ValueError) as exc:
+            sys.exit("clips not rendered: %s" % exc)
+        print("rendered %d clips in the chat voice into %s" % (made, args.dir))
     if args.render_offline:
         try:
             made = render_offline(Path(args.dir), force=args.force)

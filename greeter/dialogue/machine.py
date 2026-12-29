@@ -4,17 +4,20 @@
 * NOTICED   someone worth inviting (anyone by default; only people in green with
             ``invite="green"``) within 5 m who isn't walking past: open a warm
             session and generate the opener in the background (LED blinks blue).
-* BID       target at 1.2-2.2 m, facing us >= 0.8 s, no crowd, 8 s since the last
+            Someone who walks straight up (nearer than 1.2 m, facing us) is greeted at
+            once and goes to CONVERSE. If the target isn't looking and somebody else is, let go.
+* BID       target at 1.2-2.2 m, facing us >= 0.8 s, 8 s since the last
             bid, not invited in the last 30 min: play the opener (<= 15 words,
             names something they wear, invites them over). Not ready within 1 s:
             play a canned clip ("Hey there!" or "Hey, you in the green!").
 * OPEN      they reply, step onto the talk spot or keep facing 1.5 s: talk.
+            Still standing near without answering: one second try with another line.
             Otherwise drop silently (they count as invited).
             Anyone speaking on the talk spot can also start a conversation.
 * CONVERSE  until goodbye (theirs or the robot's), nobody in range for 4 s, someone
             queued 30 s after 2 min of chat, or the 4 min cap. Someone talking for
             20 s without a break gets a polite cut-in; at 90 s the model is told to
-            start wrapping up. LED green listening / amber thinking.
+            start wrapping up. LED green: their turn, amber: thinking, blue: speaking.
 * CLOSE     one-line takeaway (skipped if they left or the robot already said goodbye).
 * COOLDOWN  close the session, then back to IDLE.
 
@@ -100,6 +103,7 @@ class PlayOpener:
 @dataclass(frozen=True)
 class PlayClip:
     name: str
+    remember: bool = True  # tell the model it said this (not for "let me think" fillers)
 
 
 @dataclass(frozen=True)
@@ -145,6 +149,14 @@ class DialogueConfig:
     opener_wait_s: float = 1.0  # then the canned clip
     open_facing_s: float = 1.5
     open_timeout_s: float = 4.0
+    walk_up: bool = True  # greet someone who comes straight to within bid_min_dist
+    second_try: bool = True  # no answer but still standing near: one more line, once
+    second_try_dist: float = 2.5
+    second_try_speed: float = 0.6  # moving sideways faster than this: they are leaving
+    switch_after_s: float = 2.0  # noticed someone who isn't looking while another person is: change over
+    crowd_pauses: bool = False  # True: no invitations while there is a crowd
+    filler_after_s: float = 3.0  # reply still not here this long after their turn: "let me think" (0 = off)
+    nudge_after_s: float = 7.0  # they went quiet but are still here: one relaxed remark (0 = off)
     global_cooldown_s: float = 8.0  # between bids
     invited_memory_s: float = 1800.0  # same track not invited again within 30 min
     converse_range: float = 2.5  # "still here" during a conversation
@@ -203,6 +215,13 @@ class Dialogue:
         self.walking = False
         self.walking_since = 0.0
         self.manual = False  # this visit started from the remote's invite button
+        self.tried_twice = False
+        self.bid_dist: Optional[float] = None
+        self.turn_ended_at = 0.0
+        self.filler_done = False  # for this turn
+        self.filler_last_turn = False  # never on two turns running
+        self.nudged = False  # since they last spoke
+        self.near_before: Optional[int] = None  # people near at the end of their last turn
         self._spot_source = "webcam"
         self.session_ended_at = float("-inf")
         self.end_reason = ""
@@ -214,6 +233,24 @@ class Dialogue:
 
     def _people(self) -> List[Dict[str, Any]]:
         return list(self.snapshot.get("people", []))
+
+    def _near(self) -> List[Dict[str, Any]]:
+        """People within talking distance who have been in view for a second (not a passing flicker)."""
+        return [p for p in self._people()
+                if (p.get("distance") or 99) <= self.cfg.converse_range and (p.get("present_for") or 0.0) >= 1.0]
+
+    def scene_now(self) -> str:
+        """One line for the model: who is here as it answers, and what changed since the last turn."""
+        near = self._near()
+        if not near:
+            return ""
+        facing = sum(1 for p in near if p.get("facing"))
+        text = "Around you now: %d %s near, %d facing you." % (len(near), "person" if len(near) == 1 else "people", facing)
+        if self.near_before is not None and len(near) > self.near_before:
+            text += " Someone has joined since the last turn."
+        elif self.near_before is not None and len(near) < self.near_before:
+            text += " Someone has left since the last turn."
+        return text
 
     def _led_mode(self, mode: str) -> List[Action]:
         if mode == self._led:
@@ -231,7 +268,7 @@ class Dialogue:
             self.spot_listen = bool(self.snapshot.get("spot_occupied"))
             a += [Stream(mic=self.spot_listen, video=False), EnableTriggers(True)] + self._led_mode("idle")
         elif state is State.NOTICED:
-            self.opener_ready = self.bid_played = False
+            self.opener_ready = self.bid_played = self.tried_twice = False
             self.speech_until, self.turn_done, self.thinking = 0.0, False, False
             cfg = self.cfg
             note = prompts.scene_note(kw.get("distance"), self.group_size, cfg.invite)
@@ -248,6 +285,12 @@ class Dialogue:
             if self.target_id is not None:
                 self.invited[self.target_id] = now
             a += self._led_mode("speaking")
+            if kw.get("again"):
+                self.tried_twice = self.bid_played = True
+                self.speech_until = now
+                a += [Stream(mic=False, video=False), PlayClip("just_talk")]  # mic off: it would hear itself
+                return a
+            self.bid_dist = self.target.get("distance")
             if self.opener_ready:
                 self.bid_played = True
                 a.append(PlayOpener())
@@ -256,7 +299,11 @@ class Dialogue:
         elif state is State.CONVERSE:
             self.visit_started = self.last_user = self.in_range_seen = now
             self.talk_since, self.cut_in_done, self.wrap_sent, self.bot_goodbye = None, False, False, False
+            self.filler_done = self.filler_last_turn = self.nudged = False
+            self.near_before = None
             a += [EnableTriggers(False), Stream(mic=True, video=True)] + self._led_mode("listening")
+            if kw.get("clip"):
+                a.append(PlayClip(kw["clip"]))
             if "begin" in kw:
                 a.append(Begin(kw["begin"]))
         elif state is State.CLOSE:
@@ -291,9 +338,45 @@ class Dialogue:
             dist is not None
             and cfg.bid_min_dist <= dist <= cfg.bid_max_dist
             and (t.get("facing_for") or 0.0) >= cfg.bid_facing_s
-            and not self.snapshot.get("crowd")
+            and not (cfg.crowd_pauses and self.snapshot.get("crowd"))
             and now - self.last_bid >= cfg.global_cooldown_s
         )
+
+    def _walked_up(self) -> bool:
+        """The noticed person came straight to the robot without stopping in the invitation range."""
+        cfg, t = self.cfg, self.target
+        dist = t.get("distance")
+        if not cfg.walk_up or self.manual or dist is None or dist >= cfg.bid_min_dist:
+            return False
+        if self.spot_since is not None and self.spot_since <= self.session_ended_at:
+            return False  # the visitor we just said goodbye to, perhaps under a new track id
+        return (t.get("facing_for") or 0.0) >= cfg.bid_facing_s
+
+    def _someone_else_ready(self, now: float) -> bool:
+        """The target isn't looking at the robot, but an uninvited person in range is."""
+        cfg = self.cfg
+        if self.manual or (self.target.get("facing_for") or 0.0) >= cfg.bid_facing_s:
+            return False
+        mine = self.target.get("group")
+        for p in self._people():
+            if p.get("id") == self.target_id or (mine is not None and p.get("group") == mine):
+                continue
+            if now - self.invited.get(p.get("id"), -1e9) < cfg.invited_memory_s:
+                continue
+            if cfg.invite == "green" and not p.get("green"):
+                continue
+            if (p.get("distance") or 99) <= cfg.bid_max_dist and (p.get("facing_for") or 0.0) >= cfg.bid_facing_s:
+                return True
+        return False
+
+    def _try_again(self, now: float) -> bool:
+        """No answer, but they are still standing near: worth one more line."""
+        cfg, t = self.cfg, self.target
+        dist = t.get("distance")
+        if not cfg.second_try or self.tried_twice or self.manual or dist is None:
+            return False
+        leaving = (t.get("speed") or 0.0) >= cfg.second_try_speed or (self.bid_dist is not None and dist > self.bid_dist + 0.5)
+        return now - self.target_seen <= 1.0 and dist <= cfg.second_try_dist and not leaving
 
     def _queued(self, now: float) -> bool:
         cfg = self.cfg
@@ -414,11 +497,11 @@ class Dialogue:
             return [PlayOpener()]
         return []
 
-    def on_bot_audio(self, seconds: float, now: float) -> List[Action]:
+    def on_bot_audio(self, seconds: float, now: float, filler: bool = False) -> List[Action]:
         self.speech_until = max(self.speech_until, now) + seconds
         if self.state is State.BID:
             self.bid_audio_seen = True
-        if self.thinking:
+        if self.thinking and not filler:  # after a filler the real reply is still on its way
             self.thinking = False
             return self._led_mode("speaking")
         return []
@@ -445,6 +528,9 @@ class Dialogue:
         self.last_user = now
         self.talk_since, self.cut_in_done = None, False
         if self.state is State.CONVERSE:
+            self.turn_ended_at = now
+            self.nudged, self.near_before = False, len(self._near())
+            self.filler_last_turn, self.filler_done = self.filler_done, False
             self.thinking = True
             return self._led_mode("thinking")
         return []
@@ -492,6 +578,12 @@ class Dialogue:
                 return self._drop(now, "target left", release=True)
             if self._bid_ready(now):
                 return self._enter(State.BID, now, "in range and facing")
+            if self._walked_up():
+                if self.target_id is not None:
+                    self.invited[self.target_id] = now
+                return self._enter(State.CONVERSE, now, "walked straight up", clip="hello", begin=prompts.WALKED_UP_INSTRUCTION)
+            if in_state >= cfg.switch_after_s and self._someone_else_ready(now):
+                return self._drop(now, "someone else is looking", release=True)
             if in_state >= cfg.notice_timeout_s:
                 return self._drop(now, "never came closer", release=True)
         elif state is State.BID:
@@ -513,6 +605,8 @@ class Dialogue:
             if not lost and in_state >= cfg.open_facing_s and facing_for >= in_state:
                 return self._enter(State.CONVERSE, now, "kept facing", begin=prompts.BEGIN_INSTRUCTION)
             if now - max(self.entered_at, self.speech_until) >= cfg.open_timeout_s:
+                if self._try_again(now):
+                    return self._enter(State.BID, now, "second try", again=True)
                 return self._drop(now, "no response (target lost)" if lost else "no response", release=False)
         elif state is State.CONVERSE:
             visit = now - self.visit_started
@@ -526,6 +620,15 @@ class Dialogue:
                 return self._enter(State.CLOSE, now, "4 min cap")
             if visit >= cfg.queue_after_s and self._queued(now):
                 return self._enter(State.CLOSE, now, "someone is waiting")
+            if (cfg.filler_after_s and self.thinking and not self.filler_done and not self.filler_last_turn
+                    and not self.speaking(now) and now - self.turn_ended_at >= cfg.filler_after_s):
+                self.filler_done = True
+                return [PlayClip("thinking", remember=False)]
+            if (cfg.nudge_after_s and not self.nudged and not self.wrap_sent and not self.thinking and self.talk_since is None
+                    and not self.speaking(now) and now - self.in_range_seen < 1.0
+                    and now - max(self.last_user, self.speech_until, self.entered_at) >= cfg.nudge_after_s):
+                self.nudged = True
+                return [SendText(prompts.NUDGE_INSTRUCTION)]
             if cfg.silence_s and not self.speaking(now) and not self.thinking:
                 if now - max(self.last_user, self.speech_until, self.entered_at) >= cfg.silence_s:
                     return self._enter(State.CLOSE, now, "long silence")

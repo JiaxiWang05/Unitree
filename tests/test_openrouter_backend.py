@@ -276,3 +276,215 @@ def test_cli_openrouter_needs_its_key(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
     names = [n for n, _ in cli.providers(cli.parse_args(["--backend", "openrouter"]))]
     assert names[0] == "openrouter:qwen/qwen3.8-omni-flash"
+
+
+# --- faster replies: asking early, speech made in parallel --------------------------
+
+
+async def chunks(b, *parts):
+    for pcm, seconds in parts:
+        for _ in range(int(round(seconds * 10))):
+            await b.send_audio(pcm)
+            await asyncio.sleep(0)
+
+
+def test_the_model_is_asked_before_the_turn_is_over_but_nothing_is_said():
+    async def run():
+        client = FakeClient(["«hi» Hello there."])
+        b = orb.OpenRouterBackend(client=client)
+        await chunks(b, (tone(0.1), 0.6), (SILENCE, 0.5))
+        await asyncio.sleep(0.1)
+        asked_early, said_early = len(client.requests), list(client.spoken)
+        await chunks(b, (SILENCE, 0.4))
+        events = await collect(b)
+        await b.close()
+        return client, asked_early, said_early, events
+
+    client, asked_early, said_early, events = asyncio.run(run())
+    assert asked_early == 1 and said_early == []
+    assert len(client.requests) == 1 and client.spoken == ["Hello there."]
+    assert [e.kind for e in events][-1] == "turn_complete"
+
+
+def test_going_on_after_a_pause_discards_the_early_answer():
+    async def run():
+        client = FakeClient(["«all of it» Got it."])
+        b = orb.OpenRouterBackend(client=client)
+        await b.add_note("be brief")
+        await chunks(b, (tone(0.1), 0.6), (SILENCE, 0.5), (tone(0.1), 0.6), (SILENCE, 0.9))
+        events = await collect(b)
+        await b.close()
+        return client, events
+
+    client, events = asyncio.run(run())
+    assert len(client.requests) == 2 and client.spoken == ["Got it."]
+    first, last = (r[-1]["content"] for r in client.requests)
+    assert len(last[0]["input_audio"]["data"]) > len(first[0]["input_audio"]["data"])  # the whole turn, not half
+    assert "be brief" in last[-1]["text"]  # the note was not lost with the discarded request
+    assert sum(e.kind == "user_turn_end" for e in events) == 1
+
+
+def test_an_early_request_that_fails_is_tried_again():
+    class Flaky(FakeClient):
+        def stream_chat(self, model, messages):
+            if not self.requests:
+                self.requests.append(messages)
+                raise orb.OpenRouterError(503, "busy")
+            for x in super().stream_chat(model, messages):
+                yield x
+
+    async def run():
+        client = Flaky(["«hi» Hello."])
+        b = orb.OpenRouterBackend(client=client)
+        await b.add_note("be brief")
+        await speak(b)
+        events = await collect(b)
+        await b.close()
+        return client, events
+
+    client, events = asyncio.run(run())
+    assert events[-1].kind == "turn_complete" and client.spoken == ["Hello."]
+    assert "be brief" in client.requests[-1][-1]["content"][-1]["text"]
+
+
+def test_sentences_are_made_in_parallel_and_played_in_order():
+    class Slow(FakeClient):
+        def speech(self, model, text, voice):
+            time.sleep(0.4 if text.startswith("One") else 0.1)
+            return super().speech(model, text, voice)
+
+    async def run():
+        b = orb.OpenRouterBackend(client=Slow(["One. ", "Two. ", "Three."]))
+        t0 = time.monotonic()
+        await b.send_text("count")
+        events = await collect(b)
+        took = time.monotonic() - t0
+        await b.close()
+        return events, took
+
+    events, took = asyncio.run(run())
+    assert [e.data.strip() for e in events if e.kind == "bot_text"] == ["One.", "Two.", "Three."]
+    assert took < 0.58  # one after another would take at least 0.6 s
+
+
+def test_bench_cuts_turns_and_times_them(tmp_path):
+    from greeter import bench
+
+    visit = tmp_path / "101500-track1"
+    visit.mkdir()
+    pcm = SILENCE * 10 + tone(0.8) + SILENCE * 12 + tone(0.5) + SILENCE * 12
+    (visit / "mic.wav").write_bytes(orb.wav_bytes(pcm))
+    turns = bench.collect(tmp_path, 5, -38.0)
+    assert len(turns) == 2 and all(0.9 < len(t[1]) / 32000.0 < 2.5 for t in turns)
+    r = asyncio.run(bench.run(["m"], turns, client=FakeClient(["«hi» Hello."])))["m"]
+    assert len(r) == 2 and all(x["first"] is not None and x["heard"] == "hi" and x["error"] is None for x in r)
+
+
+def test_facts_file_reaches_the_instructions(tmp_path):
+    from greeter.dialogue import prompts
+
+    f = tmp_path / "facts.md"
+    f.write_text("# a comment\n- The robotics talk is at 11.\nnot a fact\n")
+    facts = prompts.load_facts([f, tmp_path / "missing.md"])
+    assert facts == "- The robotics talk is at 11."
+    assert facts in prompts.system_prompt(facts=facts) and "Checked facts" not in prompts.system_prompt(facts="")
+    assert "Unitree G1" in prompts.load_facts([prompts.FACTS])
+
+
+def test_only_words_are_spoken_and_the_note_stays_private():
+    assert orb.spoken("*waves* Hello (laughs) \U0001F600 that's **really** good, \u00a39,250") == "Hello that's really good, \u00a39,250"
+    assert orb.spoken("The course (BSc) is fun") == "The course (BSc) is fun"
+    assert orb.split_note("Hi! [likes games]") == ("Hi! ", "likes games") and orb.split_note("[likes ga") == ("", "likes ga")
+
+    async def run():
+        client = FakeClient(["\u00abI like games\u00bb Oh nice, a gamer. Me", " too! [likes ga", "mes; ask which one]"])
+        b = orb.OpenRouterBackend(client=client)
+        await speak(b)
+        events = await collect(b)
+        history = list(b.history)
+        await b.close()
+        return client, events, history
+
+    client, events, history = asyncio.run(run())
+    assert client.spoken == ["Oh nice, a gamer.", "Me too!"]
+    assert [e.data for e in events if e.kind == "thought"] == ["likes games; ask which one"]
+    assert history[-1]["content"].endswith("[likes games; ask which one]")   # it can use it next turn
+
+
+class Replies(FakeClient):
+    """A different reply for every request."""
+
+    def stream_chat(self, model, messages):
+        self.pieces = self.replies.pop(0)
+        return super().stream_chat(model, messages)
+
+
+def seconds_of_audio(message):
+    data = next(p for p in message["content"] if p["type"] == "input_audio")["input_audio"]["data"]
+    return len(orb.read_wav(orb.base64.b64decode(data))[0]) / 32000.0
+
+
+def test_an_unfinished_sentence_is_waited_for(monkeypatch):
+    monkeypatch.setattr(orb, "EARLY_S", 0.0)
+
+    async def run():
+        client = Replies([])
+        client.replies = [["\u00abI was wondering if\u00bb ..."], ["\u00abI was wondering if you dance\u00bb Not today!"]]
+        b = orb.OpenRouterBackend(client=client)
+        await speak(b)
+        first = await collect(b)
+        await asyncio.sleep(0.05)   # the request winds up
+        ears = b.ears_open()
+        await speak(b)
+        second = await collect(b)
+        await b.close()
+        return client, first, second, ears
+
+    client, first, second, ears = asyncio.run(run())
+    assert ears and [e.data for e in first if e.kind == "unfinished"] == ["I was wondering if"]
+    assert not [e for e in first if e.kind in ("audio", "bot_text")]
+    assert client.spoken == ["Not today!"]
+    assert seconds_of_audio(client.requests[1][-1]) > 1.8 * seconds_of_audio(client.requests[0][-1])  # both halves
+
+
+def test_an_unfinished_sentence_is_answered_if_nothing_more_comes(monkeypatch):
+    monkeypatch.setattr(orb, "EARLY_S", 0.0)
+    monkeypatch.setattr(orb, "HOLD_S", 0.2)
+
+    async def run():
+        client = Replies([])
+        client.replies = [["\u00abI was wondering if\u00bb \u2026"], ["\u00abI was wondering if\u00bb Go on, ask me!"]]
+        b = orb.OpenRouterBackend(client=client)
+        await speak(b)
+        await collect(b)
+        second = await asyncio.wait_for(collect(b), 5)
+        await b.close()
+        return client, second
+
+    client, second = asyncio.run(run())
+    assert client.spoken == ["Go on, ask me!"] and [e.kind for e in second][0] == "user_turn_end"
+    assert orb.FINISHED in client.requests[1][-1]["content"][-1]["text"]
+
+
+def test_the_scene_goes_with_the_turn_but_not_into_the_history():
+    async def run():
+        client = FakeClient(["\u00abhello\u00bb Hi both!"])
+        b = orb.OpenRouterBackend(client=client)
+        b.set_scene("Around you now: 2 people near, 2 facing you.")
+        await speak(b)
+        await collect(b)
+        history = str(b.history[1:])
+        await b.close()
+        return client, history
+
+    client, history = asyncio.run(run())
+    assert "2 people near" in client.requests[0][-1]["content"][-1]["text"] and "2 people near" not in history
+
+
+def test_bench_compares_a_changed_prompt():
+    from greeter import bench
+
+    client = FakeClient(["\u00abhello\u00bb Hi!"])
+    r = asyncio.run(bench.run(["m"], [("t", tone(0.5), None)], client, prompt="NEW PROMPT"))
+    assert sorted(r) == ["m", "m (new prompt)"] and all(len(v) == 1 for v in r.values())
+    assert [q[0]["content"].startswith("NEW PROMPT") for q in client.requests] == [False, True]

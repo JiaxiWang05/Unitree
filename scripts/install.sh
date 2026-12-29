@@ -223,6 +223,10 @@ grep -q '^OPENAI_API_KEY=.' "$ENVF" || grep -q -E '^GREETER_BACKEND=(local|scrip
 if grep -q '^OPENAI_API_KEY=.' "$ENVF"; then
   step "pre-recorded fallback lines (OpenAI TTS, once)"
   (set -a; . "$ENVF"; set +a; "$PY" -m greeter.clips --render) || TODO+=("could not render the fallback clips (the robot will speak them live)")
+elif grep -q '^OPENROUTER_API_KEY=.' "$ENVF"; then
+  step "pre-recorded lines in the chat voice (OpenRouter TTS, once)"
+  (set -a; . "$ENVF"; set +a; "$PY" -m greeter.clips --render-openrouter) ||
+    { TODO+=("could not render the lines in the chat voice"); "$PY" -m greeter.clips --render-offline || true; }
 else
   step "stand-in voice lines without a key (espeak-ng), for --scripted and the speaker test"
   "$PY" -m greeter.clips --render-offline || echo "skipped: --scripted will chime instead of speaking"

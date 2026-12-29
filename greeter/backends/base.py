@@ -86,6 +86,13 @@ class Backend:
         """Visitor audio: 16 kHz mono s16le."""
         raise NotImplementedError
 
+    def set_scene(self, text: str) -> None:
+        """Who is in front of the robot right now, for the next reply (backends may ignore it)."""
+
+    def ears_open(self) -> bool:
+        """False while what the visitor says would be ignored (the head light must not be green then)."""
+        return True
+
     async def send_frame(self, jpeg: bytes) -> None:
         raise NotImplementedError
 

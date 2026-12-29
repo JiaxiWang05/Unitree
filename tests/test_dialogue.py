@@ -113,6 +113,7 @@ def test_no_bid_while_too_far_or_not_facing_or_crowded():
     d = noticed()
     ticks(d, 1.0, 3.0, snap(p(distance=3.0)))
     ticks(d, 3.1, 4.0, snap(p(facing_for=0.5)))
+    d.cfg.crowd_pauses = True
     ticks(d, 4.1, 5.0, snap(p(), crowd=True))
     assert d.state is State.NOTICED
 
@@ -188,7 +189,7 @@ def test_bid_waits_for_live_invitation_audio():
 
 
 def test_global_cooldown_between_bids():
-    d = opened()
+    d = opened(DialogueConfig(second_try=False))
     ticks(d, 3.1, 8.0, snap(p(facing_for=0.0)))  # no response: dropped
     assert d.state is State.IDLE
     d.on_notice(dict(NOTICE, track_id=4), b"j", 8.1)
@@ -250,7 +251,7 @@ def test_open_lost_and_silent_drops_after_the_reply_window():
 
 
 def test_open_no_response_drops_silently_and_never_reinvites():
-    d = opened()
+    d = opened(DialogueConfig(second_try=False))
     a = ticks(d, 3.1, 8.0, snap(p(facing_for=0.0)))
     assert d.state is State.IDLE
     assert not any(isinstance(x, (SendText, PlayClip, PlayOpener)) for x in a) and CloseSession() in a
@@ -570,3 +571,124 @@ def test_the_talk_spot_is_ignored_while_walking():
     d = opened()
     ticks(d, 3.1, 3.5, walking(snap(p(facing_for=0.0), spot=True)))
     assert d.state is not State.CONVERSE or ("open", "converse", "stepped onto the spot") not in d.transitions
+
+
+# --- busy open day: crowds, walking straight up, a second try, slow replies -------
+
+
+def test_a_crowd_does_not_stop_the_invitation():
+    d = noticed()
+    d.on_opener_ready(1.2)
+    ticks(d, 1.0, 1.3, snap(p(), crowd=True))
+    assert d.state is State.BID
+
+
+def test_walking_straight_up_is_greeted_at_once():
+    d = noticed()
+    a = ticks(d, 1.0, 1.1, snap(p(distance=0.9, at_spot=True)))
+    assert d.state is State.CONVERSE and PlayClip("hello") in a and Begin(prompts.WALKED_UP_INSTRUCTION) in a
+    assert a.index(PlayClip("hello")) < a.index(Begin(prompts.WALKED_UP_INSTRUCTION))
+
+
+def test_close_but_not_facing_is_not_greeted():
+    d = noticed()
+    ticks(d, 1.0, 3.0, snap(p(distance=0.9, facing_for=0.0)))
+    assert d.state is State.NOTICED
+
+
+def test_the_visitor_just_said_goodbye_to_is_not_greeted_again():
+    d = Dialogue()
+    d.start(0.0)
+    d.on_tracks(snap(p(distance=0.9, at_spot=True)), 0.5)
+    d.session_ended_at = 1.0
+    d.on_notice(dict(NOTICE, track_id=9, distance=0.9), b"j", 1.5)  # same person, new track id
+    ticks(d, 1.5, 4.0, snap(p(tid=9, distance=0.9, at_spot=True)))
+    assert d.state is State.NOTICED
+
+
+def test_one_second_try_then_give_up():
+    d = opened()
+    here = snap(p(facing_for=0.0))
+    a = ticks(d, 3.1, 8.0, here)
+    assert a.count(PlayClip("just_talk")) == 1 and d.state is State.BID
+    assert Stream(mic=False, video=False) in a  # it must not hear its own line
+    d.on_bot_audio(2.0, 8.0)
+    b = ticks(d, 8.1, 20.0, here)
+    assert PlayClip("just_talk") not in b and d.state is State.IDLE and d.transitions[-1][2] == "no response"
+    assert d.on_notice(NOTICE, b"j", 25.0) == [] and d.state is State.IDLE  # two lines were enough
+
+
+def test_no_second_try_for_someone_leaving():
+    for gone in (dict(p(facing_for=0.0), speed=0.9), p(facing_for=0.0, distance=2.45)):
+        d = opened()
+        a = ticks(d, 3.1, 8.0, snap(gone))
+        assert PlayClip("just_talk") not in a and d.state is State.IDLE
+
+
+def test_a_reply_after_the_second_try_starts_the_chat():
+    d = opened()
+    ticks(d, 3.1, 8.0, snap(p(facing_for=0.0)))
+    d.on_bot_audio(1.0, 8.0)
+    ticks(d, 8.1, 9.5, snap(p(facing_for=0.0)))
+    assert d.state is State.OPEN
+    d.on_user_activity(9.6)
+    assert d.state is State.CONVERSE
+
+
+def test_changes_over_to_someone_who_is_looking():
+    d = noticed()
+    away, looking = p(facing_for=0.0, distance=1.5), p(tid=5, distance=2.0, bbox=[450, 100, 600, 400])
+    a = ticks(d, 1.0, 3.2, snap(away, looking))
+    assert d.state is State.IDLE and Release(3) in a
+    d = noticed()
+    d.invited[5] = 0.5
+    ticks(d, 1.0, 4.0, snap(away, looking))  # already invited: no reason to change
+    assert d.state is State.NOTICED
+
+
+def test_filler_covers_a_slow_reply_once_and_not_twice_running():
+    d = conversing()
+    here, filler = snap(p()), PlayClip("thinking", remember=False)
+    d.on_user_turn_end(5.0)
+    assert filler not in ticks(d, 5.1, 7.9, here)
+    assert ticks(d, 8.0, 8.2, here).count(filler) == 1
+    d.on_bot_audio(1.0, 8.2, filler=True)
+    assert d.thinking  # the real reply is still to come
+    d.on_bot_audio(1.0, 9.5)
+    assert not d.thinking
+    d.on_user_turn_end(12.0)
+    assert filler not in ticks(d, 12.1, 16.0, here)
+    d.on_bot_audio(1.0, 16.0)
+    d.on_user_turn_end(18.0)
+    assert filler in ticks(d, 18.1, 21.5, here)
+
+
+def test_quiet_visitor_gets_one_relaxed_remark():
+    d = conversing(DialogueConfig(silence_s=0, nudge_after_s=7.0))
+    t0 = d.entered_at
+    d.in_range_seen = t0 + 6.9
+    assert SendText(prompts.NUDGE_INSTRUCTION) not in d.tick(t0 + 6.9)
+    d.in_range_seen = t0 + 7.1
+    assert SendText(prompts.NUDGE_INSTRUCTION) in d.tick(t0 + 7.1)
+    d.in_range_seen = t0 + 20.0
+    assert SendText(prompts.NUDGE_INSTRUCTION) not in d.tick(t0 + 20.0)  # once, until they speak again
+    d.on_user_turn_end(t0 + 21.0)
+    d.on_bot_audio(1.0, t0 + 22.0)
+    d.in_range_seen = t0 + 31.0
+    assert SendText(prompts.NUDGE_INSTRUCTION) in d.tick(t0 + 31.0)
+
+
+def test_the_model_is_told_who_is_here_and_who_joined():
+    d = conversing(DialogueConfig())
+    one = {"id": 1, "distance": 1.5, "facing": True, "present_for": 5.0, "bbox": (0, 0, 10, 10)}
+    two = dict(one, id=2, facing=False)
+    d.snapshot = {"people": [one, dict(two, present_for=0.2), dict(two, id=3, distance=4.0)]}
+    assert d.scene_now() == "Around you now: 1 person near, 1 facing you."  # not the flicker, not the one far away
+    d.on_user_turn_end(d.entered_at + 1)
+    d.snapshot = {"people": [one, two]}
+    assert d.scene_now() == "Around you now: 2 people near, 1 facing you. Someone has joined since the last turn."
+    d.on_user_turn_end(d.entered_at + 2)
+    d.snapshot = {"people": [one]}
+    assert "Someone has left" in d.scene_now()
+    d.snapshot = {"people": []}
+    assert d.scene_now() == ""

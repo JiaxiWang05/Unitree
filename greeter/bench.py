@@ -1,0 +1,126 @@
+"""Compare OpenRouter models on the robot's own recordings: how fast is the first sound, and how good is the answer?
+
+    python -m greeter.bench recordings/2026-12-09 --turns 5
+    python -m greeter.bench question.wav --models qwen/qwen3.8-omni-flash,google/gemini-3.5-flash-lite
+
+Cuts visitors' turns out of mic.wav, sends each to every model (this costs a little credit) and prints the time from the
+end of the turn to the first sound. The answers are printed so that a person can judge them.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import os
+import statistics
+from pathlib import Path
+from typing import List, Optional, Tuple
+
+from greeter.backends import openrouter as orb
+from greeter.backends.scripted import _EnergyEars
+
+MODELS = "qwen/qwen3.8-omni-flash,google/gemini-3.5-flash-lite,google/gemini-3.8-flash"
+CHUNK = 3200  # 0.1 s
+
+
+def turns_of(pcm: bytes, speech_dbfs: float = -38.0) -> List[bytes]:
+    """The stretches of speech in a recording, with 0.5 s before each."""
+    ears, turns, start = _EnergyEars(speech_dbfs=speech_dbfs), [], None
+    for i in range(0, len(pcm) - CHUNK + 1, CHUNK):
+        heard = ears.feed(pcm[i : i + CHUNK])
+        if start is None and ears.speech_s > 0:
+            start = max(0, i - 5 * CHUNK)
+        if heard == "end":
+            turns.append(pcm[start : i + CHUNK])
+        if ears.speech_s == 0:
+            start = None
+    return turns
+
+
+def collect(path: Path, limit: int, speech_dbfs: float) -> List[Tuple[str, bytes, Optional[bytes]]]:
+    files = [path] if path.is_file() else sorted(path.glob("*/mic.wav"))
+    out = []
+    for f in files:
+        try:
+            pcm, rate = orb.read_wav(f.read_bytes())
+        except (ValueError, EOFError):
+            continue
+        frames = sorted(f.parent.glob("frame-*.jpg")) if path.is_dir() else []
+        jpeg = frames[0].read_bytes() if frames else None
+        for n, turn in enumerate(turns_of(orb.to_16k(pcm, rate), speech_dbfs)):
+            out.append(("%s #%d" % (f.parent.name if path.is_dir() else f.name, n + 1), turn, jpeg))
+    step = max(1, len(out) // limit) if limit else 1
+    return out[::step][:limit] if limit else out  # spread over the day, not all from one visitor
+
+
+async def ask(model: str, turn: bytes, jpeg: Optional[bytes], client=None, prompt: Optional[str] = None) -> dict:
+    from greeter.dialogue.prompts import system_prompt
+
+    backend = orb.OpenRouterBackend(model=model, client=client, system_prompt=prompt or system_prompt())
+    r = {"heard": "", "reply": "", "first": None, "cost": 0.0, "error": None}
+    await backend.open(jpeg, "")
+    t0 = orb.time.monotonic()
+    backend._start_reply(backend._message(None, turn, jpeg))
+    async for e in backend.events():
+        if e.kind == "user_text":
+            r["heard"] = e.data
+        elif e.kind == "bot_text":
+            r["reply"] += e.data
+        elif e.kind == "audio" and r["first"] is None:
+            r["first"] = orb.time.monotonic() - t0
+        elif e.kind == "usage":
+            r["cost"] += e.data["cost_usd"]
+        elif e.kind in ("error", "provider_down"):
+            r["error"] = e.data
+        if e.kind in ("turn_complete", "error", "provider_down"):
+            break
+    await backend.close()
+    return r
+
+
+async def run(models: List[str], turns, client=None, prompt: Optional[str] = None) -> dict:
+    """With ``prompt``, every model answers twice: with today's prompt and with the new one."""
+    plans = {m: (m, None) for m in models}
+    if prompt:
+        plans.update({m + " (new prompt)": (m, prompt) for m in models})
+    models = sorted(plans)
+    results = {m: [] for m in models}
+    for name, turn, jpeg in turns:
+        print("\n%s (%.1f s of speech)" % (name, len(turn) / 32000.0))
+        for m in models:  # one at a time, so they do not slow each other down
+            r = await ask(plans[m][0], turn, jpeg, client, plans[m][1])
+            results[m].append(r)
+            first = "%.1f s" % r["first"] if r["first"] is not None else "no sound"
+            print("  %-34s %-9s heard: %s\n  %44s says:  %s" % (m, first, r["heard"] or "-", "", r["error"] or r["reply"].strip() or "-"))
+    print("\nTime to the first sound, after the end of the turn")
+    for m in models:
+        t = [r["first"] for r in results[m] if r["first"] is not None]
+        if t:
+            print("  %-34s median %.1f s, slowest %.1f s, %d of %d answered, $%.4f"
+                  % (m, statistics.median(t), max(t), len(t), len(results[m]), sum(r["cost"] for r in results[m])))
+        else:
+            print("  %-34s no answers" % m)
+    return results
+
+
+def main(argv=None) -> None:
+    from greeter.envfile import load_env_file
+
+    load_env_file()
+    p = argparse.ArgumentParser(prog="python -m greeter.bench", description="compare models on recorded visitor turns")
+    p.add_argument("path", type=Path, help="a day folder of recordings, or one WAV file")
+    p.add_argument("--models", default=MODELS)
+    p.add_argument("--turns", type=int, default=5, help="how many visitor turns (0 = all)")
+    p.add_argument("--prompt", type=Path, help="a text file with a changed system prompt, compared with today's on the same turns")
+    args = p.parse_args(argv)
+    if not os.environ.get("OPENROUTER_API_KEY"):
+        raise SystemExit("OPENROUTER_API_KEY is not set (scripts/set-api-key.sh unitree@<robot> OPENROUTER_API_KEY)")
+    turns = collect(args.path, args.turns, float(os.environ.get("GREETER_OPENROUTER_SPEECH_DBFS", "-38")))
+    if not turns:
+        raise SystemExit("no speech found in %s" % args.path)
+    asyncio.run(run([m.strip() for m in args.models.split(",") if m.strip()], turns,
+                    prompt=args.prompt.read_text(encoding="utf-8") if args.prompt else None))
+
+
+if __name__ == "__main__":
+    main()

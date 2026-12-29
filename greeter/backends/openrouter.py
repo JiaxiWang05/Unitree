@@ -33,6 +33,7 @@ import socket
 import subprocess
 import tempfile
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 import wave
@@ -63,16 +64,55 @@ PREROLL_CHUNKS = 10     # audio kept from just before speech was detected
 # the laptop speaker (tcp:) played later than estimated and the Brio heard the robot's own voice.
 ECHO_GUARD_S = float(os.environ.get("GREETER_ECHO_GUARD_S", "1.0"))
 HEARD_OPEN, HEARD_CLOSE = "«", "»"   # the model is asked to put what it heard in << >>
+# Start asking the model after this much silence, before the turn is surely over (END_SILENCE in
+# _EnergyEars, 0.8 s). If the visitor goes on, the early answer is thrown away. 0 = wait for the end.
+EARLY_S = float(os.environ.get("GREETER_EARLY_S", "0.4"))
+MAX_EARLY = 2   # early requests per visitor turn: each discarded one still costs a little
+# If the visitor stopped in the middle of a sentence the model answers "..." and the robot keeps listening this
+# much longer before it answers anyway. 0 = never wait.
+HOLD_S = float(os.environ.get("GREETER_HOLD_S", "2.0"))
+MAX_HOLDS = 2   # per visitor turn
+FINISHED = "(They have stopped talking. Answer what they have said so far; do not wait.)"
 REASK = "Sorry, it's a bit noisy in here. Could you say that again?"
 
 TURN_RULES = (
     "You hear the visitor through the robot's microphone; their latest speech is attached as audio, "
     "with the robot's current camera view. Start every reply to their speech with what you heard, in "
     + HEARD_OPEN + "double angle quotes" + HEARD_CLOSE + ", then answer out loud in one or two short "
-    "spoken sentences. If you could not make it out, put " + HEARD_OPEN + "?" + HEARD_CLOSE
+    "spoken sentences. Keep the first sentence to at most six words, and make it part of the answer, not a filler. If you could not make it out, put " + HEARD_OPEN + "?" + HEARD_CLOSE
     + " and ask them to say it again (only if someone clearly spoke). Lines starting 'Note for the robot:' are instructions, not the visitor. "
-    "When a message has no audio (only an instruction for you), do not quote anything: just say your line."
+    "When a message has no audio (only an instruction for you), do not quote anything: just say your line. "
+    "If their speech clearly breaks off in the middle of a sentence (\"I was wondering if\"), write only what you heard "
+    "and then ... and nothing else: they are still thinking. Short answers and complete questions are not unfinished. "
+    "After your spoken words you may add one private note in [square brackets], at most 15 words: what they care about "
+    "and what you want to do next. Nobody hears it. Never write about their looks, age, gender, ethnicity or health "
+    "in it, and never use square brackets for anything else."
 )
+
+ACTIONS = r"(?:laugh|smile|wave|nod|pause|sigh|wink|giggle|chuckle|grin|shrug|beep|lean|tilt|gesture|point)(?:s|es|ing)?"
+STAGE = re.compile(r"\*[^*]*\b%s\b[^*]*\*|\([^()]*\b%s\b[^()]*\)" % (ACTIONS, ACTIONS), re.I)
+
+
+def spoken(text: str) -> str:
+    """Only what a person would say aloud: no *waves*, no markdown, no emoji."""
+    text = re.sub(r"[*_#`]+", "", STAGE.sub(" ", text))
+    text = "".join(c for c in text if unicodedata.category(c) not in ("So", "Sk", "Cf", "Mn") or c == "\u0301")
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def split_note(body: str) -> Tuple[str, str]:
+    """(what is said, private note). While a leading note is still open there is nothing to say yet."""
+    note = ""
+    lead = body.lstrip()
+    if lead.startswith("["):
+        end = lead.find("]")
+        if end < 0:
+            return "", lead[1:].strip()
+        note, body = lead[1:end].strip(), lead[end + 1 :].lstrip()
+    at = body.find("[")
+    if at >= 0:
+        note, body = body[at + 1 :].split("]")[0].strip(), body[:at]
+    return body, note
 
 
 def wav_bytes(pcm: bytes, rate: int = 16000) -> bytes:
@@ -187,7 +227,7 @@ class OpenRouterClient:
         reasoning = reasoning_for(model)
         # max_tokens covers reasoning too: a reasoning model needs room or the reply comes back empty
         body = {"model": model, "messages": messages, "stream": True, "temperature": 0.7,
-                "max_tokens": 160 if reasoning == {"enabled": False} else 1024, "reasoning": reasoning}
+                "max_tokens": 220 if reasoning == {"enabled": False} else 1024, "reasoning": reasoning}
         with self._request("/chat/completions", body) as resp:
             for raw in resp:
                 line = raw.decode("utf-8", "replace").strip()
@@ -234,6 +274,37 @@ def espeak(text: str) -> Tuple[bytes, int]:
     return to_16k(pcm, rate), 16000
 
 
+class _Early:
+    """A request sent while the visitor may still go on. Nothing is said until the turn is over."""
+
+    def __init__(self, backend: "OpenRouterBackend", message: dict) -> None:
+        self.message, self.notes = message, list(backend.notes)
+        self._queue: "asyncio.Queue[tuple]" = asyncio.Queue()
+        self._task = backend._spawn(self._run(backend._stream(backend._request_messages(message))))
+
+    async def _run(self, stream) -> None:
+        try:
+            async for piece, usage in stream:
+                self._queue.put_nowait(("piece", piece, usage))
+            self._queue.put_nowait(("end", None, None))
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # raised again in pieces()
+            self._queue.put_nowait(("error", exc, None))
+
+    async def pieces(self) -> AsyncIterator[Tuple[str, Optional[dict]]]:
+        while True:
+            kind, a, b = await self._queue.get()
+            if kind == "end":
+                return
+            if kind == "error":
+                raise a
+            yield a, b
+
+    def cancel(self) -> None:
+        self._task.cancel()
+
+
 class OpenRouterBackend(Backend):
     name = "openrouter"
     supports_opener = True
@@ -259,6 +330,11 @@ class OpenRouterBackend(Backend):
         self._speaking_until = 0.0
         self._tts_ok = True
         self._turn_end_at = 0.0
+        self._early: Optional[_Early] = None
+        self._early_count = 0
+        self._held = b""   # speech that broke off mid-sentence: the rest is added to it
+        self._holds = 0
+        self.scene = ""
         self._tasks = set()
 
     # --- plumbing ------------------------------------------------------------
@@ -272,14 +348,24 @@ class OpenRouterBackend(Backend):
         task.add_done_callback(self._tasks.discard)
         return task
 
-    def _start_reply(self, message: dict) -> None:
+    def _drop_early(self) -> None:
+        """The visitor went on (or something else is to be said): forget the early answer."""
+        early, self._early = self._early, None
+        if early is not None:
+            early.cancel()
+            self.notes = early.notes + self.notes   # it took the notes with it: the real request needs them
+
+    def _start_reply(self, message: dict, early: Optional[_Early] = None) -> None:
         """One reply at a time: a new one (e.g. the goodbye) stops the one still being spoken."""
+        self._drop_early()
+        self._held = b""   # whoever starts a reply has already used it
         if self._busy:
             self._reply.cancel()
             self._emit("interrupted")
-        self._reply = self._spawn(self._respond(message))
+        self._reply = self._spawn(self._respond(message, early))
 
     def _reset_ears(self) -> None:
+        self._drop_early()
         self._ears = _EnergyEars(speech_dbfs=self.speech_dbfs)
         self._collecting, self._utterance, self._preroll = False, [], []
 
@@ -334,7 +420,10 @@ class OpenRouterBackend(Backend):
             content.append({"type": "input_audio", "input_audio": {"data": base64.b64encode(wav_bytes(audio)).decode(), "format": "wav"}})
         if jpeg:
             content.append({"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(jpeg).decode()}})
-        content.append({"type": "text", "text": text or "(The visitor spoke: audio attached, with the camera view.)"})
+        text = text or "(The visitor spoke: audio attached, with the camera view.)"
+        if audio and self.scene:
+            text += " (%s)" % self.scene
+        content.append({"type": "text", "text": text})
         return {"role": "user", "content": content}
 
     def _request_messages(self, message: dict) -> List[dict]:
@@ -401,7 +490,7 @@ class OpenRouterBackend(Backend):
         """The visitor has talked for a long time: answer what they have said so far."""
         if self._busy:
             return
-        audio = b"".join(self._utterance)[-int(MAX_TURN_S * 32000):] if self._collecting else None
+        audio = self._turn_audio() if self._collecting else None
         self._reset_ears()
         if audio:
             self._turn_end_at = time.monotonic()
@@ -414,8 +503,30 @@ class OpenRouterBackend(Backend):
     async def send_frame(self, jpeg: bytes) -> None:
         self.latest_jpeg = jpeg
 
+    def set_scene(self, text: str) -> None:
+        self.scene = text
+
+    def _turn_audio(self) -> bytes:
+        return (self._held + b"".join(self._utterance))[-int(MAX_TURN_S * 32000):]
+
+    async def _hold(self, audio: bytes) -> None:
+        """They broke off mid-sentence: listen on, and answer anyway if nothing more comes."""
+        quiet_since = time.monotonic()
+        while self._held is audio:
+            await asyncio.sleep(0.05)
+            if self._collecting or self._busy:
+                quiet_since = time.monotonic()
+            elif self._held is audio and time.monotonic() - quiet_since >= HOLD_S:
+                self._holds = MAX_HOLDS   # no more waiting in this turn
+                self._turn_end_at = time.monotonic()
+                self._emit("user_turn_end")
+                self._start_reply(self._message(FINISHED, audio, self.latest_jpeg))
+
+    def ears_open(self) -> bool:
+        return not self._busy and time.monotonic() >= self._speaking_until + ECHO_GUARD_S
+
     async def send_audio(self, pcm: bytes) -> None:
-        if self._busy or time.monotonic() < self._speaking_until + ECHO_GUARD_S:
+        if not self.ears_open():
             if self._collecting or self._ears.speech_s or self._preroll:
                 self._reset_ears()   # half duplex, and never hear our own voice (even with --duplex)
             return
@@ -423,31 +534,74 @@ class OpenRouterBackend(Backend):
         if not self._collecting:
             self._preroll = (self._preroll + [pcm])[-PREROLL_CHUNKS:]
             if loud:
-                self._collecting, self._utterance = True, list(self._preroll)
+                self._collecting, self._utterance, self._early_count = True, list(self._preroll), 0
         else:
             self._utterance.append(pcm)
+        if loud:
+            self._drop_early()   # they had only paused
         heard = self._ears.feed(pcm)
         if heard == "speaking":
             self._emit("user_activity")
         elif heard == "end" and self._collecting:
-            audio = b"".join(self._utterance)[-int(MAX_TURN_S * 32000):]
+            audio = self._turn_audio()
             self._collecting, self._utterance, self._preroll = False, [], []
             self._turn_end_at = time.monotonic()
             self._emit("user_turn_end")
-            self._start_reply(self._message(None, audio, self.latest_jpeg))
+            early, self._early = self._early, None
+            if early is not None:
+                self._start_reply(early.message, early)
+            else:
+                self._start_reply(self._message(None, audio, self.latest_jpeg))
         elif self._collecting and heard is None and self._ears.speech_s == 0.0:
             self._collecting, self._utterance = False, []   # a cough or a clap, not a turn
+        elif (EARLY_S > 0 and self._collecting and self._early is None and self._early_count < MAX_EARLY
+              and self._ears.speech_s >= 0.3 and self._ears.silence_s >= EARLY_S - 1e-6):
+            self._early_count += 1
+            audio = self._turn_audio()
+            self._early = _Early(self, self._message(None, audio, self.latest_jpeg))
 
-    async def _respond(self, message: dict) -> None:
+    async def _speaker(self, lines: "asyncio.Queue", start: float) -> Optional[float]:
+        """Plays the sentences in order; each one's speech is already being made while the last plays."""
+        first_audio = None
+        while True:
+            item = await lines.get()
+            if item is None:
+                return first_audio
+            sentence, making = item
+            pcm, rate = await making
+            self._emit("bot_text", sentence + " ")
+            self._emit("audio", pcm, rate)
+            now = time.monotonic()
+            self._speaking_until = max(now, self._speaking_until) + len(pcm) / (2.0 * rate)
+            if first_audio is None:
+                first_audio = now - start
+
+    async def _respond(self, message: dict, early: Optional[_Early] = None) -> None:
         start = self._turn_end_at if self._turn_end_at else time.monotonic()
         self._turn_end_at = 0.0
-        text, heard, pos, first_word, first_audio = "", None, 0, None, None
+        text, heard, pos, first_word = "", None, 0, None
+        lines: "asyncio.Queue" = asyncio.Queue()
+        speaker = self._spawn(self._speaker(lines, start))
+        making: List["asyncio.Future"] = []
+
+        def say(sentence: str) -> None:
+            sentence = spoken(sentence)
+            if re.search(r"\w", sentence):
+                making.append(self._spawn(self._synth(sentence)))
+                lines.put_nowait((sentence, making[-1]))
+
         no_words = False
         has_audio = any(p.get("type") == "input_audio" for p in message["content"])
         try:
             for attempt in (1, 2):
                 try:
-                    async for piece, usage in self._stream(self._request_messages(message)):
+                    if early is not None and attempt == 1:
+                        source = early.pieces()
+                    else:
+                        if early is not None:
+                            self.notes = early.notes + self.notes
+                        source = self._stream(self._request_messages(message))
+                    async for piece, usage in source:
                         if usage:
                             self._emit_usage(usage)
                         if piece and first_word is None:
@@ -463,11 +617,12 @@ class OpenRouterBackend(Backend):
                                 break
                             if has_audio:   # with no audio the quote is our own instruction echoed back
                                 self._emit("user_text", h)
+                        body, _ = split_note(body)
                         while True:   # speak each finished sentence once, in order
                             m = SENTENCE_END.search(body, pos)
                             if not m:
                                 break
-                            first_audio = await self._say(body[pos:m.start()], start, first_audio)
+                            say(body[pos:m.start()])
                             pos = m.end()
                     break
                 except asyncio.CancelledError:
@@ -490,16 +645,31 @@ class OpenRouterBackend(Backend):
                     if has_audio:
                         self._emit("user_text", h)
                 pos = 0
+            body, note = split_note(body)
+            audio = next((p for p in message["content"] if p.get("type") == "input_audio"), None)
+            if (audio and heard and body.strip() in ("...", "\u2026") and HOLD_S > 0 and self._holds < MAX_HOLDS):
+                self._holds += 1
+                log.info("openrouter turn: they stopped mid-sentence (%s); listening on", heard)
+                self._held, _ = read_wav(base64.b64decode(audio["input_audio"]["data"]))
+                self._emit("unfinished", heard)
+                self._emit("turn_complete")
+                self._spawn(self._hold(self._held))
+                return
             rest = body[pos:].strip()
             if rest:
-                first_audio = await self._say(rest, start, first_audio)
-            reply = body.strip()
-            if not reply:
+                say(rest)
+            reply = spoken(body)
+            if not re.search(r"\w", reply):
                 if not has_audio:
                     raise RuntimeError("empty reply")
                 reply = REASK   # a reasoning model used up its budget, or the quote never closed
-                first_audio = await self._say(reply, start, first_audio)
-            self._remember(message, reply, heard)
+                say(reply)
+            lines.put_nowait(None)
+            first_audio = await speaker
+            self._remember(message, reply + (" [%s]" % note if note else ""), heard)
+            self._holds = 0
+            if note:
+                self._emit("thought", note)
             OpenRouterBackend.consecutive_failures = 0
             log.info("openrouter turn: first words after %.2f s, first audio after %.2f s",
                      first_word or -1, first_audio or -1)
@@ -509,17 +679,11 @@ class OpenRouterBackend(Backend):
         except Exception as exc:
             log.warning("openrouter turn failed: %s", exc)
             self._failed(exc)
-
-    async def _say(self, sentence: str, start: float, first_audio: Optional[float]) -> Optional[float]:
-        sentence = sentence.strip()
-        if not sentence:
-            return first_audio
-        pcm, rate = await self._synth(sentence)
-        self._emit("bot_text", sentence + " ")
-        self._emit("audio", pcm, rate)
-        now = time.monotonic()
-        self._speaking_until = max(now, self._speaking_until) + len(pcm) / (2.0 * rate)
-        return first_audio if first_audio is not None else now - start
+        finally:
+            for task in [speaker] + making:
+                task.cancel()   # no effect on finished ones; stops the rest when the reply is cut off
+            if early is not None:
+                early.cancel()
 
     def _emit_usage(self, usage: Dict) -> None:
         cost = float(usage.get("cost") or 0.0)

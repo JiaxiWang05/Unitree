@@ -113,6 +113,7 @@ def scene_config(args: argparse.Namespace) -> SceneConfig:
         green=GreenConfig(hue_lo=args.hue[0], hue_hi=args.hue[1], chroma_min=args.min_chroma, min_ratio=args.min_green),
         dist_k=args.dist_k,
         invite=args.invite,
+        crowd_pauses=getattr(args, "crowd_pauses", False),
         mount=getattr(args, "mount", "chest"),
     )
 
@@ -149,6 +150,14 @@ def parse_args(argv=None) -> argparse.Namespace:
                    help="anyone (default): invite whoever looks interested; green: only people wearing green")
     d.add_argument("--roam", action="store_true", default=env("GREETER_ROAM") == "1",
                    help="a team member walks the robot with the Unitree remote: pause invitations while it walks; SELECT+UP/DOWN/LEFT on the remote = invite ahead / end / pause")
+    d.add_argument("--crowd-pauses", action="store_true", default=env("GREETER_CROWD_PAUSES") == "1",
+                   help="invite nobody while there is a crowd (the behaviour before January 2027)")
+    d.add_argument("--no-second-try", action="store_true", default=env("GREETER_SECOND_TRY") == "0",
+                   help="give up after one unanswered invitation")
+    d.add_argument("--nudge-after", type=float, default=float(env("GREETER_NUDGE_AFTER", 7.0)),
+                   help="seconds of quiet in a chat before one relaxed remark (0 = off)")
+    d.add_argument("--filler-after", type=float, default=float(env("GREETER_FILLER_AFTER", 3.0)),
+                   help='say "let me think" when a reply takes longer than this many seconds (0 = never)')
     d.add_argument("--max-visit", type=float, default=float(env("GREETER_MAX_VISIT", 240.0)), help="seconds")
     d.add_argument("--silence", type=float, default=float(env("GREETER_SILENCE", 15.0)), help="close after this much silence (0 = never)")
     d.add_argument("--no-transcripts", action="store_true", default=env("GREETER_TRANSCRIPTS") == "0", help="don't print what is said")
@@ -302,7 +311,9 @@ def build_core(args: argparse.Namespace, io):
 def dialogue_config(args: argparse.Namespace):
     from greeter.dialogue.machine import DialogueConfig
 
-    return DialogueConfig(max_visit_s=args.max_visit, silence_s=args.silence, invite=args.invite, roam=args.roam)
+    return DialogueConfig(max_visit_s=args.max_visit, silence_s=args.silence, invite=args.invite, roam=args.roam,
+                          crowd_pauses=args.crowd_pauses, second_try=not args.no_second_try, filler_after_s=args.filler_after,
+                          nudge_after_s=args.nudge_after)
 
 
 def make_app(link, args, demo=None, live=None):

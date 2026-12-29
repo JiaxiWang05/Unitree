@@ -240,6 +240,29 @@ def test_groups_and_crowd():
     assert Scene().notice(snap) is None
 
 
+def _visitor(tid, distance, facing_for):
+    from greeter.vision import Person
+
+    return Person(track_id=tid, bbox=(0, 0, 10, 10), green_ratio=0.0, green=False, distance=distance, x=0.0, speed=0.0,
+                  velocity=(0.0, 0.0), facing=facing_for > 0, facing_for=facing_for, present_for=5.0)
+
+
+def test_someone_looking_goes_before_someone_nearer():
+    from greeter.vision import Snapshot
+
+    assert Scene().notice(Snapshot(1.0, [_visitor(1, 1.3, 0.0), _visitor(2, 2.5, 1.0)])).track_id == 2
+    assert Scene().notice(Snapshot(1.0, [_visitor(1, 1.3, 0.0), _visitor(2, 2.5, 0.0)])).track_id == 1
+
+
+def test_in_a_crowd_only_people_looking_are_noticed():
+    from greeter.vision import Snapshot
+
+    looking, away = _visitor(1, 2.0, 1.0), _visitor(2, 1.5, 0.0)
+    assert Scene().notice(Snapshot(1.0, [looking, away], crowd=True)).track_id == 1
+    assert Scene().notice(Snapshot(1.0, [away], crowd=True)) is None
+    assert Scene(SceneConfig(crowd_pauses=True)).notice(Snapshot(1.0, [looking], crowd=True)) is None
+
+
 def test_talk_spot():
     scene = Scene(SceneConfig(dist_k=160.0))
     _, snap = run(scene, [[person(1, w=160)]] * 3)  # 1.0 m, centred

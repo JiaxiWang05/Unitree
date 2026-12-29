@@ -14,6 +14,7 @@ from greeter import protocol
 from greeter.audio import StreamResampler, pcm_duration, rms_dbfs
 from greeter.backends.base import Backend, ProviderDown
 from greeter.backends.spend import METER
+from greeter.dialogue import prompts
 from greeter.dialogue.links import RobotLink
 from greeter.dialogue.machine import (
     LISTENING_STATES,
@@ -46,7 +47,7 @@ Provider = Tuple[str, Callable[[], Backend]]
 LED_COLOURS = {
     "listening": (0, 255, 0),  # green
     "thinking": (255, 140, 0),  # amber
-    "speaking": (0, 200, 60),
+    "speaking": (0, 60, 255),  # steady blue: green must only ever mean "your turn"
 }
 
 
@@ -129,9 +130,12 @@ class GreeterApp:
         self._ears = SpotEars()
         self._led_mode = "idle"
         self._last_frame_saved = 0.0
+        self._openers: Deque[str] = deque(maxlen=4)  # invitations already used today
         self._said: List[str] = []
         self._heard: List[str] = []
         self._stopping = False
+        self._states_logged = 0
+        self._turn_ended: Optional[float] = None  # waiting for the reply to this visitor turn
         self.stats: Counter = Counter()
 
     # --- link lifecycle ------------------------------------------------------
@@ -187,11 +191,17 @@ class GreeterApp:
     async def _led_loop(self) -> None:
         last = None
         while True:
-            colour = led_colour(self._led_mode, time.monotonic())
+            colour = led_colour(self._shown_mode(), time.monotonic())
             if colour != last:
                 last = colour
                 await self.link.led(colour)
             await asyncio.sleep(0.25)  # LedControl must stay >= 200 ms apart
+
+    def _shown_mode(self) -> str:
+        """Green only once the microphone really counts: after speaking, the backend ignores it for a moment."""
+        if self._led_mode == "listening" and self.backend is not None and not self.backend.ears_open():
+            return "speaking"
+        return self._led_mode
 
     # --- robot -> dialogue ---------------------------------------------------
     async def _on_robot(self, event: RobotEvent) -> None:
@@ -221,6 +231,8 @@ class GreeterApp:
         elif kind == "tracks":
             self.recorder.trace("tracks", data)
             await self._apply(self.dialogue.on_tracks(data, now))
+            if self.backend is not None:
+                self.backend.set_scene(self.dialogue.scene_now())
         elif kind == "playback":
             await self._apply(self.dialogue.on_playback(str(data), now))
         elif kind == "status":
@@ -234,7 +246,16 @@ class GreeterApp:
         if self._jobs is not None:
             self._jobs.put_nowait(fn)
 
+    def _log_states(self) -> None:
+        """Every state change of the day goes into trace.jsonl, with the person it was about."""
+        d = self.dialogue
+        for old, new, reason in d.transitions[self._states_logged:]:
+            self.recorder.trace("state", {"from": old, "to": new, "reason": reason, "target": d.target_id,
+                                          "distance": d.target.get("distance"), "crowd": bool(d.snapshot.get("crowd"))})
+        self._states_logged = len(d.transitions)
+
     async def _apply(self, actions) -> None:
+        self._log_states()
         link = self.link
         for action in actions:
             if isinstance(action, EnableTriggers):
@@ -255,7 +276,7 @@ class GreeterApp:
             elif isinstance(action, PlayOpener):
                 await self._play_opener()
             elif isinstance(action, PlayClip):
-                await self._play_clip(action.name)
+                await self._play_clip(action.name, action.remember)
             elif isinstance(action, Begin):
                 self._job(lambda b, i=action.instruction: b.begin(i))
             elif isinstance(action, SendText):
@@ -269,13 +290,13 @@ class GreeterApp:
                 self.recorder.end_visit()
                 await self._close_backend()
 
-    async def _play(self, pcm16: bytes) -> None:
+    async def _play(self, pcm16: bytes, filler: bool = False) -> None:
         if not pcm16:
             return
         self.stats["speech_bytes"] += len(pcm16)
         self.recorder.robot(pcm16)
         await self.link.play(pcm16)
-        await self._apply(self.dialogue.on_bot_audio(pcm_duration(pcm16, protocol.AUDIO_RATE), self.clock()))
+        await self._apply(self.dialogue.on_bot_audio(pcm_duration(pcm16, protocol.AUDIO_RATE), self.clock(), filler))
 
     def _to16k(self, pcm: bytes, rate: int) -> bytes:
         if not rate or rate == protocol.AUDIO_RATE:
@@ -285,7 +306,10 @@ class GreeterApp:
         return self._resamplers[rate].process(pcm)
 
     async def _prepare(self, backend: Backend, action: PrepareOpener) -> None:
-        await backend.prepare_opener(action.jpeg, action.instruction)
+        instruction = action.instruction
+        if self._openers:  # people waiting nearby hear every invitation
+            instruction += " Word it differently from these, said earlier: %s" % " / ".join(self._openers)
+        await backend.prepare_opener(action.jpeg, instruction)
         if not backend.supports_opener:  # it will speak live: nothing to wait for
             await self._apply(self.dialogue.on_opener_ready(self.clock()))
 
@@ -295,19 +319,23 @@ class GreeterApp:
             self._opener = None
             log.info("invitation: %s", opener.get("text"))
             self.recorder.event("robot", opener.get("text"))
+            self._openers.append(opener.get("text") or "")
             await self._play(StreamResampler(opener["rate"], protocol.AUDIO_RATE).process(opener["pcm"]))
             self._job(lambda b, t=opener.get("text") or "": b.commit_opener(t))
         else:
             self._job(lambda b: b.speak_opener())
 
-    async def _play_clip(self, name: str) -> None:
+    async def _play_clip(self, name: str, remember: bool = True) -> None:
         pcm = self.clips.get(name)
         text = clip_lines.LINES.get(name, name)
         if pcm:
             log.info("clip %s: %s", name, text)
             self.recorder.event("robot_clip", text)
-            await self._play(pcm)
-            self._job(lambda b, t=text: b.commit_opener(t))
+            await self._play(pcm, filler=not remember)
+            if remember:
+                self._job(lambda b, t=text: b.commit_opener(t))
+        elif name == "just_talk":
+            self._job(lambda b: b.send_text(prompts.SECOND_TRY_INSTRUCTION))
         elif name in ("hey_green", "hey_there"):
             self._job(lambda b: b.speak_opener())  # no clip rendered: say the invitation live
 
@@ -335,6 +363,7 @@ class GreeterApp:
             self.recorder.frame(action.jpeg, "notice")
         backend = self._make_backend()
         self.backend, self.backend_ready, self._opener = backend, False, None
+        self._turn_ended = None
         self._resamplers.clear()
         self._jobs = asyncio.Queue()
         self._worker = asyncio.ensure_future(self._session_worker(backend, action, self._jobs))
@@ -377,6 +406,9 @@ class GreeterApp:
             now = self.clock()
             kind = ev.kind
             if kind == "audio":
+                if self._turn_ended is not None:
+                    self.recorder.event("reply_delay_s", round(now - self._turn_ended, 2))
+                    self._turn_ended = None
                 await self._play(self._to16k(ev.data, ev.rate))
             elif kind == "opener_ready":
                 self._opener = ev.data
@@ -387,11 +419,15 @@ class GreeterApp:
                 self._heard.append(ev.data)
                 self.recorder.event("visitor", ev.data)
                 await self._apply(self.dialogue.on_user_text(ev.data, now))
+            elif kind in ("thought", "unfinished"):
+                self.recorder.event(kind, ev.data)
             elif kind == "user_activity":
                 await self._apply(self.dialogue.on_user_activity(now))
             elif kind == "user_turn_end":
+                self._turn_ended = now
                 await self._apply(self.dialogue.on_user_turn_end(now))
             elif kind == "turn_complete":
+                self._turn_ended = None
                 said = "".join(self._said)
                 self._flush_transcript()
                 await self._apply(self.dialogue.on_turn_complete(now, said))

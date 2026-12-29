@@ -270,6 +270,25 @@ def test_led_colours():
     assert on != off and all(c[2] > c[0] and c[2] > c[1] for c in (on, off))
 
 
+def test_green_only_when_the_microphone_counts():
+    speaking = led_colour("speaking", 0)
+    assert speaking != led_colour("listening", 0) and speaking[2] > speaking[1]  # blue, not another green
+    app = GreeterApp(None, [("x", lambda: None)])
+
+    class Ears:
+        open = False
+
+        def ears_open(self):
+            return self.open
+
+    app.backend, app._led_mode = Ears(), "listening"
+    assert app._shown_mode() == "speaking"  # finished talking, but still ignoring the microphone
+    app.backend.open = True
+    assert app._shown_mode() == "listening"
+    app.backend.open, app._led_mode = False, "thinking"
+    assert app._shown_mode() == "thinking"
+
+
 def test_spot_ears_hear_speech_over_hall_noise():
     rng = np.random.default_rng(0)
     ears = SpotEars()

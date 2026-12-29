@@ -67,7 +67,9 @@ class SceneConfig:
     group_min_s: float = 1.0
     crowd_radius: float = 2.5
     crowd_people: int = 8  # more than this many people within crowd_radius ...
-    crowd_groups: int = 3  # ... or this many groups: don't bid, only answer the talk spot
+    crowd_groups: int = 3  # ... or this many groups: a crowd
+    crowd_pauses: bool = False  # True: invite nobody in a crowd. False: only people already facing the robot
+    crowd_facing_s: float = 0.8
     spot_near: float = 0.6  # talk spot: distance band and half-width in front of the robot
     spot_far: float = 1.4
     spot_half_width: float = 0.6
@@ -512,15 +514,19 @@ class Scene:
         )
 
     def notice(self, snap: Snapshot) -> Optional[Person]:
-        """At most one newly noticeable person per frame (nearest first); marks them."""
+        """At most one newly noticeable person per frame (those facing the robot first, then the
+        nearest; in a crowd only those facing it); marks them."""
         if snap.walking:
             self._walked_at = snap.t
             return None
-        if not self.enabled or not self.auto or snap.crowd:
+        if not self.enabled or not self.auto or (snap.crowd and self.cfg.crowd_pauses):
             return None
         if snap.t - self._walked_at < self.cfg.settle_after_walk_s:
             return None  # speeds still carry the robot's own motion
         ready = [p for p in snap.people if not self.was_noticed(p.track_id) and self.noticeable(p)]
+        looking = [p for p in ready if p.facing and p.facing_for >= self.cfg.crowd_facing_s]
+        if snap.crowd or looking:  # someone looking at the robot goes before someone merely nearer
+            ready = looking
         if not ready:
             return None
         best = min(ready, key=lambda p: p.distance)

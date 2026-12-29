@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Talk to the robot: stand sign (A4)</title>
+<style>
+  @page { size: A4 portrait; margin: 0 }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact }
+  body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #111; background: #fff }
+  main { width: 210mm; height: 296mm; margin: 0 auto; padding: 18mm; display: flex; flex-direction: column; justify-content: space-between }
+  h1 { font-size: 25mm; line-height: 1; margin: 0 }
+  .row { display: flex; align-items: center; gap: 9mm; margin: 0 0 6mm; font-size: 10mm }
+  .row b { font-size: 13mm }
+  .dot { flex: none; width: 25mm; height: 25mm; border-radius: 50%; border: 1mm solid #111 }
+  h2 { font-size: 10mm; margin: 0 0 4mm }
+  ul { margin: 0; padding-left: 8mm; font-size: 8.5mm; line-height: 1.45 }
+  p { margin: 0; font-size: 5.5mm }
+</style>
+</head>
+<body>
+<main>
+  <h1>Talk to me!</h1>
+  <section>
+    <div class="row"><span class="dot" style="background:#00d000"></span><span><b>Green: your turn</b></span></div>
+    <div class="row"><span class="dot" style="background:#ff8c00"></span><span>Amber: I'm thinking</span></div>
+    <div class="row"><span class="dot" style="background:#003cff"></span><span>Blue: I'm talking</span></div>
+  </section>
+  <section>
+    <h2>Try asking</h2>
+    <ul>
+      <li>What can you see?</li>
+      <li>What is 17 times 6?</li>
+      <li>Tell me a joke.</li>
+      <li>How do you work?</li>
+    </ul>
+  </section>
+  <p>I'm a robot with an AI model in the cloud. I can get things wrong. Chats are recorded to help the team improve me.</p>
+</main>
+</body>
+</html>
