@@ -69,6 +69,8 @@ def add_vision_args(p: argparse.ArgumentParser) -> None:
                    help="shoulder px x metres; calibrate with python -m greeter.robot.calibrate --stand-at 1 2 3")
     g.add_argument("--mount", choices=("chest", "head"), default=env("GREETER_MOUNT", "chest"),
                    help="where the webcam is: chest bracket (face may be out of view close up) or head/arch")
+    g.add_argument("--live-view", type=int, default=int(env("GREETER_LIVE_VIEW", 0) or 0), metavar="PORT",
+                   help="watch what the robot sees and does in a browser: http://<robot, by cable>:PORT (0 = off)")
     g.add_argument("--demo-video", default=env("GREETER_DEMO_VIDEO"),
                    help="record what the robot sees, with boxes, distance and state, to this .mp4 (plus -robot.wav and -mic.wav)")
     g.add_argument("--depth", choices=("auto", "realsense", "synthetic", "off"), default=env("GREETER_DEPTH", "auto"),
@@ -285,8 +287,16 @@ def build_core(args: argparse.Namespace, io):
         from greeter.robot.demo import DemoRecorder
 
         demo = DemoRecorder(args.demo_video)
+    live = None
+    if getattr(args, "live_view", 0):
+        from greeter.robot.liveview import LiveView
+
+        try:
+            live = LiveView(args.live_view, host="127.0.0.1" if args.mock else args.local_ip)
+        except OSError as exc:  # port in use (another greeter running?): carry on without it
+            logging.getLogger("greeter").warning("live view on port %d unavailable: %s", args.live_view, exc)
     return RobotCore(io, camera, detector, scene_config(args), mock=args.mock, gate_mic=not args.duplex, depth=depth,
-                     depth_pose=pose, demo=demo)
+                     depth_pose=pose, demo=demo, live=live)
 
 
 def dialogue_config(args: argparse.Namespace):
@@ -295,7 +305,7 @@ def dialogue_config(args: argparse.Namespace):
     return DialogueConfig(max_visit_s=args.max_visit, silence_s=args.silence, invite=args.invite, roam=args.roam)
 
 
-def make_app(link, args, demo=None):
+def make_app(link, args, demo=None, live=None):
     from greeter import clips
     from greeter.dialogue.app import GreeterApp
     from greeter.recorder import NullRecorder, Recorder
@@ -303,10 +313,11 @@ def make_app(link, args, demo=None):
     chain = providers(args)
     logging.getLogger("greeter").info("providers: %s", " -> ".join(name for name, _ in chain))
     recorder = NullRecorder() if args.no_record else Recorder(Path(args.record_dir))
-    if demo is not None:  # --demo-video: what is said also becomes subtitles
+    sinks = [x for x in (demo, live) if x is not None]
+    if sinks:  # --demo-video / --live-view: what is said also becomes subtitles
         from greeter.robot.demo import CaptionTee
 
-        recorder = CaptionTee(recorder, demo)
+        recorder = CaptionTee(recorder, *sinks)
     return GreeterApp(link, chain, dialogue_config(args), transcripts=not args.no_transcripts, recorder=recorder, clips=clips.load())
 
 
@@ -406,4 +417,4 @@ def main(argv=None) -> None:
 
     require_providers(args)
     core = build_core(args, make_io(args))
-    asyncio.run(run_all_in_one(core, make_app(InProcessLink(core), args, demo=core.demo)))
+    asyncio.run(run_all_in_one(core, make_app(InProcessLink(core), args, demo=core.demo, live=core.live)))

@@ -127,3 +127,33 @@ def test_annotate_shows_led_and_subtitles():
                    captions=[("Robot", "Hello! Lovely to meet you, welcome to the open day at Durham.")])
     assert img[15, 640 - 95].tolist() == [0, 255, 0]  # LED dot, BGR
     assert img[380:450].any()  # subtitle band above the talk-spot line
+
+
+def test_live_view_serves_page_and_stream():
+    import socket
+    import urllib.request
+
+    from greeter.robot.liveview import LiveView
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    live = LiveView(port, host="127.0.0.1")
+    try:
+        assert live.wanted(time.monotonic())  # first frame even before anyone watches
+        live.caption("Robot", "Hello! Lovely to meet you.")
+        live.frame(np.zeros((480, 640, 3), np.uint8), [], Snapshot(t=0.0, people=[]), "LOOKING", time.monotonic())
+        page = urllib.request.urlopen("http://127.0.0.1:%d/" % port, timeout=5).read()
+        assert b'src="/stream"' in page
+        jpeg = urllib.request.urlopen("http://127.0.0.1:%d/snapshot.jpg" % port, timeout=5).read()
+        assert jpeg[:2] == b"\xff\xd8"
+        stream = urllib.request.urlopen("http://127.0.0.1:%d/stream" % port, timeout=5)
+        assert b"--greeterframe" in stream.read(200)
+        stream.close()
+        t = time.monotonic()
+        live._join(+1)
+        live._last = t
+        assert not live.wanted(t + 0.01) and live.wanted(t + 1.0)  # rate limited while someone watches
+        live._join(-1)
+    finally:
+        live.close()

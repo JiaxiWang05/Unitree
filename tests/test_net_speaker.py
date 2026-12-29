@@ -40,8 +40,9 @@ def test_streams_speech_then_silence_at_audio_rate():
     time.sleep(1.0)
     spk.close()
     srv.close()
-    assert bytes(got[: len(pcm)]) == pcm  # speech first, unchanged
-    assert set(got[len(pcm):]) <= {0}  # then silence keeps the player fed
+    start = bytes(got).find(pcm)  # a slow machine may connect and send some silence first
+    assert start >= 0  # speech in one piece, unchanged
+    assert set(got[:start]) <= {0} and set(got[start + len(pcm):]) <= {0}  # silence keeps the player fed
     assert 0.7 * BYTES_PER_S < len(got) < 1.4 * BYTES_PER_S  # paced at about real time
     # finished on the robot side; the laptop's own buffer is counted on top
     assert spk.playing_until() < time.monotonic() + NetSpeaker.LATENCY

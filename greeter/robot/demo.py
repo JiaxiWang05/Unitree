@@ -293,14 +293,15 @@ def _label(img: np.ndarray, text: str, org, colour) -> None:
 class CaptionTee:
     """Wraps the app's recorder so robot lines and visitor transcripts also become demo subtitles."""
 
-    def __init__(self, inner, demo: DemoRecorder) -> None:
-        self._inner, self._demo = inner, demo
+    def __init__(self, inner, *sinks) -> None:
+        self._inner, self._sinks = inner, sinks  # DemoRecorder and/or LiveView: anything with caption()
 
     def event(self, kind: str, data: Any = None) -> None:
-        if kind in ("robot", "robot_clip") and data:
-            self._demo.caption("Robot", str(data))
-        elif kind == "visitor" and data:
-            self._demo.caption("Visitor", data if isinstance(data, str) else str(data.get("text", data)) if isinstance(data, dict) else str(data))
+        who = "Robot" if kind in ("robot", "robot_clip") else "Visitor" if kind == "visitor" else None
+        if who and data:
+            text = data.get("text", data) if isinstance(data, dict) else data
+            for sink in self._sinks:
+                sink.caption(who, str(text))
         return self._inner.event(kind, data)
 
     def __getattr__(self, name: str):

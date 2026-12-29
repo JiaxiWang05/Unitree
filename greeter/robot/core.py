@@ -66,9 +66,11 @@ class RobotCore:
         spot_cfg: Optional[SpotConfig] = None,
         depth_pose: Optional[CameraPose] = None,
         demo=None,
+        live=None,
     ) -> None:
         self.io, self.camera, self.detector = io, camera, detector
         self.demo = demo  # greeter.robot.demo.DemoRecorder: annotated video + audio of the session
+        self.live = live  # greeter.robot.liveview.LiveView: the same picture in a browser
         self._noticed_id: Optional[int] = None
         self._remote_pending: List[str] = []  # remote actions for the dialogue, sent with the next tracks
         self._led_rgb: Optional[RGB] = None
@@ -239,6 +241,11 @@ class RobotCore:
                     log.exception("demo video failed; stopping it")
                     self.demo.close()
                     self.demo = None
+            if self.live is not None and self.live.wanted(now):
+                try:
+                    self.live.frame(frame, detections, snap, self._demo_status(now), now, led=self._led_rgb)
+                except Exception:
+                    log.exception("live view frame failed")
             if now - last_tracks >= self.tracks_interval_s or self._remote_pending:
                 last_tracks = now
                 snap.remote, self._remote_pending = self._remote_pending, []
@@ -339,3 +346,5 @@ class RobotCore:
             self.camera.stop()
             if self.demo is not None:
                 self.demo.close()
+            if self.live is not None:
+                self.live.close()

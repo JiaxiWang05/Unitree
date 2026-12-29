@@ -130,6 +130,8 @@ else
   note "mic: NO BRIO listed (is the Brio plugged into the robot? is libportaudio2 installed?)"
 fi
 setenv GREETER_MOUNT chest && note "camera: chest bracket (GREETER_MOUNT=chest)"
+setenv GREETER_LIVE_VIEW 8080 && note "live view: open http://${HOST#*@}:8080 in Firefox while the greeter runs"
+echo ">>> While any test below runs, watch what the robot sees and does: Firefox -> http://${HOST#*@}:8080"
 show_settings() { "${SSH[@]}" "$HOST" 'echo "settings file now:"; grep -v -i "key" ~/.config/g1-greeter/greeter.env'; }
 show_settings
 

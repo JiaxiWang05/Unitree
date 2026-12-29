@@ -23,6 +23,11 @@ notes in `notes/`. Live checklist: [`docs/TODO.md`](docs/TODO.md).
   no specific claims about Durham; the demo's ffmpeg hint is now quoted; the camera-busy error
   names the usual cause on the robot (a greeter left running after a closed terminal).
   Head light blinks blue while a visitor is noticed (235bc3e; also untested on the robot).
+- **Live view (code finished 29 Dec, tested on Hamilton, never run on the robot):** watch the robot's
+  annotated camera picture, state and subtitles in Firefox on the lab laptop at
+  `http://192.168.123.164:8080` while the greeter runs. `robot-session.sh` turns it on
+  (`GREETER_LIVE_VIEW=8080`; by hand: `--live-view 8080`). It has no password, so it listens on the
+  cable address only, not the lab Wi-Fi. Code: `greeter/robot/liveview.py`.
 - **Still open from 9 Dec:** a visitor's name was misheard; noise heard as "?" gets
   "couldn't catch that"; the robot may hear its own voice from the laptop speaker (keep it away
   from the Brio); 6-7 s replies; a visitor who walks straight to 1 m without pausing at 1.2-2.2 m
