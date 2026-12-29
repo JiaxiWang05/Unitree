@@ -269,6 +269,11 @@ never put it in this public repository.
 **In a crowd** (3 groups or more than 8 people within 2.5 m) only people already facing the robot are
 invited; `--crowd-pauses` stops inviting instead. `--no-second-try` gives up after one invitation. If a reply takes
 longer than 3 s the robot says "Hmm, let me think" (`--filler-after 0` turns it off).
+`--coin` (or `GREETER_COIN=1`) is a study mode: whenever visitors are here and quiet for 3 s, the greeter draws "say
+something" or "wait" at random and logs it. Questions are always answered. `GREETER_WAIT=learned` picks the waiting time
+from the pauses of the turn instead of a fixed 0.8 s, `GREETER_WAIT=coin` draws one of the two for each turn.
+`python -m greeter.coin recordings/<day> --csv moments.csv` lists the draws and what followed.
+
 `python -m greeter.report recordings/<day>` prints who looked interested, who was missed, and the reply times.
 
 **Other triggers:**

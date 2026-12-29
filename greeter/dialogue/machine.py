@@ -34,6 +34,7 @@ the runner (``greeter.dialogue.app``). This program never moves the robot.
 from __future__ import annotations
 
 import logging
+import random
 import re
 from dataclasses import dataclass
 from enum import Enum
@@ -127,6 +128,12 @@ class AddNote:
 
 
 @dataclass(frozen=True)
+class Moment:
+    """A coin was flipped: written to the visit's log before anything is said."""
+    data: Dict[str, Any]
+
+
+@dataclass(frozen=True)
 class StopAudio:
     pass
 
@@ -157,6 +164,12 @@ class DialogueConfig:
     crowd_pauses: bool = False  # True: no invitations while there is a crowd
     filler_after_s: float = 3.0  # reply still not here this long after their turn: "let me think" (0 = off)
     nudge_after_s: float = 7.0  # they went quiet but are still here: one relaxed remark (0 = off)
+    # Coin: at every quiet moment (they are here and silent) draw "speak" or "wait" at random and log it.
+    # A visitor's turn is always answered; only the robot's own remarks are drawn.
+    coin: bool = False
+    coin_every_s: float = 3.0  # quiet this long: a moment; still quiet as long again: the next one
+    coin_p: float = 0.5  # chance of "speak"
+    coin_max_speak: int = 2  # remarks into one silence, then no more moments until they talk
     global_cooldown_s: float = 8.0  # between bids
     invited_memory_s: float = 1800.0  # same track not invited again within 30 min
     converse_range: float = 2.5  # "still here" during a conversation
@@ -221,6 +234,10 @@ class Dialogue:
         self.filler_done = False  # for this turn
         self.filler_last_turn = False  # never on two turns running
         self.nudged = False  # since they last spoke
+        self.flip = random.SystemRandom().random
+        self.moment_at = 0.0  # the last coin
+        self.moments = self.turns = 0  # this visit
+        self.spoke_up = 0  # remarks into the current silence
         self.near_before: Optional[int] = None  # people near at the end of their last turn
         self._spot_source = "webcam"
         self.session_ended_at = float("-inf")
@@ -251,6 +268,28 @@ class Dialogue:
         elif self.near_before is not None and len(near) < self.near_before:
             text += " Someone has left since the last turn."
         return text
+
+    def _coin_due(self, now: float) -> bool:
+        cfg = self.cfg
+        if (self.wrap_sent or self.thinking or self.talk_since is not None or self.speaking(now) or self.bot_goodbye
+                or now - self.in_range_seen >= 1.0 or self.spoke_up >= cfg.coin_max_speak):
+            return False
+        return now - max(self.last_user, self.speech_until, self.entered_at, self.moment_at) >= cfg.coin_every_s
+
+    def _coin(self, now: float) -> List[Action]:
+        """Speak or wait, by chance; the log holds what was known and the chance, before acting."""
+        speak = self.flip() < self.cfg.coin_p
+        self.moment_at, self.moments = now, self.moments + 1
+        near = self._near()
+        data = {"what": "quiet", "n": self.moments, "arm": "speak" if speak else "wait", "p_speak": self.cfg.coin_p,
+                "quiet_s": round(now - max(self.last_user, self.speech_until, self.entered_at), 2),
+                "visit_s": round(now - self.visit_started, 1), "turns": self.turns, "spoke_up": self.spoke_up,
+                "near": len(near), "facing": sum(1 for p in near if p.get("facing")),
+                "target_facing": bool(self.target.get("facing")), "distance": self.target.get("distance")}
+        if not speak:
+            return [Moment(data)]
+        self.spoke_up += 1
+        return [Moment(data), SendText(prompts.NUDGE_INSTRUCTION)]
 
     def _led_mode(self, mode: str) -> List[Action]:
         if mode == self._led:
@@ -298,6 +337,7 @@ class Dialogue:
             a += [Stream(mic=True, video=True)] + self._led_mode("listening")
         elif state is State.CONVERSE:
             self.visit_started = self.last_user = self.in_range_seen = now
+            self.moment_at, self.moments, self.turns, self.spoke_up = 0.0, 0, 0, 0
             self.talk_since, self.cut_in_done, self.wrap_sent, self.bot_goodbye = None, False, False, False
             self.filler_done = self.filler_last_turn = self.nudged = False
             self.near_before = None
@@ -530,6 +570,7 @@ class Dialogue:
         if self.state is State.CONVERSE:
             self.turn_ended_at = now
             self.nudged, self.near_before = False, len(self._near())
+            self.spoke_up, self.turns = 0, self.turns + 1
             self.filler_last_turn, self.filler_done = self.filler_done, False
             self.thinking = True
             return self._led_mode("thinking")
@@ -624,7 +665,9 @@ class Dialogue:
                     and not self.speaking(now) and now - self.turn_ended_at >= cfg.filler_after_s):
                 self.filler_done = True
                 return [PlayClip("thinking", remember=False)]
-            if (cfg.nudge_after_s and not self.nudged and not self.wrap_sent and not self.thinking and self.talk_since is None
+            if cfg.coin and self._coin_due(now):
+                return self._coin(now)
+            if (cfg.nudge_after_s and not cfg.coin and not self.nudged and not self.wrap_sent and not self.thinking and self.talk_since is None
                     and not self.speaking(now) and now - self.in_range_seen < 1.0
                     and now - max(self.last_user, self.speech_until, self.entered_at) >= cfg.nudge_after_s):
                 self.nudged = True

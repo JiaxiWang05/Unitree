@@ -43,10 +43,10 @@ from typing import AsyncIterator, Dict, Iterator, List, Optional, Tuple
 
 from greeter.audio import rms_dbfs
 from greeter.backends.base import Backend
-from greeter.backends.scripted import _EnergyEars
 from greeter.backends.spend import METER, speech_cost
 from greeter.dialogue.prompts import SYSTEM_PROMPT
 from greeter.voice import CUE_RULES, PcmDecoder, direct, keep_cues, strip_cues
+from greeter.waiting import PauseEars
 
 log = logging.getLogger(__name__)
 
@@ -70,7 +70,7 @@ PREROLL_CHUNKS = 10     # audio kept from just before speech was detected
 ECHO_GUARD_S = float(os.environ.get("GREETER_ECHO_GUARD_S", "1.0"))
 HEARD_OPEN, HEARD_CLOSE = "«", "»"   # the model is asked to put what it heard in << >>
 # Start asking the model after this much silence, before the turn is surely over (END_SILENCE in
-# _EnergyEars, 0.8 s). If the visitor goes on, the early answer is thrown away. 0 = wait for the end.
+# _EnergyEars, 0.8 s, or what greeter.waiting picks). If the visitor goes on, the early answer is thrown away. 0 = wait for the end.
 EARLY_S = float(os.environ.get("GREETER_EARLY_S", "0.4"))
 MAX_EARLY = 2   # early requests per visitor turn: each discarded one still costs a little
 # If the visitor stopped in the middle of a sentence the model answers "..." and the robot keeps listening this
@@ -420,7 +420,7 @@ class OpenRouterBackend(Backend):
         if speech_dbfs is None:
             speech_dbfs = float(os.environ.get("GREETER_OPENROUTER_SPEECH_DBFS", "-38"))
         self.speech_dbfs = speech_dbfs
-        self._ears = _EnergyEars(speech_dbfs=speech_dbfs)
+        self._ears = PauseEars(speech_dbfs=speech_dbfs, tell=self._emit)
         self._utterance: List[bytes] = []
         self._preroll: List[bytes] = []
         self._collecting = False
@@ -466,7 +466,7 @@ class OpenRouterBackend(Backend):
 
     def _reset_ears(self) -> None:
         self._drop_early()
-        self._ears = _EnergyEars(speech_dbfs=self.speech_dbfs)
+        self._ears = PauseEars(speech_dbfs=self.speech_dbfs, tell=self._emit)
         self._collecting, self._utterance, self._preroll = False, [], []
 
     async def _stream(self, messages: List[dict]) -> AsyncIterator[Tuple[str, Optional[dict]]]:

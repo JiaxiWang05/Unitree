@@ -27,6 +27,7 @@ from greeter.dialogue.machine import (
     DialogueConfig,
     EnableTriggers,
     LedMode,
+    Moment,
     OpenSession,
     PlayClip,
     PlayOpener,
@@ -285,6 +286,8 @@ class GreeterApp:
                 self._job(lambda b, t=action.instruction: b.cut_in(t))
             elif isinstance(action, AddNote):
                 self._job(lambda b, t=action.text: b.add_note(t))
+            elif isinstance(action, Moment):
+                self.recorder.event("moment", action.data)
             elif isinstance(action, CloseSession):
                 self._flush_transcript()
                 self.recorder.end_visit()
@@ -419,7 +422,7 @@ class GreeterApp:
                 self._heard.append(ev.data)
                 self.recorder.event("visitor", ev.data)
                 await self._apply(self.dialogue.on_user_text(ev.data, now))
-            elif kind in ("thought", "unfinished"):
+            elif kind in ("thought", "unfinished", "moment", "waited"):
                 self.recorder.event(kind, ev.data)
             elif kind == "user_activity":
                 await self._apply(self.dialogue.on_user_activity(now))

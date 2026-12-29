@@ -222,3 +222,14 @@ bmsstate topic, setup/install scripts), live OpenAI/Gemini/Ollama, TTS clip rend
 - `python -m greeter.voices` makes a page with the same lines in eight voices, names hidden, to choose by ear.
 - Tests: two failures first (a test that did not expect the speech cost, a wrong import), then 277 on Hamilton, no failures, fake client.
 - Not heard yet: needs the real key. On the robot: greeter.voices, then `python -m greeter.clips --render-openrouter`.
+
+## 2026-12-29 23:55: waiting time per pause, and a coin for quiet moments
+
+- `greeter/waiting.py`: `GREETER_WAIT=learned` sets how long to wait in each pause (0.35 to 1.55 s) from the pause pattern of the
+  turn, no words needed. 40 small trees trained on the ICSI Meeting Corpus, 19 KB, plain Python. Default stays the fixed 0.8 s;
+  the learned time is then only logged (`waited`), so a normal session already shows what it would have done.
+- `--coin`: at each quiet moment draws "speak" or "wait" (50/50), logged before acting; at most two remarks into one silence.
+  Visitors' questions are always answered. `GREETER_WAIT=coin` draws fixed or learned for each turn. `greeter.coin` makes the table.
+- Both are off by default. No new robot motion.
+- Tests: one failure first (hidden macOS files in the copy on Hamilton, not the code), then 288, no failures, fake client.
+- Not tried on the robot. Next: one session with the default, read `waited` in events.jsonl, then try `learned`.

@@ -156,6 +156,8 @@ def parse_args(argv=None) -> argparse.Namespace:
                    help="give up after one unanswered invitation")
     d.add_argument("--nudge-after", type=float, default=float(env("GREETER_NUDGE_AFTER", 7.0)),
                    help="seconds of quiet in a chat before one relaxed remark (0 = off)")
+    d.add_argument("--coin", action="store_true", default=env("GREETER_COIN") == "1",
+                   help="study: at every quiet moment draw speak or wait at random and log it (python -m greeter.coin)")
     d.add_argument("--filler-after", type=float, default=float(env("GREETER_FILLER_AFTER", 3.0)),
                    help='say "let me think" when a reply takes longer than this many seconds (0 = never)')
     d.add_argument("--max-visit", type=float, default=float(env("GREETER_MAX_VISIT", 240.0)), help="seconds")
@@ -313,7 +315,7 @@ def dialogue_config(args: argparse.Namespace):
 
     return DialogueConfig(max_visit_s=args.max_visit, silence_s=args.silence, invite=args.invite, roam=args.roam,
                           crowd_pauses=args.crowd_pauses, second_try=not args.no_second_try, filler_after_s=args.filler_after,
-                          nudge_after_s=args.nudge_after)
+                          nudge_after_s=args.nudge_after, coin=args.coin)
 
 
 def make_app(link, args, demo=None, live=None):
