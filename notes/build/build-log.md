@@ -233,3 +233,11 @@ bmsstate topic, setup/install scripts), live OpenAI/Gemini/Ollama, TTS clip rend
 - Both are off by default. No new robot motion.
 - Tests: one failure first (hidden macOS files in the copy on Hamilton, not the code), then 288, no failures, fake client.
 - Not tried on the robot. Next: one session with the default, read `waited` in events.jsonl, then try `learned`.
+
+## 2026-12-30 00:12: the waiting rule now asks "will anybody speak?"
+
+- Why: a rule that only asks "has this person finished?" starts just before a friend speaks. In a group most turns pass to another
+  person. `GREETER_WAIT=learned` now asks at every 0.1 s of a pause whether *anybody* will start within a second.
+- Waits 0.2 to 1.6 s, 60 small trees, 27 KB, about 0.3 ms, still no words. It waits longer after long turns, so a clear
+  question can get a slower answer than today: compare with `GREETER_WAIT=coin` before making it the default.
+- Default unchanged (fixed 0.8 s, learned time only logged). Tests: 288, no failures, fake client. Not tried on the robot.

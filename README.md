@@ -270,8 +270,9 @@ never put it in this public repository.
 invited; `--crowd-pauses` stops inviting instead. `--no-second-try` gives up after one invitation. If a reply takes
 longer than 3 s the robot says "Hmm, let me think" (`--filler-after 0` turns it off).
 `--coin` (or `GREETER_COIN=1`) is a study mode: whenever visitors are here and quiet for 3 s, the greeter draws "say
-something" or "wait" at random and logs it. Questions are always answered. `GREETER_WAIT=learned` picks the waiting time
-from the pauses of the turn instead of a fixed 0.8 s, `GREETER_WAIT=coin` draws one of the two for each turn.
+something" or "wait" at random and logs it. Questions are always answered. `GREETER_WAIT=learned` asks
+at every 0.1 s of a pause whether anybody is about to speak and answers when that is unlikely (0.2 to 1.6 s, later after
+long turns) instead of after a fixed 0.8 s; `GREETER_WAIT=coin` draws one of the two for each turn, to compare them.
 `python -m greeter.coin recordings/<day> --csv moments.csv` lists the draws and what followed.
 
 `python -m greeter.report recordings/<day>` prints who looked interested, who was missed, and the reply times.

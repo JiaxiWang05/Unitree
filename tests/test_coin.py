@@ -98,8 +98,11 @@ def feed(ears, *spans):
 def test_the_small_model_gives_the_same_numbers_as_the_trained_one():
     m = WaitModel()
     assert len(m.examples) >= 5
-    for row, p in m.examples:
-        assert m.finished(row) == pytest.approx(p, abs=1e-9)
+    for row, seconds in m.examples:
+        assert m.wait(row) == pytest.approx(seconds)
+    assert 0.2 <= min(m.times) and m.longest <= 1.6
+    long_turn = [2.0, 9.0, 3, 0.5, 0.6, 7.5]
+    assert m.somebody_starts(long_turn, 0.2) > m.somebody_starts(long_turn, 1.6)   # the longer the silence, the freer the floor
 
 
 def test_fixed_waits_as_before_and_only_logs():
@@ -110,7 +113,7 @@ def test_fixed_waits_as_before_and_only_logs():
 
 
 def ears_waits():
-    return [round(w, 2) for w in WaitModel().waits]
+    return [round(w, 2) for w in WaitModel().times]
 
 
 def test_learned_uses_the_time_for_this_pause():

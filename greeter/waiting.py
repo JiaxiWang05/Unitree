@@ -1,8 +1,9 @@
 """How long to wait in a visitor's pause before answering.
 
-A fixed 0.8 s cuts in on people who are only thinking, and is slow when they have clearly finished. The learned rule
-looks at the pause pattern of the turn so far (how long they have talked, earlier pauses) and picks 0.35 to 1.55 s.
-``wait_model.json``: 40 small trees trained on the pauses of the ICSI Meeting Corpus (CC BY 4.0). No words are used.
+A fixed 0.8 s cuts in on people who are only thinking, and on the friend who was about to speak. The learned rule asks
+again at every 0.1 s of a pause: will *anybody* start within the next second? It answers when that is unlikely, after
+0.2 to 1.6 s, from the pause pattern of the turn so far (how long they have talked, earlier pauses). No words are used.
+``wait_model.json``: 60 small trees trained on the pauses of the ICSI Meeting Corpus (CC BY 4.0).
 
 ``GREETER_WAIT``: ``fixed`` (default; the learned time is only logged), ``learned``, or ``coin`` (one of the two at
 random for each turn, logged, to compare them on real visitors).
@@ -26,12 +27,12 @@ PAUSE_S = 0.2   # shorter gaps are part of speaking
 class WaitModel:
     def __init__(self, path: Path = Path(__file__).with_name("wait_model.json")) -> None:
         m = json.loads(path.read_text())
-        self.base, self.trees, self.edges, self.waits = m["base"], m["trees"], m["edges"], m["waits"]
-        self.examples = m["examples"]
+        self.base, self.trees, self.examples = m["base"], m["trees"], m["examples"]
+        self.times, self.threshold, self.longest = m["times"], m["threshold"], m["longest"]
 
-    def finished(self, row: List[Optional[float]]) -> float:
-        """Chance that the turn is over. row: burst, turn, pauses, mean pause, last pause, seconds of speech."""
-        s = self.base
+    def somebody_starts(self, row: List[Optional[float]], silence_s: float) -> float:
+        """Chance that anybody speaks within a second. row: burst, turn, pauses, mean pause, last pause, seconds of speech."""
+        s, row = self.base, [*row, silence_s]
         for tree in self.trees:
             node = tree[0]
             while len(node) > 1:
@@ -42,8 +43,7 @@ class WaitModel:
         return 1.0 / (1.0 + math.exp(-s))
 
     def wait(self, row: List[Optional[float]]) -> float:
-        p = self.finished(row)
-        return self.waits[sum(p >= e for e in self.edges)]
+        return next((t for t in self.times if self.somebody_starts(row, t) < self.threshold), self.longest)
 
 
 _model: Optional[WaitModel] = None
