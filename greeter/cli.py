@@ -24,6 +24,7 @@ import logging
 import os
 import signal
 import sys
+import time
 from pathlib import Path
 
 from greeter import protocol
@@ -70,7 +71,8 @@ def add_vision_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--mount", choices=("chest", "head"), default=env("GREETER_MOUNT", "chest"),
                    help="where the webcam is: chest bracket (face may be out of view close up) or head/arch")
     g.add_argument("--live-view", type=int, default=int(env("GREETER_LIVE_VIEW", 0) or 0), metavar="PORT",
-                   help="watch what the robot sees and does in a browser: http://<robot, by cable>:PORT (0 = off)")
+                   help="watch both cameras, what it hears and decides, and why, in a browser: http://<robot, by cable>:PORT (0 = off)")
+    g.add_argument("--cameras-only", action="store_true", help="only show both cameras in the browser: no talking, no AI, no key")
     g.add_argument("--demo-video", default=env("GREETER_DEMO_VIDEO"),
                    help="record what the robot sees, with boxes, distance and state, to this .mp4 (plus -robot.wav and -mic.wav)")
     g.add_argument("--depth", choices=("auto", "realsense", "synthetic", "off"), default=env("GREETER_DEPTH", "auto"),
@@ -100,7 +102,7 @@ def open_depth_source(args: argparse.Namespace):
 
     kind = resolve_depth(args)
     try:
-        return open_depth(kind, args.depth_scenario)
+        return open_depth(kind, args.depth_scenario, color=bool(getattr(args, "live_view", 0)))
     except Exception as exc:
         if args.depth == "auto":
             logging.getLogger("greeter").warning("head D435i depth unavailable (%s): talk spot from the webcam only", exc)
@@ -170,6 +172,8 @@ def parse_args(argv=None) -> argparse.Namespace:
 
     rec = p.add_argument_group("recording (for tuning)")
     rec.add_argument("--record-dir", default=env("GREETER_RECORD_DIR", str(REPO / "recordings")))
+    rec.add_argument("--record-video", action="store_true", default=env("GREETER_RECORD_VIDEO") == "1",
+                     help="also save the webcam's pictures during visits (faces: only with approval, and tell people)")
     rec.add_argument("--no-record", action="store_true", default=env("GREETER_RECORD") == "0")
 
     r = p.add_argument_group("robot hardware")
@@ -313,8 +317,16 @@ def build_core(args: argparse.Namespace, io):
             live = LiveView(args.live_view, host="127.0.0.1" if args.mock else args.local_ip)
         except OSError as exc:  # port in use (another greeter running?): carry on without it
             logging.getLogger("greeter").warning("live view on port %d unavailable: %s", args.live_view, exc)
-    return RobotCore(io, camera, detector, scene_config(args), mock=args.mock, gate_mic=not args.duplex, depth=depth,
+    core = RobotCore(io, camera, detector, scene_config(args), mock=args.mock, gate_mic=not args.duplex, depth=depth,
                      depth_pose=pose, demo=demo, live=live)
+    if live is not None:
+        live.scene = core.scene
+    if getattr(args, "record_video", False) and not args.no_record:
+        from greeter.robot.rawvideo import VisitVideo
+
+        core.video = VisitVideo(Path(args.record_dir))
+        logging.getLogger("greeter").warning("the webcam video of every visit is saved (--record-video): people must know")
+    return core
 
 
 def dialogue_config(args: argparse.Namespace):
@@ -345,7 +357,7 @@ def make_app(link, args, demo=None, live=None):
         from greeter.robot.demo import CaptionTee
 
         recorder = CaptionTee(recorder, *sinks)
-    return GreeterApp(link, chain, dialogue_config(args), transcripts=not args.no_transcripts, recorder=recorder, clips=clips.load(), today=Today())
+    return GreeterApp(link, chain, dialogue_config(args), transcripts=not args.no_transcripts, recorder=recorder, clips=clips.load(), today=Today(), live=live)
 
 
 def _install_stop_signals(stop: asyncio.Event) -> None:
@@ -391,6 +403,29 @@ async def run_remote(app) -> None:
     await stop.wait()
     await app.stop()
     app_task.cancel()
+
+
+async def run_cameras(args: argparse.Namespace) -> None:
+    """Both cameras in the browser and nothing else: no voice, no microphone, no language model, no robot SDK."""
+    from greeter.robot.mock_io import MockRobotIO
+
+    args.live_view = args.live_view or 8080
+    args.demo_video, args.record_video = None, False
+    core = build_core(args, MockRobotIO(speaker=False, mic=False))
+    live, t0 = core.live, time.monotonic()
+    if live is None:
+        core.camera.stop()
+        sys.exit("the page could not be opened on port %d: is another greeter running?" % args.live_view)
+
+    def sink(event) -> None:
+        if event.kind == "tracks":
+            now = time.monotonic()
+            live.mind({"state": "idle", "now": "Cameras only", "doing": "it does not talk or listen in this mode",
+                       "why": "you chose to look at the cameras", "for_s": now - t0, "steps": [],
+                       "people": event.data.get("people") or [], "target": None}, now)
+
+    core.attach(sink)
+    await core.run()
 
 
 EX_CONFIG = 78  # sysexits.h: configuration error; the service unit does not restart on it
@@ -445,6 +480,9 @@ def main(argv=None) -> None:
         return
     from greeter.dialogue.links import InProcessLink
 
+    if args.cameras_only:
+        asyncio.run(run_cameras(args))
+        return
     require_providers(args)
     if args.backend != "scripted":
         import threading

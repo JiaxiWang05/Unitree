@@ -6,6 +6,9 @@
 # --point: the short way. Network, deploy, speaker, self-test, then the information point (step 13): you only talk to it, and
 # recordings, checks and the day's page are collected here by themselves (docs/ROBOT-DAY.md).
 # --again: later the same day, or after a stop: no install and no self-test, straight to the information point.
+# --video: also save the webcam's video of every visit (faces: only with the lab's approval, and tell people).
+# --cameras: only both cameras, live, in the browser. No talking, no AI, no key.
+# Or choose from a menu: bash start.sh
 #
 # Session 5 setup: Brio on the chest bracket (camera and mic); the robot's voice through a USB
 # speaker plugged into the robot, or else this laptop's speakers (the robot's own is faulty).
@@ -19,12 +22,14 @@
 # USB speaker (if any) plugged into the robot, laptop next to the robot with its volume up.
 set -uo pipefail
 
-POINT=0; AGAIN=0; HOST=unitree@192.168.123.164
+POINT=0; AGAIN=0; VIDEO=0; CAMERAS=0; HOST=unitree@192.168.123.164
 for a in "$@"; do
   case $a in
     --point) POINT=1 ;;
     --again) POINT=1; AGAIN=1 ;;
-    -*) echo "unknown option: $a (known: --point, --again)"; exit 2 ;;
+    --video) VIDEO=1 ;;
+    --cameras) CAMERAS=1 ;;
+    -*) echo "unknown option: $a (known: --point, --again, --video, --cameras)"; exit 2 ;;
     *) HOST=$a ;;
   esac
 done
@@ -37,13 +42,15 @@ exec > >(trap '' INT; exec tee -a "$LOG") 2>&1 # Ctrl-C must not end the log
 # One SSH connection reused by every step, so the robot password is typed at most once.
 SOCK="/tmp/g1-ssh-$$"
 SSH=(ssh -o ControlMaster=auto -o ControlPath="$SOCK" -o ControlPersist=30m -o ConnectTimeout=8)
-SPEAKER_PID=""; COLLECT_PID=""; AWAKE_PID=""
-trap 'for p in $SPEAKER_PID $COLLECT_PID $AWAKE_PID; do kill "$p" 2>/dev/null; done; "${SSH[@]}" -O exit "$HOST" >/dev/null 2>&1' EXIT
+SPEAKER_PID=""; COLLECT_PID=""; AWAKE_PID=""; PAGE_PID=""
+trap 'for p in $SPEAKER_PID $COLLECT_PID $AWAKE_PID $PAGE_PID; do kill "$p" 2>/dev/null; done; "${SSH[@]}" -O exit "$HOST" >/dev/null 2>&1' EXIT
 # This laptop must not fall asleep: the connection, and maybe the voice, run through it.
 if command -v systemd-inhibit >/dev/null; then
   systemd-inhibit --what=idle:sleep --who="G1 session" --why="robot connected" sleep 12h >/dev/null 2>&1 & AWAKE_PID=$!
 fi
 RUN() { "${SSH[@]}" -t "$HOST" "cd ~/g1-greeter && $*"; }
+
+live_page() { bash "$REPO/scripts/live-view.sh" "$HOST" & PAGE_PID=$!; } # opens in the browser as soon as the robot answers
 
 declare -a SUMMARY
 note() { SUMMARY+=("$1"); echo ">>> $1"; }
@@ -79,6 +86,20 @@ echo "Log in to the robot (type its password if asked):"
 note "ssh: OK"
 # A greeter left running (closed terminal, or the service that starts at boot) holds the camera and the microphone.
 "${SSH[@]}" "$HOST" 'systemctl --user stop g1-greeter 2>/dev/null; pkill -INT -f "[-]m greeter" && sleep 3; true'
+if [[ $CAMERAS == 1 ]]; then
+  if ! "${SSH[@]}" "$HOST" 'grep -q cameras-only ~/g1-greeter/greeter/cli.py 2>/dev/null'; then
+    step "The robot has an older program: installing this one (the robot may need internet)"
+    ssh() { command ssh -o ControlMaster=auto -o ControlPath="$SOCK" "$@"; }
+    export -f ssh; export SOCK
+    bash "$REPO/scripts/deploy.sh" "$HOST" --no-service || echo "The install left to-dos; trying the cameras anyway."
+  fi
+  step "Both cameras, live (Ctrl-C to stop)"
+  echo "The page opens by itself in about 20 seconds: http://${HOST#*@}:8080"
+  trap ':' INT
+  live_page
+  RUN '.venv/bin/python -m greeter --cameras-only --live-view 8080'
+  exit 0
+fi
 online() { "${SSH[@]}" "$HOST" 'curl -sI --max-time 8 https://openrouter.ai | head -1' | grep -q HTTP; }
 share_internet() { # the commands page, step 7; it lasts until one of the two machines restarts
   local out; out=$(ip route | awk '/^default/ {print $5; exit}')
@@ -367,13 +388,16 @@ if ! "${SSH[@]}" "$HOST" 'grep -q "^OPENROUTER_API_KEY=." ~/.config/g1-greeter/g
   note "information point: no OPENROUTER_API_KEY on the robot (store it with: scripts/set-api-key.sh $HOST OPENROUTER_API_KEY)"
 elif ask "Start the information point now?"; then
   echo "Things to say (docs/ROBOT-DAY.md); nothing to write down:"
-  sed -n '/^| 做什么/,/^$/p' "$REPO/docs/ROBOT-DAY.md" | awk -F'|' 'NR > 2 && NF > 3 {print "  " $2 " ->" $3}'
+  sed -n '/^| Do this/,/^$/p' "$REPO/docs/ROBOT-DAY.md" | awk -F'|' 'NR > 2 && NF > 3 {print "  " $2 " ->" $3}'
   echo "Light: green = your turn, amber = thinking, blue = speaking. If it never changes colour: Unitree app > Device > Data > Audio >"
   echo "Voice assistant > wake-up mode. Emergency: L2 + B. Stop: Ctrl-C here, once."
   RUN '.venv/bin/python -m greeter.clips --render-openrouter' && note "ready-made sentences: OK" || note "ready-made sentences: FAILED (it still talks, a little slower)"
   RUN '.venv/bin/python -m greeter.today' && note "today's programme: read" || note "today's programme: has a problem, see above"
   trap ':' INT # a second Ctrl-C must not stop the copying at the end
   python3 "$REPO/scripts/collect.py" --socket "$SOCK" --host "$HOST" --watch 60 & COLLECT_PID=$!
+  setenv GREETER_LIVE_VIEW 8080
+  setenv GREETER_RECORD_VIDEO "$VIDEO"; [[ $VIDEO == 1 ]] && note "video of every visit: ON (people must know)"
+  live_page
   RUN '.venv/bin/python -m greeter --backend openrouter --point'
   kill "$COLLECT_PID" 2>/dev/null; wait "$COLLECT_PID" 2>/dev/null; COLLECT_PID=""
   (trap '' INT; exec python3 "$REPO/scripts/collect.py" --socket "$SOCK" --host "$HOST") && note "recordings: copied to $REPO/recordings" || note "recordings: copy FAILED (they stay on the robot)"

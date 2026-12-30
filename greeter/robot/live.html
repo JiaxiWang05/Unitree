@@ -1,0 +1,73 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>G1: what it sees, thinks and does</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#0d1226;--card:#171e3a;--line:#2a3358;--ink:#f1f3fc;--dim:#a4aed0;--you:#8f74ff;--bot:#4a94f0;--ok:#35c98e;--wait:#f0a43a;--bad:#ff5d64}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Noto Sans","Helvetica Neue",Arial,sans-serif;height:100vh;display:flex;flex-direction:column;gap:12px;padding:12px 16px}
+header{display:flex;align-items:center;gap:14px}h1{font-size:18px;margin:0;font-weight:650}h2{font-size:13px;margin:0 0 8px;color:var(--dim);font-weight:600}
+#link{margin-left:auto;color:var(--dim);font-variant-numeric:tabular-nums}#link.off{color:var(--bad);font-weight:700}
+#flow{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}#flow div{background:var(--card);border-radius:10px;padding:8px 10px;text-align:center;color:var(--dim)}#flow div.on{background:var(--bot);color:#fff;font-weight:700}
+main{flex:1;min-height:0;display:grid;grid-template-columns:1.25fr 1.1fr 1fr;gap:12px}section{min-height:0;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--card);border-radius:14px;padding:12px 14px}.grow{flex:1;min-height:0;overflow:auto}
+.pic{position:relative;background:#000;border-radius:10px;overflow:hidden;min-height:0}.pic img{display:block;width:100%;height:100%;object-fit:contain}
+.pic b{position:absolute;left:8px;bottom:8px;background:#000a;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:600}.pic i{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:10px;color:var(--dim);font-style:normal;background:#0a0e1ee6}
+.pic i[hidden]{display:none}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:0 0 32%;min-height:120px}#cam{flex:1}#cam b{left:auto;right:8px}.pic b{z-index:1}
+#now{font-size:28px;font-weight:750;line-height:1.2;display:flex;align-items:center;gap:12px}#led{width:20px;height:20px;border-radius:50%;border:2px solid #fff8;flex:none}#doing{color:var(--dim);font-size:17px}#why{margin-top:8px;font-size:17px}#why span{color:var(--dim)}
+.step{border-top:1px solid var(--line);padding:10px 0}.step:first-of-type{border:0;padding-top:0}.step h3{margin:0 0 6px;font-size:16px}.step h3 small{color:var(--dim);font-weight:500;margin-left:8px;font-size:12px}
+.chk{display:grid;grid-template-columns:20px 1fr auto;gap:8px;align-items:center;padding:2px 0;color:var(--dim)}.chk.ok{color:var(--ink)}.chk u{text-decoration:none;color:var(--wait);font-weight:800}.chk.ok u{color:var(--ok)}.chk em{font-style:normal;font-variant-numeric:tabular-nums;font-size:13px}
+.bar{grid-column:2/4;height:5px;border-radius:3px;background:var(--line);overflow:hidden}.bar s{display:block;height:100%;background:var(--wait)}.ok .bar s{background:var(--ok)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{text-align:left;padding:3px 6px 3px 0;font-weight:400}th{color:var(--dim);font-size:12px}tr.t td{color:var(--wait);font-weight:700}
+#talk p{margin:0 0 8px;padding:7px 11px;border-radius:12px;max-width:92%;width:fit-content;overflow-wrap:anywhere}#talk small{display:block;font-size:11px;opacity:.75}
+#talk .you{background:#4b3aa8}#talk .bot{background:#1f5fae;margin-left:auto}#talk .note{background:none;border:1px dashed var(--wait);color:#ffd79a;margin-left:auto}#talk .sys{background:none;color:var(--dim);padding:1px 0;font-size:13px;max-width:100%}
+#time canvas{width:100%;height:96px;display:block}
+@media(max-width:1100px){body{height:auto}main{grid-template-columns:1fr}.two{flex:none}.grow{max-height:60vh}}
+</style></head><body>
+<header><h1 data-t="title"></h1><span id="link"></span></header>
+<div id="flow"></div>
+<main>
+<section><div class="pic" id="cam"><img data-src="/stream" alt=""><b data-t="cam1"></b><i></i></div>
+<div class="two"><div class="pic" id="dep"><img data-src="/depth" alt=""><b data-t="cam2"></b><i></i></div><div class="pic" id="col"><img data-src="/color" alt=""><b data-t="cam3"></b><i></i></div></div></section>
+<section><div class="card"><div id="now"><span id="led"></span><span id="nowt"></span></div><div id="doing"></div><div id="why"></div></div>
+<div class="card grow"><h2 data-t="next"></h2><div id="steps"></div></div>
+<div class="card"><h2 data-t="people"></h2><div id="people"></div></div></section>
+<section><div class="card grow" id="talkbox"><h2 data-t="talk"></h2><div id="talk"></div></div></section>
+</main>
+<div class="card" id="time"><h2 data-t="time"></h2><canvas></canvas></div>
+<script>
+const $=s=>document.querySelector(s),T={
+title:"G1: what it sees, thinks and does, and why",cam1:"Webcam: who is there",cam2:"Head depth: green = on the talk spot",cam3:"Head camera, colour",
+next:"What it would do next, and what it is waiting for",people:"People it knows about",talk:"Heard, thought, said",time:"The last 60 seconds",
+why:"Why: ",any:"one of these is enough",all:"all of these",nobody:"Nobody in view",off:"Connection lost, trying again",on:"live",old:"The program has stopped answering",
+nopic:"No picture from this camera",stale:"Picture stopped",start:"Starting",
+id:"Person",dist:"Distance",face:"Looks at it",spd:"Sideways",here:"In view",
+visitor:"Visitor",robot:"Robot",robot_clip:"Robot (recorded line)",thought:"The model's private note (in its own words)",aside:"Said to each other: the robot stays quiet",unfinished:"Not finished: it keeps listening",went_on:"They went on speaking: it drops its answer and listens",reply:"Time to answer",coin:"Coin",speak:"speak",wait:"wait",waited:"Waited before answering",
+l0:"State",l1:"Visitor speaks",l2:"Robot thinks",l3:"Robot speaks"},
+FLOW=[["idle","Watch"],["noticed","Notice"],["bid","Invite"],["open","Wait"],["converse","Chat"],["close","Goodbye"],["cooldown","Pause"]],
+SC={idle:"#48527c",noticed:"#7a5cf0",bid:"#eb6834",open:"#f0a43a",converse:"#35c98e",close:"#2aa3a0",cooldown:"#333c60"};
+const tr=k=>T[k],el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+let last=null,lastAt=0,hist=[],logs=[],known=null;
+function words(){document.querySelectorAll("[data-t]").forEach(e=>e.textContent=tr(e.dataset.t));$("#flow").replaceChildren(...FLOW.map(([k,w])=>{const d=el("div","",w);d.dataset.s=k;return d}));$("#talk").replaceChildren();logs.forEach(line);if(last)draw(last)}
+function line(e){let c="sys",x="",h="";const d=e.data;
+ if(e.kind=="visitor"){c="you";x=d;h=tr("visitor")}else if(e.kind=="robot"||e.kind=="robot_clip"){c="bot";x=d&&d.text||d;h=tr(e.kind)}else if(e.kind=="thought"){c="note";x=d;h=tr("thought")}
+ else if(e.kind=="aside"||e.kind=="unfinished")x=tr(e.kind)+(d?" “"+d+"”":"");else if(e.kind=="went_on")x=tr("went_on");else if(e.kind=="reply_delay_s")x=tr("reply")+": "+d+" s";
+ else if(e.kind=="moment"&&d&&d.arm)x=tr("coin")+": "+tr(d.arm=="speak"?"speak":"wait");else if(e.kind=="state"&&d){const w=k=>(FLOW.find(f=>f[0]==k)||[0,k])[1];x=(d.from==d.to?"":w(d.from)+" → ")+w(d.to)+" ("+(d.why?d.why:d.reason)+")"}else return;
+ const box=$("#talkbox"),stick=box.scrollHeight-box.scrollTop-box.clientHeight<60,p=el("p",c);if(h)p.append(el("small","",h));p.append(document.createTextNode(x));$("#talk").append(p);while($("#talk").children.length>80)$("#talk").firstChild.remove();if(stick)box.scrollTop=box.scrollHeight}
+function draw(d){const m=d.mind;
+ for(const[id,k]of[["cam","stream"],["dep","depth"],["col","color"]]){const a=d.ages[k],i=$("#"+id+" i");i.hidden=a!=null&&a<3;i.textContent=a==null?tr("nopic"):tr("stale")+" ("+Math.round(a)+" s)"}
+ if(!m||!m.state){$("#nowt").textContent=tr("start");return}
+ document.querySelectorAll("#flow div").forEach(e=>e.classList.toggle("on",e.dataset.s==m.state));
+ $("#nowt").textContent=m.now;$("#led").style.background=d.led?`rgb(${d.led})`:"#555";$("#doing").textContent=(m.doing||"")+(m.doing?" · ":"")+m.for_s.toFixed(0)+" s";
+ $("#why").replaceChildren(el("span","",tr("why")),document.createTextNode(m.why));
+ $("#steps").replaceChildren(...m.steps.map(s=>{const b=el("div","step"),h=el("h3","",s.then);if(s.checks.length>1)h.append(el("small","",tr(s.any?"any":"all")));b.append(h);
+  s.checks.forEach(c=>{const r=el("div","chk"+(c.ok?" ok":""));r.append(el("u","",c.ok?"✓":"…"),el("span","",c.text),el("em","",c.value+"  (needs "+c.need+")"));if(c.part!=null){const q=el("div","bar"),z=el("s");z.style.width=c.part*100+"%";q.append(z);r.append(q)}b.append(r)});return b}));
+ if(!m.people.length)$("#people").replaceChildren(el("span","",tr("nobody")));else{const t=el("table"),h=el("tr");["id","dist","face","spd","here"].forEach(k=>h.append(el("th","",tr(k))));t.append(h);
+  m.people.forEach(p=>{const r=el("tr",p.id==m.target?"t":"");["#"+p.id,p.distance==null?"?":p.distance.toFixed(1)+" m",p.facing?(p.facing_for||0).toFixed(1)+" s":"–",(p.speed||0).toFixed(1)+" m/s",(p.present_for||0).toFixed(0)+" s"].forEach(x=>r.append(el("td","",x)));t.append(r)});$("#people").replaceChildren(t)}}
+function tl(){const c=$("#time canvas"),k=devicePixelRatio||1,w=c.clientWidth,h=96;if(c.width!=w*k){c.width=w*k;c.height=h*k}const g=c.getContext("2d");g.setTransform(k,0,0,k,0,0);g.clearRect(0,0,w,h);if(!last)return;
+ const now=last.t+(performance.now()-lastAt)/1000,X=120,x=t=>X+(w-X)*(1-(now-t)/60);g.font="12px sans-serif";g.textBaseline="middle";["l0","l1","l2","l3"].forEach((n,i)=>{g.fillStyle="#a4aed0";g.fillText(tr(n),0,12+i*24);g.fillStyle="#2a3358";g.fillRect(X,23+i*24,w-X,1)});
+ hist.forEach((q,i)=>{const e=i+1<hist.length?hist[i+1].t:Math.min(now,q.t+.4),a=Math.max(X,x(q.t)),b=x(Math.min(e,q.t+1));if(b<=a)return;const r=(l,col)=>{g.fillStyle=col;g.fillRect(a,3+l*24,b-a+.6,18)};r(0,SC[q.s]||"#555");if(q.v)r(1,"#8f74ff");if(q.h)r(2,"#f0a43a");if(q.b)r(3,"#4a94f0")})}
+function open_(){const s=new EventSource("/mind");s.onmessage=e=>{const d=JSON.parse(e.data);
+ if(last&&d.t<last.t-1||known==null){hist=[];logs=[];$("#talk").replaceChildren();known=0;document.querySelectorAll("img[data-src]").forEach(i=>i.src=i.dataset.src+"?"+Date.now())}
+ last=d;lastAt=performance.now();const m=d.mind;if(m&&m.state&&d.mind_age<2)hist.push({t:d.t,s:m.state,v:m.visitor,h:m.thinking,b:m.speaking});while(hist.length&&hist[0].t<d.t-62)hist.shift();
+ d.log.forEach(q=>{if(q.n>known){known=q.n;logs.push(q);line(q)}});if(logs.length>80)logs.splice(0,logs.length-80);const old=m&&m.state&&d.mind_age>2;$("#link").className=old?"off":"";$("#link").textContent=old?tr("old"):tr("on")+(m&&m.provider?" · "+m.provider+" · $"+m.usd:"");draw(d)};
+ s.onerror=()=>{$("#link").className="off";$("#link").textContent=tr("off");known=null;s.close();setTimeout(open_,1500)}}
+setInterval(()=>{tl();if(last&&performance.now()-lastAt>3000){$("#link").className="off";$("#link").textContent=tr("off")}},100);words();open_();
+</script></body></html>

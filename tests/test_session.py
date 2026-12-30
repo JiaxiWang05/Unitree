@@ -96,11 +96,11 @@ def lab(tmp_path, monkeypatch):
     return tmp_path
 
 
-def run(lab, options, answers, limit=60.0):
+def run(lab, options, answers, limit=60.0, script="scripts/robot-session.sh"):
     """Types an answer whenever the script asks; Ctrl-C twice when the point is open. Returns (screen, exit code)."""
     pid, fd = pty.fork()
     if pid == 0:
-        os.execvp("bash", ["bash", str(lab / "Unitree/scripts/robot-session.sh")] + options)
+        os.execvp("bash", ["bash", str(lab / "Unitree" / script)] + options)
     screen, seen, left, end = "", 0, list(answers), time.monotonic() + limit
     while time.monotonic() < end:
         if select.select([fd], [], [], 0.2)[0]:
@@ -173,6 +173,26 @@ def test_the_second_run_goes_straight_to_the_point(lab):
     assert code == 0, screen[-3000:]
     assert "install.sh" not in (lab / "ssh.txt").read_text() and "6. Self-test" not in screen
     assert "speaker: this laptop" in screen and list((lab / "Unitree/recordings").glob("*/DAY.md"))
+
+
+def test_video_is_saved_only_when_asked_for_this_time(lab):
+    shutil.copytree(REPO / "greeter", lab / "robot/g1-greeter/greeter", ignore=shutil.ignore_patterns("__pycache__"))
+    run(lab, ["--again", "--video"], [("Start the information point now", "y")])
+    assert "GREETER_RECORD_VIDEO=1" in settings(lab)
+    shutil.rmtree(lab / "robot/g1-greeter/recordings")
+    run(lab, ["--again"], [("Start the information point now", "y")])
+    assert "GREETER_RECORD_VIDEO=0" in settings(lab) and "GREETER_RECORD_VIDEO=1" not in settings(lab)
+
+
+def test_the_menu_opens_the_cameras_and_offers_to_start_at_login(lab):
+    shutil.copy(REPO / "start.sh", lab / "Unitree/start.sh")
+    shutil.copytree(REPO / "greeter", lab / "robot/g1-greeter/greeter", ignore=shutil.ignore_patterns("__pycache__"))
+    screen, code = run(lab, [], [("every time you log in", "y"), ("Your choice", "1"), ("Your choice", "9"), ("Your choice", "q")], script="start.sh")
+    assert code == 0, screen[-3000:]
+    assert "ok -m greeter --cameras-only --live-view 8080" in screen and "install.sh" not in (lab / "ssh.txt").read_text()
+    assert "Robot: connected" in screen and "from 1 to 8" in screen
+    login = (lab / "laptop/.config/autostart/g1-robot.desktop").read_text()
+    assert "Unitree/start.sh" in login and login.startswith("[Desktop Entry]")
 
 
 def test_an_unknown_option_is_named(lab):

@@ -43,17 +43,23 @@ class _LatestFrame:
 
 
 class RealSenseDepth(_LatestFrame):
-    """The G1's head D435i through pyrealsense2 (depth only; its RGB is not used).
+    """The G1's head D435i through pyrealsense2 (depth; the colour picture only for the live view).
 
     If the camera drops off USB, librealsense's own reconnect can leave the
     pipeline stopped; the reader then backs off and restarts it in the same mode
-    (so the detector's intrinsics stay valid) until the camera is back.
+    (so the detector's intrinsics stay valid) until the camera is back. Depth
+    matters, colour is only for looking at: if the two do not start together, or
+    after any restart, it runs with depth alone.
     """
 
     MODES = ((848, 480, 15), (640, 480, 15), (480, 270, 15))  # the last two also work over USB 2
 
-    def __init__(self, serial: Optional[str] = None, rs_module=None) -> None:
+    COLOR = (424, 240, 15)
+
+    def __init__(self, serial: Optional[str] = None, rs_module=None, color: bool = False) -> None:
         super().__init__()
+        self.want_color = color
+        self.color_frame: Optional[np.ndarray] = None  # BGR, newest
         self.serial = serial
         self._rs = rs_module
         self._pipe = None
@@ -64,11 +70,14 @@ class RealSenseDepth(_LatestFrame):
     def _open(self, modes) -> None:
         rs = self._rs
         last_error = None
-        for width, height, fps in modes:
+        tries = [(m, True) for m in modes[:1] if self.want_color] + [(m, False) for m in modes]
+        for (width, height, fps), color in tries:
             pipe, cfg = rs.pipeline(), rs.config()
             if self.serial:
                 cfg.enable_device(self.serial)
             cfg.enable_stream(rs.stream.depth, width, height, rs.format.z16, fps)
+            if color:
+                cfg.enable_stream(rs.stream.color, self.COLOR[0], self.COLOR[1], rs.format.bgr8, self.COLOR[2])
             try:
                 profile = pipe.start(cfg)
             except RuntimeError as exc:  # mode not available (e.g. USB 2), device busy or gone
@@ -80,7 +89,7 @@ class RealSenseDepth(_LatestFrame):
                 self._pipe = pipe
             self._mode = (width, height, fps)
             self.intrinsics = DepthIntrinsics(intr.width, intr.height, intr.fx, intr.fy, intr.ppx, intr.ppy, scale)
-            log.info("head D435i depth %dx%d@%d (scale %.4f m)", intr.width, intr.height, fps, scale)
+            log.info("head D435i depth %dx%d@%d (scale %.4f m)%s", intr.width, intr.height, fps, scale, ", with colour" if color else "")
             return
         raise RuntimeError("cannot start the head D435i depth stream: %s" % last_error)
 
@@ -111,6 +120,10 @@ class RealSenseDepth(_LatestFrame):
                 depth = frames.get_depth_frame()
                 if depth:
                     self._publish(np.asanyarray(depth.get_data()).copy())
+                    if self.want_color:
+                        color = frames.get_color_frame()
+                        if color:
+                            self.color_frame = np.asanyarray(color.get_data()).copy()
                 fails = 0
                 continue
             except Exception as exc:  # RuntimeError from librealsense, or anything unexpected
@@ -121,6 +134,7 @@ class RealSenseDepth(_LatestFrame):
             if self._stop.wait(1.0 if restart else 0.2):
                 break
             if restart:
+                self.want_color, self.color_frame = False, None
                 self._stop_pipe()
                 try:
                     self._open((self._mode,))
@@ -289,12 +303,12 @@ class SyntheticDepth(_LatestFrame):
             self._publish(self.render(self.clock() - self._t0))
 
 
-def open_depth(kind: str, scenario: str = "visit"):
+def open_depth(kind: str, scenario: str = "visit", color: bool = False):
     """``realsense`` | ``synthetic`` | ``off`` -> a started source or None."""
     if kind == "off":
         return None
     if kind == "synthetic":
         return SyntheticDepth(SCENARIOS[scenario]).start()
     if kind == "realsense":
-        return RealSenseDepth().start()
+        return RealSenseDepth(color=color).start()
     raise ValueError("unknown depth source %r" % kind)

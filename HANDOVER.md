@@ -8,11 +8,11 @@ notes in `notes/`. Live checklist: [`docs/TODO.md`](docs/TODO.md).
 
 - **31 Dec, branch `open-day-experience` on GitHub (`main` stays the version of 9 Dec). Next session, one command** on the lab
   Ubuntu laptop: `cd ~/Unitree && git fetch && git switch open-day-experience && git pull && bash scripts/robot-session.sh --point`;
-  later the same day `bash scripts/robot-session.sh --again`. What to bring, say and expect: [`docs/ROBOT-DAY.md`](docs/ROBOT-DAY.md)
-  (Chinese). New: an information point that calls nobody over, quiet when visitors talk to each other, answers about getting in, the
+  later the same day `bash scripts/robot-session.sh --again`. What to bring, say and expect: [`docs/ROBOT-DAY.md`](docs/ROBOT-DAY.md).
+  Or the menu: `bash start.sh` (cameras only, start, live page, recordings, update; can open at login). New: an information point that calls nobody over, quiet when visitors talk to each other, answers about getting in, the
   week and jobs, today's programme, recordings copied and checked by themselves. The script now also shares the laptop's internet if
   the robot has none, stops a greeter left running, takes out old voice settings (after asking), checks the distance in 10 seconds and
-  packs one file for Claude. 349 tests on Python 3.10, 343 on Python 3.8 like the robot; the script was tried from start to end with a folder in place of
+  packs one file for Claude. 369 tests on Python 3.10, 363 on Python 3.8 like the robot; the script was tried from start to end with a folder in place of
   the robot. **Never run on the robot or with the real model.**
 - **The robot's clock is set to UTC+8** and minutes slow: recordings and logs now use the time in Durham. Folders made before 31 Dec
   use the robot's date, so an afternoon can lie in "tomorrow".
@@ -44,6 +44,11 @@ notes in `notes/`. Live checklist: [`docs/TODO.md`](docs/TODO.md).
   `http://192.168.123.164:8080` while the greeter runs. `robot-session.sh` turns it on
   (`GREETER_LIVE_VIEW=8080`; by hand: `--live-view 8080`). It has no password, so it listens on the
   cable address only, not the lab Wi-Fi. Code: `greeter/robot/liveview.py`.
+  Since 31 Dec the page (English) shows both cameras (webcam; head D435i depth with the talk spot, and
+  its colour), the state and why, the conditions for each next action with their present values
+  (`greeter/dialogue/explain.py`, read from the state machine), what was heard, the model's private
+  note, what was said, and the last 60 s. `bash scripts/live-view.sh` on the laptop opens it. The
+  head camera's colour stream is new load on its USB: if it fails, the greeter falls back to depth only.
 - **Still open from 9 Dec:** a visitor's name was misheard; noise heard as "?" gets
   "couldn't catch that"; the robot may hear its own voice from the laptop speaker (keep it away
   from the Brio); 6-7 s replies; a visitor who walks straight to 1 m without pausing at 1.2-2.2 m

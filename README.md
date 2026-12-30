@@ -292,8 +292,13 @@ at every 0.1 s of a pause whether anybody is about to speak and answers when tha
 long turns) instead of after a fixed 0.8 s; `GREETER_WAIT=coin` draws one of the two for each turn, to compare them.
 `python -m greeter.coin recordings/<day> --csv moments.csv` lists the draws and what followed.
 
+**A menu in the lab.** `bash start.sh` on the lab's Ubuntu laptop asks what you want: see both cameras live, start the robot, open the live
+page or the recordings, update. It offers to open by itself at login. **Live page:** both cameras, what the robot heard, what it is waiting
+for, what it does and why (`--live-view 8080`); `--cameras-only` shows the cameras and nothing else. `--record-video` also saves the webcam's
+video of each visit (off by default: faces, so only with approval and with people told).
+
 **One command in the lab.** `bash scripts/robot-session.sh --point` on the lab laptop does everything from the cable to the open information
-point and copies the recordings; `--again` skips the install later the same day. Steps: [`docs/ROBOT-DAY.md`](docs/ROBOT-DAY.md) (Chinese).
+point and copies the recordings; `--again` skips the install later the same day. Steps: [`docs/ROBOT-DAY.md`](docs/ROBOT-DAY.md).
 
 **A day by itself.** `python3 scripts/collect.py --watch 60` on your computer copies new recordings from the robot over a connection you
 opened (`ssh -fNM -S ~/.ssh/cm-g1 ...`, see `docs/ROBOT-DAY.md`) and writes `recordings/<day>/DAY.md`: checks (passers-by left alone, one

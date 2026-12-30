@@ -71,6 +71,7 @@ class RobotCore:
         self.io, self.camera, self.detector = io, camera, detector
         self.demo = demo  # greeter.robot.demo.DemoRecorder: annotated video + audio of the session
         self.live = live  # greeter.robot.liveview.LiveView: the same picture in a browser
+        self.video = None  # greeter.robot.rawvideo.VisitVideo: the webcam's own pictures during a visit
         self._noticed_id: Optional[int] = None
         self._remote_pending: List[str] = []  # remote actions for the dialogue, sent with the next tracks
         self._led_rgb: Optional[RGB] = None
@@ -241,6 +242,8 @@ class RobotCore:
                     log.exception("demo video failed; stopping it")
                     self.demo.close()
                     self.demo = None
+            if self.video is not None:
+                self.video.frame(frame, detections, not self._consumer_triggers, now)
             if self.live is not None and self.live.wanted(now):
                 try:
                     self.live.frame(frame, detections, snap, self._demo_status(now), now, led=self._led_rgb)
@@ -278,6 +281,7 @@ class RobotCore:
                 time.sleep(0.5)
                 continue
             self.spot_state = state
+            self._show_head_camera(depth, time.monotonic())
             now_is = (state.occupied, state.static)
             if now_is != was:
                 if state.static and not was[1]:
@@ -287,6 +291,22 @@ class RobotCore:
                 elif was[0]:
                     log.info("talk spot free (depth)")
                 was = now_is
+
+    def _show_head_camera(self, depth, now: float) -> None:
+        """Live view: the head D435i's two pictures, only while somebody watches."""
+        live = self.live
+        if live is None:
+            return
+        try:
+            if live.depth.wanted(now):
+                from greeter.robot.depthview import draw_depth
+
+                live.depth.show(draw_depth(depth, self.spot_detector), now)
+            color = getattr(self.depth, "color_frame", None)
+            if color is not None and live.color.wanted(now):
+                live.color.show(color, now)
+        except Exception:
+            log.exception("live view: head camera picture failed")
 
     # --- periodic tasks ------------------------------------------------------
     async def _frame_loop(self) -> None:
@@ -346,5 +366,7 @@ class RobotCore:
             self.camera.stop()
             if self.demo is not None:
                 self.demo.close()
+            if self.video is not None:
+                self.video.close()
             if self.live is not None:
                 self.live.close()

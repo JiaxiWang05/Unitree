@@ -302,7 +302,20 @@ class CaptionTee:
             text = data.get("text", data) if isinstance(data, dict) else data
             for sink in self._sinks:
                 sink.caption(who, str(text))
+        self._log(kind, data)
         return self._inner.event(kind, data)
+
+    def trace(self, kind: str, data: Any = None) -> None:
+        if kind == "state":  # what the robot decided, and why
+            from greeter.dialogue.explain import why
+
+            self._log(kind, dict(data, why=why(data.get("reason") or "")))
+        return self._inner.trace(kind, data)
+
+    def _log(self, kind: str, data: Any) -> None:
+        for sink in self._sinks:
+            if hasattr(sink, "log"):
+                sink.log(kind, data)
 
     def __getattr__(self, name: str):
         return getattr(self._inner, name)

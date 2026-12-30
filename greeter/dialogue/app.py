@@ -38,6 +38,7 @@ from greeter.dialogue.machine import (
     StopAudio,
     Stream,
 )
+from greeter.dialogue.explain import explain
 from greeter.recorder import NullRecorder, Recorder
 from greeter.robot.core import RobotEvent
 
@@ -115,6 +116,7 @@ class GreeterApp:
         clips: Optional[Dict[str, bytes]] = None,
         clock: Callable[[], float] = time.monotonic,
         today=None,
+        live=None,
     ) -> None:
         if callable(providers):  # a bare factory
             providers = [("backend", providers)]
@@ -127,6 +129,7 @@ class GreeterApp:
         self.clips = clips or {}
         self.clock = clock
         self.today = today  # greeter.today.Today: the time and what is on, for every turn
+        self.live = live  # greeter.robot.liveview.LiveView: shows why it does what it does
         self.backend: Optional[Backend] = None
         self.backend_ready = False
         self._jobs: Optional[asyncio.Queue] = None
@@ -194,7 +197,20 @@ class GreeterApp:
     async def _ticker(self) -> None:
         while True:
             await asyncio.sleep(0.1)
-            await self._apply(self.dialogue.tick(self.clock()))
+            now = self.clock()
+            await self._apply(self.dialogue.tick(now))
+            self._show_mind(now)
+
+    def _show_mind(self, now: float) -> None:
+        if self.live is None or not self.live.mind_wanted(now):
+            return
+        try:
+            data = explain(self.dialogue, now, self.live.scene)
+            data.update(provider=self.providers[self.provider_index][0], usd=round(METER.total_usd, 3),
+                        light=self._shown_mode(), programme=self.today.right_now() if self.today is not None else "")
+            self.live.mind(data, now)
+        except Exception:  # a page to look at must never stop the robot
+            log.exception("live view: could not explain")
 
     async def _led_loop(self) -> None:
         last = None
