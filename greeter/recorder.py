@@ -1,6 +1,6 @@
 """Records visits to disk for tuning (privacy is not a requirement for this deployment).
 
-Layout under ``base`` (default ``~/g1-greeter/recordings``)::
+Layout under ``base`` (default ``~/g1-greeter/recordings``), days and times as on a clock in Durham::
 
     2026-10-20/
       trace.jsonl                 every scene snapshot (~5 Hz) and robot status, all day
@@ -22,6 +22,7 @@ import wave
 from pathlib import Path
 from typing import Any, Optional
 
+from greeter import clock
 from greeter.protocol import AUDIO_RATE
 
 log = logging.getLogger(__name__)
@@ -50,7 +51,7 @@ class Recorder:
         return self._space_ok
 
     def _day(self) -> Path:
-        day = self.base / time.strftime("%Y-%m-%d")
+        day = self.base / clock.uk_now().strftime("%Y-%m-%d")
         day.mkdir(parents=True, exist_ok=True)
         return day
 
@@ -68,7 +69,7 @@ class Recorder:
         self.end_visit()
         if not self._space():
             return
-        self.visit = self._day() / ("%s-%s" % (time.strftime("%H%M%S"), label))
+        self.visit = self._day() / ("%s-%s" % (clock.uk_now().strftime("%H%M%S"), label))
         self.visit.mkdir(parents=True, exist_ok=True)
         self._mic, self._robot, self._frames = self._wav("mic.wav"), self._wav("robot.wav"), 0
         log.info("recording visit to %s", self.visit)

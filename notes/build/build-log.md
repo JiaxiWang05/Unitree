@@ -241,3 +241,48 @@ bmsstate topic, setup/install scripts), live OpenAI/Gemini/Ollama, TTS clip rend
 - Waits 0.2 to 1.6 s, 60 small trees, 27 KB, about 0.3 ms, still no words. It waits longer after long turns, so a clear
   question can get a slower answer than today: compare with `GREETER_WAIT=coin` before making it the default.
 - Default unchanged (fixed 0.8 s, learned time only logged). Tests: 288, no failures, fake client. Not tried on the robot.
+
+## 2026-12-31 00:32: quiet when visitors talk to each other, and an information point
+
+- Goal: the robot answered everything it heard and called people over; at an information point both look silly.
+- Asides: with several people near, the model may answer PASS. Then no answer, no "let me think", no remark, no goodbye. What they
+  said goes into the next answer. One person alone is always answered. `GREETER_PASS=0` switches it off.
+- `--point`: calls nobody over, green light for whoever stands in front, one hello after 2.5 s of silence, ready again 0.3 s after a chat.
+  `greeter/today.py` reads the day's programme; "on now" and "in 12 minutes" are worked out in code. `greeter/clock.py`: UK time
+  from the internet (the robot's clock was 8 minutes slow in November).
+- Listens while it thinks: before, whatever a visitor said while the model was working was lost.
+- Also fixed: "we have to go to the talk, where is it?" was taken as a goodbye; in a loud hall a turn never ended (the threshold now
+  follows the noise); time limits cut into somebody's sentence; the robot could hear its own recorded lines.
+- 16 first sentences of common answers are recorded beforehand (`READY` in `greeter/clips.py`).
+- Tests: first run 7 failures. Five were a real fault (the word PASS would have been spoken), two were old counts of recorded lines.
+  Then two new tests that fed no sound or picture for seconds; corrected. Now 325, no failures, fake client.
+- **Not tried on the robot or with the real model.** Whether the model judges "not for me" well is unknown: `greeter.bench --group`
+  on the 9 December recordings first. Steps for the half day: `docs/ROBOT-DAY.md`.
+
+## 2026-12-31 01:08: the three common questions, and a day that analyses itself
+
+- Goal: answer what visitors ask most (can I get in, a normal week, jobs) like a person, and let the team only record.
+- `greeter/facts.md`: week, coding, exams and placement from Durham's teaching handbook 2026/27 (read page by page). Taken out because
+  sources differ: in which year data science and graphics are taught. Admissions test: none for
+  Computer Science (UAT-UK Course List 2027 Entry; Durham Admissions Policy 2026/27). First I had not found this and the robot said it
+  did not know; corrected the same night.
+- `prompts.py`: how to answer the three (one fitting part, never "you will get in", ask back once, talk to parent and child). Before, one
+  line told the model it does not know the offers although the facts give them; corrected. When people go quiet it may offer one of the three.
+- `clips.py`: seven more first answers recorded beforehand (42 sentences in all; render them again on the robot).
+- `greeter/day.py` and `scripts/collect.py`: copy, check and one page per day, without notes by hand. The settings file with the key is never copied.
+- Tests: 342 in all. First run: 341 passed, one failed because the test itself read a folder as a file; corrected and run again.
+- **Not tried on the robot or with the real model.**
+
+## 2026-12-31 01:40: one command at the robot
+
+- Goal: usable the moment the cable is in. Read the whole set-up again (session notes, scripts, guides) and looked for what would stop us.
+- Found and fixed: recordings used the robot's own date (UTC+8), so everything after 16:00 in Durham landed in "tomorrow" and the
+  day's page would have been cut in two; tests had only ever run on Python 3.10 while the robot has 3.8 (the program is fine there, four
+  tests were not); an old Kokoro voice in the settings file would have kept the flat voice; a greeter left running holds the camera;
+  Ctrl-C twice would have ended the script before the recordings were copied.
+- `robot-session.sh --point`: shares the laptop's internet if the robot has none, 10-second distance check, list of things to say on the
+  screen, laptop kept awake, one file for Claude at the end. `--again`: straight to the information point.
+- `tests/test_session.py` runs the script from start to end on Linux with a folder in place of the robot.
+- Tests: first run of the new tests 3 failures (a missing unit, an old python3 on Hamilton, a wrong "connection lost"); now 349 on Python 3.10
+  and 343 on 3.8 (Gemini and the offline models are not made for 3.8), no failures, fake client.
+- **Not tried on the robot or with the real model.**

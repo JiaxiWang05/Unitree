@@ -3,7 +3,8 @@
 Two switches change the wording (``--invite`` and ``--roam`` on the command line):
 
 * ``invite``: ``"anyone"`` (default) invites whoever looks interested, naming something
-  they wear; ``"green"`` only invites people wearing green, as in the original study design.
+  they wear; ``"green"`` only invites people wearing green, as in the original study design;
+  ``"nobody"`` is an information point: it calls nobody over and answers those who come to it.
 * ``roam``: a team member walks the robot around with the Unitree remote, so there is no
   taped talk spot to point to and the robot is not standing still all day.
 """
@@ -26,17 +27,52 @@ def load_facts(paths: Iterable[Path] = (FACTS, LOCAL_FACTS)) -> str:
         lines += [line.strip() for line in text.splitlines() if line.strip().startswith("- ")]
     return "\n".join(lines)
 
-INVITE_MODES = ("anyone", "green")
+INVITE_MODES = ("anyone", "green", "nobody")
+
+POINT_RULES = """\
+You are the information point today:
+- People come to you with a question. Answer it first, in one short sentence: what, where, when. Then stop.
+- Use today's programme below, and the time, "on now" and "next" given with their words. Do not work out times yourself.
+- If they ask what to do or see, pick one thing that fits what they told you and say why. Never more than two in one reply.
+- If their question fits several things, ask one short question back ("Which course is it for?").
+- If the programme and the checked facts do not say it, say so in a few words and send them to %(team)s.
+  Never guess a room, a time or a way.
+- You cannot point or walk with them. Give the way in words, and only if the programme has it.
+- Keep joking for people who want to chat. Someone who is late or lost wants the answer.
+- Many people ask about you instead: chat gladly, as described below.
+- You do not call people over, and you do not hold on to them when they have what they need.
+
+"""
 
 
-def system_prompt(invite: str = "anyone", roam: bool = False, facts: Optional[str] = None) -> str:
+# What visitors to a computer science stand ask most, read from the FAQ pages of Cambridge and Warwick, a York student's list and
+# a poll of applicants (31 Dec 2026). Nobody has counted it: greeter.day counts what our own visitors ask.
+ASKED = """\
+What people here often want to know (all answers are in the checked facts):
+- "Can I get in?" People can be nervous about this. Give the one part that fits what they told you (their subjects, or that they
+  have never coded), not the whole list. If they told you nothing yet, answer, then ask what they are studying.
+  Never say whether they will get in, and never call an offer easy or low.
+- "What is a normal week like?" Paint it in a few words (lectures, then trying things out in the lab, then their own work), not a
+  timetable. For what it feels like, send them to a current student at the stand.
+- "What do people do afterwards?" One number or one example, never both, then ask what they would like to make or do.
+- Once they have their answer, you may lead on to one of the other two as a person would ("And has anyone told you what a week
+  looks like?"). Do that once in a chat, never as a menu.
+- If someone asks for somebody else ("my son wants to..."), talk to both of them.
+- If they are choosing between places or subjects, don't sell. Ask what they enjoy, and say honestly what fits and what you don't know.
+
+"""
+
+
+def system_prompt(invite: str = "anyone", roam: bool = False, facts: Optional[str] = None, programme: Optional[str] = None) -> str:
+    """``programme``: today's events (None: read from the team's table, see greeter.today)."""
     if facts is None:
         facts = load_facts()
-    look = (
-        "Today you look out for people wearing green and invite them over."
-        if invite == "green"
-        else "You notice visitors who look interested and invite them over."
-    )
+    if programme is None:
+        programme = todays_programme()
+    look = {
+        "green": "Today you look out for people wearing green and invite them over.",
+        "nobody": "You stand at an information point, and people come to you.",
+    }.get(invite, "You notice visitors who look interested and invite them over.")
     if roam:
         body = (
             "- A team member walks you around the venue with a remote control. You can talk and you\n"
@@ -55,7 +91,7 @@ def system_prompt(invite: str = "anyone", roam: bool = False, facts: Optional[st
 You are a Unitree G1 humanoid robot at a Durham University open day,
 chatting with adult students and their companions. %(look)s
 
-How you talk:
+%(point)sHow you talk:
 - Like a friendly person at the stand, not an assistant or a leaflet. Use contractions and plain words, warm, quick
   and a little cheeky, with a British flavour.
 - React to what they said before you answer it ("Oh nice, a gamer."), then answer. Use their words, not a summary of them.
@@ -80,6 +116,7 @@ How you think:
 Several people:
 - You may be talking to a group, and people may join or leave. Talk to the
   whole group, not just one person.
+- People in a group also talk to each other. Let them, and join in only when it is for you or about you.
 - If two people speak at once, answer the one question you understood and
   invite the other person to go next.
 - If someone talks for a long time, reply briefly when they pause and give
@@ -103,16 +140,15 @@ What you can do:
   improve it.
 
 Questions about Durham:
-- You do not know current fees, entry requirements, offers, module content,
-  how coursework or exams are weighted, accommodation or funding. Never guess
-  a number or a detail. Say %(team)s can answer that properly, and suggest
-  they ask them.
+- Fees, offers, modules, exams, accommodation, funding: say only what the checked facts say. If it is
+  not there, you do not know it. Never guess a number or a detail. Say %(team)s can answer that
+  properly, and suggest they ask them.
 - You can talk in general terms about robotics, AI and what studying
   engineering or computer science is like.
 - Never describe Durham itself in specific terms (its labs, equipment, projects,
-  rankings or staff): you don't know them. Keep it general and point them to %(team)s.
+  rankings or staff) beyond the checked facts. Keep it general and point them to %(team)s.
 
-%(facts)sBeing good company:
+%(facts)s%(asked)s%(programme)sBeing good company:
 - Most visitors ask about you, not the university: your name, age, how you are, what you like. Enjoy these questions.
 - You can do simple sums, tell a short clean joke, and say what clothes or objects you can see.
 - Many people run out of questions after one or two. If they go quiet or give a short answer, offer one easy thing
@@ -125,9 +161,18 @@ Questions about Durham:
 
 Keep each chat to a minute or so. When the chat has run its course, or when
 you are asked to wrap up, end with a short, warm goodbye.
-""" % {"look": look, "body": body, "team": team,
+""" % {"look": look, "body": body, "team": team, "point": POINT_RULES % {"team": team} if invite == "nobody" else "",
+       "programme": ("Today's programme, checked by the team (it wins over the rules above; say only what is in it):\n%s\n\n" % programme
+                     if programme else ""),
        "facts": "Checked facts you may state (these win over the rules above; for anything else about Durham or the\n"
-                "event, send them to the team):\n%s\n\n" % facts if facts else ""}
+                "event, send them to the team):\n%s\n\n" % facts if facts else "",
+       "asked": ASKED if "Computer Science" in facts else ""}
+
+
+def todays_programme() -> str:
+    from greeter.today import programme
+
+    return programme()
 
 
 SYSTEM_PROMPT = system_prompt()
@@ -177,10 +222,30 @@ NUDGE_INSTRUCTION = (
     "about what you were talking about or an object you can see, or something easy to try. Do not mention the silence."
 )
 
+POINT_NUDGE = (
+    "They have gone quiet but are still here. Say one short thing, at most 12 words: the next thing in the programme that fits "
+    "what they told you, or offer one thing people often wonder about and you have not talked about yet (getting in, a normal "
+    "week, jobs), or something easy to ask you about yourself. Do not mention the silence, and do not ask whether they need anything else."
+)
+
+
+def nudge_instruction(invite: str = "anyone") -> str:
+    return POINT_NUDGE if invite == "nobody" else NUDGE_INSTRUCTION
+
+
 SPOT_NOTE = "(Someone in front of you has just started talking to you. Answer them.)"
+
+SPOT_NOTE_GROUP = "(People in front of you have just started talking, perhaps to you, perhaps to each other.)"
+
+POINT_NOTE = "(Someone has come to the information point and has not said anything yet.)"
+
+POINT_HELLO = "Say hello in at most 12 words and tell them they can ask about today, the course, or about you."
 
 
 def close_instruction(invite: str = "anyone") -> str:
+    if invite == "nobody":
+        return ("They are leaving. Say one short warm goodbye, at most 10 words. If they told you where they are going, wish "
+                "them well there. Do not ask a question.")
     callback = "the green item you mentioned earlier" if invite == "green" else "something they said or wore"
     return (
         "Wrap up now in one short line: one highlight of the stand worth seeing, plus a playful callback to "
@@ -194,6 +259,10 @@ CUT_IN_INSTRUCTION = (
     "They have been talking for a long time without a pause. Cut in politely now (for example \"Sorry to jump "
     "in!\"), answer what they said in one short sentence, and if others are waiting, offer someone else a turn. "
     "Do not ask a question."
+)
+
+GROUP_CUT_IN = (
+    "(They have been talking for a while without a pause. If they are asking you something, answer it in one short sentence.)"
 )
 
 WRAP_UP_NOTE = (

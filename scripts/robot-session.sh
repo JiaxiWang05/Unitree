@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # One in-person robot session, run from the lab Ubuntu laptop (adaptive@...), not on the robot:
 #
-#   cd ~/Unitree && git pull && bash scripts/robot-session.sh [unitree@192.168.123.164]
+#   cd ~/Unitree && git pull && bash scripts/robot-session.sh [--point] [--again] [unitree@192.168.123.164]
+#
+# --point: the short way. Network, deploy, speaker, self-test, then the information point (step 13): you only talk to it, and
+# recordings, checks and the day's page are collected here by themselves (docs/ROBOT-DAY.md).
+# --again: later the same day, or after a stop: no install and no self-test, straight to the information point.
 #
 # Session 5 setup: Brio on the chest bracket (camera and mic); the robot's voice through a USB
 # speaker plugged into the robot, or else this laptop's speakers (the robot's own is faulty).
@@ -15,18 +19,30 @@
 # USB speaker (if any) plugged into the robot, laptop next to the robot with its volume up.
 set -uo pipefail
 
-HOST=${1:-unitree@192.168.123.164}
+POINT=0; AGAIN=0; HOST=unitree@192.168.123.164
+for a in "$@"; do
+  case $a in
+    --point) POINT=1 ;;
+    --again) POINT=1; AGAIN=1 ;;
+    -*) echo "unknown option: $a (known: --point, --again)"; exit 2 ;;
+    *) HOST=$a ;;
+  esac
+done
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOGDIR=~/g1-session-logs
 mkdir -p "$LOGDIR"
 LOG="$LOGDIR/session-$(date +%Y%m%d-%H%M).log"
-exec > >(tee -a "$LOG") 2>&1
+exec > >(trap '' INT; exec tee -a "$LOG") 2>&1 # Ctrl-C must not end the log
 
 # One SSH connection reused by every step, so the robot password is typed at most once.
 SOCK="/tmp/g1-ssh-$$"
 SSH=(ssh -o ControlMaster=auto -o ControlPath="$SOCK" -o ControlPersist=30m -o ConnectTimeout=8)
-SPEAKER_PID=""
-trap '[[ -n $SPEAKER_PID ]] && kill "$SPEAKER_PID" 2>/dev/null; "${SSH[@]}" -O exit "$HOST" >/dev/null 2>&1' EXIT
+SPEAKER_PID=""; COLLECT_PID=""; AWAKE_PID=""
+trap 'for p in $SPEAKER_PID $COLLECT_PID $AWAKE_PID; do kill "$p" 2>/dev/null; done; "${SSH[@]}" -O exit "$HOST" >/dev/null 2>&1' EXIT
+# This laptop must not fall asleep: the connection, and maybe the voice, run through it.
+if command -v systemd-inhibit >/dev/null; then
+  systemd-inhibit --what=idle:sleep --who="G1 session" --why="robot connected" sleep 12h >/dev/null 2>&1 & AWAKE_PID=$!
+fi
 RUN() { "${SSH[@]}" -t "$HOST" "cd ~/g1-greeter && $*"; }
 
 declare -a SUMMARY
@@ -61,12 +77,29 @@ echo "robot answers ping"
 echo "Log in to the robot (type its password if asked):"
 "${SSH[@]}" -fN "$HOST" || { echo "ssh failed"; exit 1; }
 note "ssh: OK"
-if "${SSH[@]}" "$HOST" 'curl -sI --max-time 8 https://google.com | head -1' | grep -q HTTP; then
+# A greeter left running (closed terminal, or the service that starts at boot) holds the camera and the microphone.
+"${SSH[@]}" "$HOST" 'systemctl --user stop g1-greeter 2>/dev/null; pkill -INT -f "[-]m greeter" && sleep 3; true'
+online() { "${SSH[@]}" "$HOST" 'curl -sI --max-time 8 https://openrouter.ai | head -1' | grep -q HTTP; }
+share_internet() { # the commands page, step 7; it lasts until one of the two machines restarts
+  local out; out=$(ip route | awk '/^default/ {print $5; exit}')
+  [[ -n $out ]] || { echo "This laptop has no internet itself: join the Wi-Fi first."; return 1; }
+  echo "Laptop password (sudo):"
+  sudo sysctl -q -w net.ipv4.ip_forward=1 || return 1
+  sudo iptables -t nat -C POSTROUTING -s "${HOST#*@}" -o "$out" -j MASQUERADE 2>/dev/null || sudo iptables -t nat -A POSTROUTING -s "${HOST#*@}" -o "$out" -j MASQUERADE
+  sudo iptables -I FORWARD -s "${HOST#*@}" -j ACCEPT; sudo iptables -I FORWARD -d "${HOST#*@}" -j ACCEPT
+  sudo iptables -I DOCKER-USER -j ACCEPT 2>/dev/null # Docker on this laptop blocks forwarding otherwise
+  echo "Robot password (sudo):"
+  "${SSH[@]}" -t "$HOST" 'sudo ip route replace default via 192.168.123.99 dev eth0 && sudo resolvectl dns eth0 192.168.50.1 1.1.1.1'
+}
+if online; then
   note "robot internet: OK"
+elif ask "The robot has no internet and cannot talk without it. Share this laptop's internet over the cable?" && share_internet && online; then
+  note "robot internet: OK, through this laptop (until one of the two restarts)"
 else
-  note "robot internet: NONE (see commands page step 7); apt install will fail"
+  note "robot internet: NONE (commands page step 7). The AI chat will not work"
 fi
 
+if [[ $AGAIN == 0 ]]; then # ---- steps 2 and 3: only the first time in a day
 step "2. libportaudio2 on the robot (for the Brio mic; type the robot's sudo password)"
 if "${SSH[@]}" "$HOST" 'dpkg -s libportaudio2 >/dev/null 2>&1'; then
   note "libportaudio2: already installed"
@@ -88,6 +121,7 @@ case $rc in
   4) note "deploy: OK, install left to-dos (normal without a key; see 'still to do' above)" ;;
   *) note "deploy: FAILED with code $rc (scroll up for the error)" ;;
 esac
+fi # ---- end of steps 2 and 3
 
 LAPTOP_IP=$(ip -4 -o addr show dev "${DEV:-none}" 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1)
 LAPTOP_IP=${LAPTOP_IP:-192.168.123.99}
@@ -107,6 +141,11 @@ start_laptop_speaker() {
   echo "Turn this laptop's volume up and keep it next to the robot."
 }
 
+SPEAKER_KIND=laptop
+if [[ $AGAIN == 1 ]]; then # ---- the settings of the first run stay; only this laptop's part is started again
+  step "4. Speaker as before"
+  if "${SSH[@]}" "$HOST" 'grep -q "^GREETER_SPEAKER_DEVICE=tcp:" ~/.config/g1-greeter/greeter.env 2>/dev/null'; then start_laptop_speaker; else SPEAKER_KIND=usb; fi
+else
 step "4. Speaker: USB speaker on the robot, or this laptop"
 DEVICES=$(RUN '.venv/bin/python -m sounddevice' | tr -d '\r')
 printf '%s\n' "$DEVICES"
@@ -114,7 +153,6 @@ printf '%s\n' "$DEVICES"
 # audio (HDA/tegra/APE). ALSA plugins such as 'spdif (2 in, 0 out)' have no hw: and are skipped.
 USB_OUT=$(printf '%s\n' "$DEVICES" | grep -E '\(hw:[0-9]+,[0-9]+\), ALSA \([0-9]+ in, [1-9][0-9]* out\)' \
   | grep -viE 'brio|tegra|hda|ape|hdmi' | head -1 | sed -E 's/^[ *>]*[0-9]+ //; s/, ALSA.*//; s/ \(hw:.*//; s/: -$//')
-SPEAKER_KIND=laptop
 if [[ -n $USB_OUT ]] && ask "Found a USB speaker on the robot: '$USB_OUT'. Use it?"; then
   setenv GREETER_SPEAKER_DEVICE "$USB_OUT" && note "speaker: USB on the robot (GREETER_SPEAKER_DEVICE=$USB_OUT)"
   SPEAKER_KIND=usb
@@ -130,6 +168,11 @@ else
   note "mic: NO BRIO listed (is the Brio plugged into the robot? is libportaudio2 installed?)"
 fi
 setenv GREETER_MOUNT chest && note "camera: chest bracket (GREETER_MOUNT=chest)"
+# Before 29 December the voice was Kokoro. Those lines in the settings would keep the old, flat voice.
+OLD=$("${SSH[@]}" "$HOST" 'grep -E "^GREETER_OPENROUTER_(TTS|VOICE)=" ~/.config/g1-greeter/greeter.env 2>/dev/null' | tr -d '\r')
+if [[ $OLD == *kokoro* || ( $OLD == *VOICE=* && $OLD != *TTS=* && $OLD != *voice_* ) ]] && ask "The robot's settings still name the old flat voice. Use the new one?"; then
+  "${SSH[@]}" "$HOST" "sed -i -E '/^GREETER_OPENROUTER_(TTS|VOICE)=/d' ~/.config/g1-greeter/greeter.env" && note "voice: the new one (old lines taken out)"
+fi
 setenv GREETER_LIVE_VIEW 8080 && note "live view: open http://${HOST#*@}:8080 in Firefox while the greeter runs"
 echo ">>> While any test below runs, watch what the robot sees and does: Firefox -> http://${HOST#*@}:8080"
 show_settings() { "${SSH[@]}" "$HOST" 'echo "settings file now:"; grep -v -i "key" ~/.config/g1-greeter/greeter.env'; }
@@ -153,13 +196,17 @@ elif [[ $SPEAKER_KIND == usb ]] && ask "Not heard on the USB speaker. Switch to 
 else
   note "check-sound: not heard ($SPEAKER_KIND)"
 fi
-read -r -p "Loudness at 1 m in front of the robot, if you have a phone sound meter app (dB, Enter to skip): " DB </dev/tty
-[[ -n $DB ]] && note "speaker loudness at 1 m: $DB dB ($SPEAKER_KIND)"
+if [[ $POINT == 0 ]]; then
+  read -r -p "Loudness at 1 m in front of the robot, if you have a phone sound meter app (dB, Enter to skip): " DB </dev/tty
+  [[ -n $DB ]] && note "speaker loudness at 1 m: $DB dB ($SPEAKER_KIND)"
+fi
+fi # ---- end of steps 4 to 6
 
 grep_since() { # grep_since START_LINE PATTERN: matches in this session's log after a line number
   tail -n +"$1" "$LOG" | tr -d '\r' | grep -E "$2"
 }
 
+if [[ $POINT == 0 ]]; then # ---- steps 7 to 9: --point leaves them out
 step "7. Walking version on the gantry: remote buttons and walk detection (--roam)"
 echo "Robot ON THE GANTRY. This checks that the SELECT chords do nothing to the robot itself and"
 echo "that the greeter sees them, then that stepping is detected. L2 + B at any time to damp."
@@ -238,20 +285,38 @@ if ask "Run the trials now?"; then
 else
   note "A1 trials: skipped"
 fi
+fi # ---- end of steps 7 to 9
 
-step "10. Distance calibration (Brio in its final place, ONE person in view)"
-if ask "Calibrate now (one person stands on the 1, 2, 3 m floor marks in turn)?"; then
-  RUN '.venv/bin/python -m greeter.robot.calibrate --stand-at 1 2 3' && note "calibration: done" || note "calibration: FAILED"
-else
-  note "calibration: skipped"
+calibrate() { RUN '.venv/bin/python -m greeter.robot.calibrate --stand-at 1 2 3' && note "calibration: done" || note "calibration: FAILED"; }
+seen_at() { # how far away it thinks the nearest person is, in metres (median of 6 s); empty if it sees nobody
+  RUN '.venv/bin/python -m greeter.robot.calibrate --seconds 7' | tr -d '\r' | tee /dev/stderr \
+    | awk '/ fps /{n=1; next} n && /dist/{n=0; for (i = 1; i < NF; i++) if ($i == "dist" && $(i+1) ~ /^[0-9.]+$/) print $(i+1)}' \
+    | sort -n | awk '{a[NR] = $1} END {if (NR) print a[int((NR + 1) / 2)]}'
+}
+if [[ $POINT == 1 && $AGAIN == 0 ]]; then
+  step "10. Does it judge distance correctly? (10 seconds)"
+  echo "The light turns green only for somebody within 1.8 m, so a moved camera makes it miss people."
+  read -r -p "Press Enter, then stand 1.5 m (two big steps) in front of the robot, facing it, nobody else in view, until numbers stop: " _ </dev/tty
+  sleep 4; AT=$(seen_at)
+  if [[ -n $AT ]] && awk -v d="$AT" 'BEGIN {exit !(d >= 1.2 && d <= 1.8)}'; then
+    note "distance: 1.5 m seen as $AT m (good)"
+  else
+    note "distance: 1.5 m seen as ${AT:-nobody}${AT:+ m}: not good"
+    ask "Measure it again now? One person stands on 1, 2 and 3 m in turn (1 minute)" && calibrate || note "calibration: skipped"
+  fi
+elif [[ $POINT == 0 ]]; then
+  step "10. Distance calibration (Brio in its final place, ONE person in view)"
+  if ask "Calibrate now (one person stands on the 1, 2, 3 m floor marks in turn)?"; then calibrate; else note "calibration: skipped"; fi
 fi
 
+if [[ $AGAIN == 0 ]]; then
 step "11. Live AI chat (only if an OpenRouter key is stored on the robot)"
 if "${SSH[@]}" "$HOST" 'grep -q "^OPENROUTER_API_KEY=." ~/.config/g1-greeter/greeter.env 2>/dev/null'; then
   setenv GREETER_BACKEND openrouter && note "backend: openrouter"
   CHECK=$(RUN '.venv/bin/python -m greeter --check' | tee /dev/stderr)
   printf '%s\n' "$CHECK" | tr -d '\r' | grep -E '^(PASS|FAIL) +(backend|internet|keys?)' | while read -r l; do note "live check: $l"; done
-  if ask "Talk to it now (walk up, chat, ask a fees question, say goodbye; Ctrl-C when done)?"; then
+  if [[ $POINT == 1 ]]; then : # step 13 does this
+  elif ask "Talk to it now (walk up, chat, ask a fees question, say goodbye; Ctrl-C when done)?"; then
     RUN '.venv/bin/python -m greeter'
     read -r -p "Roughly how many seconds from the end of your sentence to its reply? " LAT </dev/tty
     [[ -n $LAT ]] && note "live reply delay (felt): ${LAT}s"
@@ -263,7 +328,9 @@ if "${SSH[@]}" "$HOST" 'grep -q "^OPENROUTER_API_KEY=." ~/.config/g1-greeter/gre
 else
   note "live AI: no OPENROUTER_API_KEY on the robot (store it with: scripts/set-api-key.sh $HOST OPENROUTER_API_KEY)"
 fi
+fi
 
+if [[ $POINT == 0 ]]; then
 step "12. Demo video from the robot's point of view (Ctrl-C to stop)"
 if ask "Record a demo now (one or two visits, then Ctrl-C)?"; then
   NAME="demo-$(date +%Y%m%d-%H%M)"
@@ -293,10 +360,38 @@ if ask "Record a demo now (one or two visits, then Ctrl-C)?"; then
 else
   note "demo: skipped"
 fi
+fi
+
+step "13. Information point: you only talk to it (Ctrl-C when done)"
+if ! "${SSH[@]}" "$HOST" 'grep -q "^OPENROUTER_API_KEY=." ~/.config/g1-greeter/greeter.env 2>/dev/null'; then
+  note "information point: no OPENROUTER_API_KEY on the robot (store it with: scripts/set-api-key.sh $HOST OPENROUTER_API_KEY)"
+elif ask "Start the information point now?"; then
+  echo "Things to say (docs/ROBOT-DAY.md); nothing to write down:"
+  sed -n '/^| 做什么/,/^$/p' "$REPO/docs/ROBOT-DAY.md" | awk -F'|' 'NR > 2 && NF > 3 {print "  " $2 " ->" $3}'
+  echo "Light: green = your turn, amber = thinking, blue = speaking. If it never changes colour: Unitree app > Device > Data > Audio >"
+  echo "Voice assistant > wake-up mode. Emergency: L2 + B. Stop: Ctrl-C here, once."
+  RUN '.venv/bin/python -m greeter.clips --render-openrouter' && note "ready-made sentences: OK" || note "ready-made sentences: FAILED (it still talks, a little slower)"
+  RUN '.venv/bin/python -m greeter.today' && note "today's programme: read" || note "today's programme: has a problem, see above"
+  trap ':' INT # a second Ctrl-C must not stop the copying at the end
+  python3 "$REPO/scripts/collect.py" --socket "$SOCK" --host "$HOST" --watch 60 & COLLECT_PID=$!
+  RUN '.venv/bin/python -m greeter --backend openrouter --point'
+  kill "$COLLECT_PID" 2>/dev/null; wait "$COLLECT_PID" 2>/dev/null; COLLECT_PID=""
+  (trap '' INT; exec python3 "$REPO/scripts/collect.py" --socket "$SOCK" --host "$HOST") && note "recordings: copied to $REPO/recordings" || note "recordings: copy FAILED (they stay on the robot)"
+  PAGE=$(ls -t "$REPO"/recordings/*/DAY.md 2>/dev/null | head -1)
+  [[ -n $PAGE ]] && { sed -n '1,30p' "$PAGE"; note "the day's page: $PAGE (voices and words of visitors: never into git)"; }
+else
+  note "information point: skipped"
+fi
 
 step "SUMMARY"
-show_settings
+"${SSH[@]}" "$HOST" 'echo "settings file now:"; grep -v -i "key" ~/.config/g1-greeter/greeter.env'
 printf '%s\n' "${SUMMARY[@]}"
 echo
 echo "Done. Before leaving: chat_go off in the app, L2 + B on the remote, switch the robot off and charge it."
-echo "Send Claude: $LOG and any $LOGDIR/trials-*.csv"
+if [[ -n ${PAGE:-} ]]; then # one file to carry to the computer where Claude runs
+  PACK="$LOGDIR/for-claude-$(date +%Y%m%d-%H%M).tgz"; sleep 1
+  tar -czf "$PACK" -C "$(dirname "$LOG")" "$(basename "$LOG")" -C "$REPO/recordings" "$(basename "$(dirname "$PAGE")")" 2>/dev/null
+  [[ -s $PACK ]] && echo "For Claude, one file: $PACK ($(du -h "$PACK" | cut -f1)). It holds voices: USB stick or scp, never GitHub."
+else
+  echo "Send Claude: $LOG and any $LOGDIR/trials-*.csv"
+fi

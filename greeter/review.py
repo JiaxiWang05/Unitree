@@ -27,7 +27,7 @@ def visits(day: Path) -> List[dict]:
             and (r["data"].get("from") == "converse" or r["data"].get("to") == "idle")]
     out = []
     for f in sorted(day.glob("*/events.jsonl")):
-        events = [r for r in _lines(f) if r.get("kind") in ("robot", "robot_clip", "visitor", "thought", "unfinished", "reply_delay_s")]
+        events = [r for r in _lines(f) if r.get("kind") in ("robot", "robot_clip", "visitor", "thought", "unfinished", "aside", "went_on", "reply_delay_s")]
         if not events:
             continue
         last = events[-1].get("wall") or 0.0
@@ -50,6 +50,9 @@ def visits(day: Path) -> List[dict]:
             flags.append("asked to repeat %d times" % asked_again if asked_again > 1 else "asked to repeat once")
         if turns and v["end"] == "nobody there":
             flags.append("walked away during the chat")
+        left_alone = sum(a["kind"] == "aside" and "?" in (a["data"] or "") for a in v["events"])
+        if left_alone:
+            flags.append("left a question unanswered, check it was not for the robot (%d)" % left_alone)
         if any(STOCK.search(t) for t in robot):
             flags.append("stock phrase")
         if any(said[t] > 1 for t in robot):
@@ -61,15 +64,16 @@ def visits(day: Path) -> List[dict]:
 def page(day: Path) -> str:
     s, vs = summarise(day), visits(day)
     count = Counter("only 1 or 2 visitor turns" if f.startswith("only ") else "asked to repeat" if f.startswith("asked ")
-                    else f.split(":")[0] for v in vs for f in v["flags"])
+                    else f.split(":")[0].split(",")[0] for v in vs for f in v["flags"])
     lines = ["# %s" % day.name, "", "%d looked interested, %d greeted, %d talked. Median reply %s s." % (
         s["interested"], s["greeted"], s["talked"], s["reply_median_s"] if s["replies"] else "-"), ""]
     lines += ["- %s: %d" % (k, n) for k, n in count.most_common()]
-    names = {"robot": "Robot", "robot_clip": "Robot (recorded)", "visitor": "Visitor", "thought": "  thinking", "unfinished": "  waited after"}
+    names = {"robot": "Robot", "robot_clip": "Robot (recorded)", "visitor": "Visitor", "thought": "  thinking", "unfinished": "  waited after",
+             "aside": "  (to each other)", "went_on": "  (they went on, answer dropped)"}
     for v in vs:
         lines += ["", "## %s" % v["name"], "Ended: %s. %s" % (v["end"] or "unknown", "; ".join(v["flags"]) or "no problems found"), ""]
         for e in v["events"]:
-            lines.append("(%.1f s)" % e["data"] if e["kind"] == "reply_delay_s" else "%s: %s" % (names[e["kind"]], e["data"]))
+            lines.append("(%.1f s)" % e["data"] if e["kind"] == "reply_delay_s" else "%s: %s" % (names[e["kind"]], e["data"] or ""))
     return "\n".join(lines)
 
 

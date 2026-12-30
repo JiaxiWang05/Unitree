@@ -147,7 +147,11 @@ def parse_args(argv=None) -> argparse.Namespace:
 
     d = p.add_argument_group("dialogue")
     d.add_argument("--invite", choices=INVITE_MODES, default=env("GREETER_INVITE", "anyone"),
-                   help="anyone (default): invite whoever looks interested; green: only people wearing green")
+                   help="anyone (default): invite whoever looks interested; green: only people wearing green; nobody: an "
+                        "information point that answers whoever comes to it (fill in today's programme: python -m greeter.today)")
+    d.add_argument("--point", dest="invite", action="store_const", const="nobody", help="information point: same as --invite nobody")
+    d.add_argument("--point-dist", type=float, default=float(env("GREETER_POINT_DIST", 1.8)),
+                   help="information point: someone facing the robot within this many metres is standing at it")
     d.add_argument("--roam", action="store_true", default=env("GREETER_ROAM") == "1",
                    help="a team member walks the robot with the Unitree remote: pause invitations while it walks; SELECT+UP/DOWN/LEFT on the remote = invite ahead / end / pause")
     d.add_argument("--crowd-pauses", action="store_true", default=env("GREETER_CROWD_PAUSES") == "1",
@@ -206,17 +210,18 @@ def providers(args: argparse.Namespace):
     """The fallback chain: the chosen backend first, then whatever else is configured, then clips."""
     from greeter import clips
 
-    persona = system_prompt(args.invite, args.roam)
+    def persona() -> str:  # made again for every visitor, so that a change in facts.md or today.csv counts at once
+        return system_prompt(args.invite, args.roam)
 
     def openai(model):
         from greeter.backends.openai_realtime import OpenAIRealtimeBackend
 
-        return ("openai:" + model, lambda: OpenAIRealtimeBackend(model=model, voice=args.openai_voice, eagerness=args.vad_eagerness, system_prompt=persona))
+        return ("openai:" + model, lambda: OpenAIRealtimeBackend(model=model, voice=args.openai_voice, eagerness=args.vad_eagerness, system_prompt=persona()))
 
     def gemini():
         from greeter.backends.gemini import GeminiBackend
 
-        return ("gemini:" + args.gemini_model, lambda: GeminiBackend(model=args.gemini_model, voice=args.gemini_voice, media_resolution=args.media_resolution, system_prompt=persona))
+        return ("gemini:" + args.gemini_model, lambda: GeminiBackend(model=args.gemini_model, voice=args.gemini_voice, media_resolution=args.media_resolution, system_prompt=persona()))
 
     def gemini_available() -> bool:
         if not _has("GEMINI_API_KEY", "GOOGLE_API_KEY"):
@@ -240,7 +245,7 @@ def providers(args: argparse.Namespace):
         asr_model = args.asr_model or ("base.en" if on_jetson() else None)
         chain.append(("local", lambda: LocalBackend(
             vlm_model=args.vlm, ollama_host=args.ollama_host, asr=args.asr, asr_model=asr_model, voice=args.kokoro_voice,
-            system_prompt=persona,
+            system_prompt=persona(),
         )))
     elif backend == "gemini":
         if not gemini_available():
@@ -251,8 +256,10 @@ def providers(args: argparse.Namespace):
             sys.exit("OPENROUTER_API_KEY is not set. Put it in %s (scripts/set-api-key.sh unitree@<robot> OPENROUTER_API_KEY)." % args.env_file)
         from greeter.backends.openrouter import OpenRouterBackend
 
+        ready = clips.load_ready(args.openrouter_voice, args.openrouter_tts)
         chain.append(("openrouter:" + args.openrouter_model, lambda: OpenRouterBackend(
-            model=args.openrouter_model, tts_model=args.openrouter_tts, voice=args.openrouter_voice, system_prompt=persona)))
+            model=args.openrouter_model, tts_model=args.openrouter_tts, voice=args.openrouter_voice, system_prompt=persona(),
+            ready=ready)))
     elif not _has("OPENAI_API_KEY"):
         sys.exit("OPENAI_API_KEY is not set. Put it in %s (README: What the human does), or try --scripted." % args.env_file)
     if backend in ("openai", "gemini") and _has("OPENAI_API_KEY"):
@@ -315,14 +322,21 @@ def dialogue_config(args: argparse.Namespace):
 
     return DialogueConfig(max_visit_s=args.max_visit, silence_s=args.silence, invite=args.invite, roam=args.roam,
                           crowd_pauses=args.crowd_pauses, second_try=not args.no_second_try, filler_after_s=args.filler_after,
-                          nudge_after_s=args.nudge_after, coin=args.coin)
+                          nudge_after_s=args.nudge_after, coin=args.coin, point_dist=args.point_dist,
+                          wrap_after_s=0.0 if args.invite == "nobody" else DialogueConfig.wrap_after_s)
 
 
 def make_app(link, args, demo=None, live=None):
     from greeter import clips
     from greeter.dialogue.app import GreeterApp
     from greeter.recorder import NullRecorder, Recorder
+    from greeter.today import Today, read
 
+    items, problems = read()
+    if items or problems or args.invite == "nobody":
+        logging.getLogger("greeter").info("today's programme: %d things (python -m greeter.today shows them)", len(items))
+    for problem in problems:
+        logging.getLogger("greeter").warning("today's programme: %s", problem)
     chain = providers(args)
     logging.getLogger("greeter").info("providers: %s", " -> ".join(name for name, _ in chain))
     recorder = NullRecorder() if args.no_record else Recorder(Path(args.record_dir))
@@ -331,7 +345,7 @@ def make_app(link, args, demo=None, live=None):
         from greeter.robot.demo import CaptionTee
 
         recorder = CaptionTee(recorder, *sinks)
-    return GreeterApp(link, chain, dialogue_config(args), transcripts=not args.no_transcripts, recorder=recorder, clips=clips.load())
+    return GreeterApp(link, chain, dialogue_config(args), transcripts=not args.no_transcripts, recorder=recorder, clips=clips.load(), today=Today())
 
 
 def _install_stop_signals(stop: asyncio.Event) -> None:
@@ -406,6 +420,9 @@ def main(argv=None) -> None:
         format="%(asctime)s %(name)s: %(message)s",
         datefmt="%H:%M:%S",
     )
+    from greeter import clock
+
+    logging.Formatter.converter = staticmethod(clock.log_time)
     for noisy in ("websockets", "httpx", "google_genai"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
     if loaded:
@@ -429,5 +446,9 @@ def main(argv=None) -> None:
     from greeter.dialogue.links import InProcessLink
 
     require_providers(args)
+    if args.backend != "scripted":
+        import threading
+
+        threading.Thread(target=clock.sync, daemon=True).start()  # the robot's own clock is minutes off
     core = build_core(args, make_io(args))
     asyncio.run(run_all_in_one(core, make_app(InProcessLink(core), args, demo=core.demo, live=core.live)))

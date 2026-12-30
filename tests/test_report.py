@@ -48,10 +48,10 @@ class FakeSpeech:
 
 def test_clips_in_the_chat_voice(tmp_path):
     fake = FakeSpeech()
-    assert clips.render_openrouter(tmp_path, "", "bf_emma", "tts", client=fake) == len(clips.LINES)
+    assert clips.render_openrouter(tmp_path, "", "bf_emma", "tts", client=fake) == len(clips.LINES) + len(clips.READY)
     assert set(clips.load(tmp_path)) == set(clips.LINES)
     assert clips.render_openrouter(tmp_path, "", "bf_emma", "tts", client=fake) == 0
-    assert clips.render_openrouter(tmp_path, "", "other", "tts", client=fake) == len(clips.LINES)
+    assert clips.render_openrouter(tmp_path, "", "other", "tts", client=fake) == len(clips.LINES) + len(clips.READY)
 
 
 def test_a_failed_render_is_made_again_next_time(tmp_path):
@@ -60,7 +60,7 @@ def test_a_failed_render_is_made_again_next_time(tmp_path):
     except OSError:
         pass
     assert not (tmp_path / clips.VOICE_MARK).exists()
-    assert clips.render_openrouter(tmp_path, "", "bf_emma", "tts", client=FakeSpeech()) == len(clips.LINES)
+    assert clips.render_openrouter(tmp_path, "", "bf_emma", "tts", client=FakeSpeech()) == len(clips.LINES) + len(clips.READY)
 
 
 def test_review_shows_the_chat_and_marks_problems(tmp_path):

@@ -229,8 +229,12 @@ def test_spend_limit_is_provider_down():
 
 def test_missing_key_is_provider_down(monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    async def run():
+        await OpenAIRealtimeBackend().open(None, "")
+
     with pytest.raises(ProviderDown, match="OPENAI_API_KEY"):
-        asyncio.run(OpenAIRealtimeBackend().open(None, ""))
+        asyncio.run(run())
 
 
 def test_response_cost_and_meter():

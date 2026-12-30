@@ -1,10 +1,21 @@
-# Hand-over: where the G1 Open Day greeter stands (9 Dec 2026)
+# Hand-over: where the G1 Open Day greeter stands (31 Dec 2026)
 
 Read this first in a new chat. It says what exists, what has been checked, what is next and
 which decisions are already made. Details live in `README.md`, the guides in `docs/` and the
 notes in `notes/`. Live checklist: [`docs/TODO.md`](docs/TODO.md).
 
 ## Start here (new chat, after 9 Dec 2026)
+
+- **31 Dec, branch `open-day-experience` on GitHub (`main` stays the version of 9 Dec). Next session, one command** on the lab
+  Ubuntu laptop: `cd ~/Unitree && git fetch && git switch open-day-experience && git pull && bash scripts/robot-session.sh --point`;
+  later the same day `bash scripts/robot-session.sh --again`. What to bring, say and expect: [`docs/ROBOT-DAY.md`](docs/ROBOT-DAY.md)
+  (Chinese). New: an information point that calls nobody over, quiet when visitors talk to each other, answers about getting in, the
+  week and jobs, today's programme, recordings copied and checked by themselves. The script now also shares the laptop's internet if
+  the robot has none, stops a greeter left running, takes out old voice settings (after asking), checks the distance in 10 seconds and
+  packs one file for Claude. 349 tests on Python 3.10, 343 on Python 3.8 like the robot; the script was tried from start to end with a folder in place of
+  the robot. **Never run on the robot or with the real model.**
+- **The robot's clock is set to UTC+8** and minutes slow: recordings and logs now use the time in Durham. Folders made before 31 Dec
+  use the robot's date, so an afternoon can lie in "tomorrow".
 
 - **29 Dec, branch `open-day-experience` (never run on the robot, 277 tests with a fake AI):** busy-day greeting,
   second try, faster replies, checked facts, clear light colours (green = your turn), stand sign, and a more human way of

@@ -1,0 +1,5 @@
+# Today's programme for the robot. Copy to the robot as ~/.config/g1-greeter/today.csv, then: python -m greeter.today
+# One line per event. day, start, what and where are needed; end, way (how to get there) and note may stay empty.
+# Write day as 2027-01-11 and times as 09:30. Put text that has a comma in "double quotes".
+# Only things the team has checked: the robot reads out what stands here.
+day,start,end,what,where,way,note

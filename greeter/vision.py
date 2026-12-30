@@ -506,7 +506,8 @@ class Scene:
     def noticeable(self, person: Person) -> bool:
         cfg = self.cfg
         return (
-            (person.green or cfg.invite != "green")
+            cfg.invite != "nobody"  # an information point calls nobody over
+            and (person.green or cfg.invite != "green")
             and person.distance is not None
             and person.distance <= cfg.notice_max_dist
             and person.speed < cfg.notice_max_speed

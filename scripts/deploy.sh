@@ -3,8 +3,10 @@
 #
 #   scripts/deploy.sh unitree@<jetson-address> [install.sh options, e.g. --with-local]
 #
-# Needs passwordless SSH (ssh-copy-id) and tar; nothing else on either side.
+# Needs passwordless SSH (ssh-copy-id) and tar; nothing else on either side. Or a connection you opened yourself:
+#   ssh -fNM -S ~/.ssh/cm-g1 -o ControlPersist=12h unitree@<address>;  G1_SOCKET=~/.ssh/cm-g1 scripts/deploy.sh unitree@<address>
 set -euo pipefail
+[[ -n ${G1_SOCKET:-} ]] && ssh() { command ssh -S "$G1_SOCKET" "$@"; }
 HOST=${1:?usage: $0 user@jetson [--with-local] [--with-gemini] [--no-tensorrt] [--no-service]}
 shift
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

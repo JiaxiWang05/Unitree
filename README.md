@@ -225,7 +225,10 @@ Keys are never kept in the code.
 | `GREETER_MIN_GREEN` | `0.25` | green share of the torso |
 | `GREETER_CAMERA` | auto | `/dev/v4l/by-id/...-video-index0` |
 | `GREETER_VOLUME` | `80` | |
-| `GREETER_INVITE` | `anyone` | `green`: only invite people wearing green |
+| `GREETER_INVITE` | `anyone` | `green`: only invite people wearing green; `nobody` (or `--point`): an information point, see below |
+| `GREETER_POINT_DIST` | `1.8` | information point: someone facing the robot within this many metres is standing at it |
+| `GREETER_PASS` | `1` | `0`: answer everything that is heard, also what visitors say to each other |
+| `GREETER_GO_ON_S` | `0.5` | a visitor who goes on for this long while the robot is thinking is heard out first (0 = off) |
 | `GREETER_ROAM` | off | `1`: a team member walks the robot with the remote; no invitations while it walks |
 | `GREETER_DUPLEX` | off | `1` keeps the mic open while the robot talks (barge-in) |
 | `GREETER_MAX_VISIT` | `240` | seconds |
@@ -247,6 +250,20 @@ Keys are never kept in the code.
 **Speed.** The OpenRouter backend starts asking the model 0.4 s into a pause and throws the answer away if the
 visitor goes on (`GREETER_EARLY_S`, 0 = off), and makes the speech of later sentences while the first one plays.
 `python -m greeter.bench recordings/<day>` compares models on recorded turns (first sound, what was heard, the answer).
+
+**Several people.** When more than one person is near, the model may decide that they were talking to each other. The
+robot then says nothing, does not fill the pause and does not say goodbye into their conversation; it remembers what was
+said for its next answer. One person alone is always answered. To see what it would leave alone on recorded turns:
+`python -m greeter.bench recordings/<day> --turns 0 --group --models qwen/qwen3.8-omni-flash`. OpenRouter backend only.
+
+**Information point** (`--point`). Calls nobody over. The light is green while someone stands in front; whoever speaks is
+answered; someone who stands there silently for 2.5 s gets one hello. Fill in today's programme from
+[`docs/today-template.csv`](docs/today-template.csv), save it on the robot as `~/.config/g1-greeter/today.csv` and check it
+with `python -m greeter.today`. Rows for other days are ignored, and a change counts for the next visitor. The time comes
+from the internet, because the robot's own clock is minutes off.
+
+**Ready answers.** `python -m greeter.clips --render-openrouter` also records the first sentences of common answers about
+the robot itself (`READY` in `greeter/clips.py`). They play without waiting for the speech model.
 
 **What it knows.** `greeter/facts.md` plus `~/.config/g1-greeter/facts.md` on the robot (one checked fact per line,
 starting with `- `: talk times, rooms, what is on the stand). Anything else about Durham still goes to the team.
@@ -274,6 +291,14 @@ something" or "wait" at random and logs it. Questions are always answered. `GREE
 at every 0.1 s of a pause whether anybody is about to speak and answers when that is unlikely (0.2 to 1.6 s, later after
 long turns) instead of after a fixed 0.8 s; `GREETER_WAIT=coin` draws one of the two for each turn, to compare them.
 `python -m greeter.coin recordings/<day> --csv moments.csv` lists the draws and what followed.
+
+**One command in the lab.** `bash scripts/robot-session.sh --point` on the lab laptop does everything from the cable to the open information
+point and copies the recordings; `--again` skips the install later the same day. Steps: [`docs/ROBOT-DAY.md`](docs/ROBOT-DAY.md) (Chinese).
+
+**A day by itself.** `python3 scripts/collect.py --watch 60` on your computer copies new recordings from the robot over a connection you
+opened (`ssh -fNM -S ~/.ssh/cm-g1 ...`, see `docs/ROBOT-DAY.md`) and writes `recordings/<day>/DAY.md`: checks (passers-by left alone, one
+hello, quick answers, no number that is not in the facts, silence after goodbye), what people asked about, and every chat.
+`python -m greeter.day recordings/<day>` makes the page alone.
 
 `python -m greeter.report recordings/<day>` prints who looked interested, who was missed, and the reply times.
 

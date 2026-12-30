@@ -23,7 +23,7 @@ import tempfile
 import urllib.request
 import wave
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Optional, Tuple
 
 log = logging.getLogger(__name__)
 
@@ -48,23 +48,66 @@ LINES: Dict[str, str] = {
     "recorded": "Our chats are recorded on the robot to help the team improve me.",
     "battery": "My battery needs a swap in two minutes. Back soon!",
     "thanks": "Thank you!",
+    "ask_me": "Hello! Ask me about today, the course, or me.",
     "goodbye": "Thanks for stopping by, and enjoy the open day!",
     "welcome_back": "Welcome back!",
 }
 
 
+# First sentences of answers to what visitors ask most (the robot itself, getting in, a normal week, jobs), made beforehand in the chat voice.
+# The model is told about them and may start with one: it plays at once, and the rest is made meanwhile. All from facts.md.
+READY: Dict[str, str] = {
+    "say_hello": "Hello!",
+    "say_hi": "Hi there!",
+    "say_g1": "I'm a Unitree G1, a humanoid robot.",
+    "say_name": "You can call me G1.",
+    "say_well": "All good here, thanks.",
+    "say_height": "I'm about one metre thirty tall.",
+    "say_weight": "I weigh about thirty-five kilograms.",
+    "say_battery": "About two hours on one battery.",
+    "say_age": "My model came out in May 2024.",
+    "say_arms": "I can't move my arms today.",
+    "say_see": "I see through the camera on my chest.",
+    "say_faces": "No, I don't recognise faces.",
+    "say_hear": "Yes, I can hear you.",
+    "say_language": "I only speak English today.",
+    "say_unknown": "That one I don't know.",
+    "say_welcome": "You're very welcome!",
+    # The course (facts.md: change both together, tests/test_day.py compares them).
+    "say_offer": "The usual offer is A star, A, A, with an A in maths.",
+    "say_maths": "Yes, you do need A level maths.",
+    "say_test": "No, there's no admissions test for computer science here.",
+    "say_coding": "No, you don't need to have coded before.",
+    "say_week": "In first year it's about twenty hours of classes a week.",
+    "say_jobs": "More than nine in ten are in work or further study.",
+    "say_placement": "Yes, you can apply for a paid placement year.",
+}
+
 # How each line should sound in the OpenRouter chat voice (cues as in greeter.voice).
 CUES: Dict[str, str] = {
     "hey_green": "excited", "hey_there": "happy", "hello": "happy", "just_talk": "playful", "thinking": "reflective",
     "say_again": "apologetic", "one_moment": "curious", "cant_move": "playful", "brain_offline": "apologetic",
+    "ask_me": "happy", "say_hello": "happy", "say_hi": "happy", "say_g1": "proud", "say_well": "happy", "say_arms": "playful",
+    "say_unknown": "apologetic", "say_welcome": "happy", "say_coding": "happy", "say_placement": "happy",
     "busy": "happy", "what_am_i": "proud", "goodbye": "happy", "welcome_back": "excited", "thanks": "happy",
 }
 
 
-def load(directory: Path = DEFAULT_DIR) -> Dict[str, bytes]:
+def load_ready(voice: str, model: str, directory: Path = DEFAULT_DIR) -> Dict[str, Tuple[str, bytes]]:
+    """name -> (sentence, sound) of READY; {} if they were made in another voice than the chat's."""
+    try:
+        made_with = (Path(directory) / VOICE_MARK).read_text().split()
+    except OSError:
+        return {}
+    if made_with[:2] != [model, voice]:
+        return {}
+    return {name: (READY[name], pcm) for name, pcm in load(directory, READY).items()}
+
+
+def load(directory: Path = DEFAULT_DIR, lines: Optional[Dict[str, str]] = None) -> Dict[str, bytes]:
     """name -> 16 kHz mono s16le PCM, for every clip that exists."""
     clips = {}
-    for name in LINES:
+    for name in LINES if lines is None else lines:
         path = Path(directory) / (name + ".wav")
         if not path.is_file():
             continue
@@ -126,12 +169,12 @@ def render_openrouter(directory: Path, api_key: str, voice: str, model: str, for
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     mark = directory / VOICE_MARK
-    lines = {name: ("{%s} " % CUES[name] if name in CUES else "") + text for name, text in LINES.items()}
+    lines = {name: ("{%s} " % CUES[name] if name in CUES else "") + text for name, text in {**LINES, **READY}.items()}
     # the mark also covers the wording, so a changed line is made again without --force
     made_with = "%s %s %s" % (model, voice, hashlib.sha1(json.dumps(lines, sort_keys=True).encode()).hexdigest()[:8])
     same = mark.exists() and mark.read_text().strip() == made_with
     made = 0
-    for name, text in LINES.items():
+    for name in lines:
         path = directory / (name + ".wav")
         if path.exists() and same and not force:
             continue

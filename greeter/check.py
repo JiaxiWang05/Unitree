@@ -131,6 +131,25 @@ def check_backend(args) -> None:
         report("PASS", "backend", "scripted (no network needed)")
 
 
+def check_today(args) -> None:
+    from greeter import clock
+    from greeter.today import TABLE, read
+
+    if clock.sync():
+        report("PASS" if abs(clock.offset_s) < 60 else "WARN", "clock", "UK time %s%s" % (
+            clock.uk_now().strftime("%H:%M"), "" if abs(clock.offset_s) < 60 else "; this computer is %.0f s off, corrected" % abs(clock.offset_s)))
+    else:
+        report("WARN", "clock", "no internet time: the robot would say %s" % clock.uk_now().strftime("%H:%M"))
+    items, problems = read()
+    for problem in problems:
+        report("WARN", "programme", problem)
+    if items:
+        report("PASS", "programme", "%d things today, from %s" % (len(items), TABLE))
+    elif not problems:
+        report("WARN" if args.invite == "nobody" else "INFO", "programme",
+               "no table for today: times and rooms go to the team (docs/today-template.csv)")
+
+
 def check_vision(args):
     from greeter.robot.camera import Camera, parse_source
 
@@ -292,6 +311,7 @@ def run_checks(args) -> int:
         pass
     check_env_file(args)
     check_backend(args)
+    check_today(args)
     check_vision(args)
     check_depth(args)
     check_robot(args)

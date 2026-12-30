@@ -3,6 +3,7 @@
 import ast
 import os
 import stat
+import time
 import wave
 from pathlib import Path
 
@@ -142,7 +143,13 @@ def test_provider_chain(monkeypatch, tmp_path):
     assert names[:2] == ["openai:gpt-realtime-2.1", "openai:gpt-realtime-2.1-mini"]
     monkeypatch.setenv("GEMINI_API_KEY", "g-test")
     names = [n for n, _ in cli.providers(cli.parse_args([]))]
-    assert names[:3] == ["openai:gpt-realtime-2.1", "gemini:gemini-3.8-live", "openai:gpt-realtime-2.1-mini"]
+    try:  # google-genai needs Python 3.10; the robot has 3.8 and then goes straight to the smaller model
+        import google.genai  # noqa: F401
+
+        standby = ["gemini:gemini-3.8-live"]
+    except ImportError:
+        standby = []
+    assert names[: 2 + len(standby)] == ["openai:gpt-realtime-2.1"] + standby + ["openai:gpt-realtime-2.1-mini"]
     assert [n for n, _ in cli.providers(cli.parse_args(["--scripted"]))] == ["scripted"]
 
 
@@ -190,6 +197,29 @@ def test_recorder_writes_visit(tmp_path):
     assert null.visit is None
 
 
+def test_recordings_and_logs_use_the_day_in_durham(tmp_path, monkeypatch):
+    """The robot is set to UTC+8: at 16:30 in Durham its own date is already tomorrow."""
+    from greeter import clock
+    from greeter.recorder import Recorder
+
+    monkeypatch.setenv("TZ", "UTC-8")
+    time.tzset()
+    try:
+        now = 1799771400.0  # 2027-01-12 16:30 UTC
+        assert time.strftime("%d %H:%M", time.localtime(now)) == "13 00:30"
+        monkeypatch.setattr(clock.time, "time", lambda: now)
+        monkeypatch.setattr(clock, "offset_s", 0.0)
+        rec = Recorder(tmp_path)
+        rec.start_visit("track1")
+        rec.end_visit()
+        assert [p.name for p in tmp_path.iterdir()] == ["2027-01-12"]
+        assert [p.name for p in (tmp_path / "2027-01-12").iterdir()] == ["163000-track1"]
+        assert time.strftime("%H:%M", clock.log_time(now)) == "16:30"
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+
+
 def test_clips_load_only_valid_wavs(tmp_path):
     from greeter import clips
 
@@ -230,16 +260,17 @@ def test_scripted_backend_speaks_clips_when_present():
 
     from greeter.backends.scripted import OPENER, ScriptedBackend
 
-    async def opener(backend):
+    async def opener(**kwargs):
+        backend = ScriptedBackend(opener_delay_s=0, **kwargs)
         await backend.prepare_opener(b"", "invite")
         async for event in backend.events():
             if event.kind == "opener_ready":
                 return event.data
 
     clip = b"\x01\x00" * 800
-    spoken = asyncio.run(opener(ScriptedBackend(opener_delay_s=0, clips={"hey_there": clip}, texts={"hey_there": "Hey there!"})))
+    spoken = asyncio.run(opener(clips={"hey_there": clip}, texts={"hey_there": "Hey there!"}))
     assert spoken == {"pcm": clip, "rate": 16000, "text": "Hey there!"}
-    chimed = asyncio.run(opener(ScriptedBackend(opener_delay_s=0)))
+    chimed = asyncio.run(opener())
     assert chimed["rate"] == 24000 and chimed["text"] == OPENER
 
 

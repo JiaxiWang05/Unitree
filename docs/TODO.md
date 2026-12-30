@@ -2,6 +2,16 @@
 
 **Dated plan to 5 December: [TEST-PLAN.md](TEST-PLAN.md)** (Chinese): four robot sessions, each step with a pass mark.
 
+**Next robot session: [ROBOT-DAY.md](ROBOT-DAY.md)** (Chinese): half a day, information point and talking in a group. One command on
+the lab laptop: `cd ~/Unitree && git fetch && git switch open-day-experience && git pull && bash scripts/robot-session.sh --point`.
+
+What only the robot can show (nothing since 9 December has run on it):
+- [ ] the first sound comes within about 2 s with the new voice; the ready sentences play at once
+- [ ] the light turns green within 1.8 m, and the three colours are easy to tell apart (wake-up mode in the app)
+- [ ] it stays quiet when two people talk to each other, and answers when they turn back to it
+- [ ] it does not hear its own voice from the loudspeaker (`GREETER_ECHO_GUARD_S`)
+- [ ] sharing the laptop's internet from the script, if the robot does not join the Wi-Fi itself
+
 Status after the first robot session (11 November 2026). No OpenAI API key yet. The robot hung on the gantry the whole time and never moved.
 
 ## Done on 11 November

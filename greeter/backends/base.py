@@ -21,6 +21,8 @@ class BackendEvent:
     ``user_text``      ``data`` = (part of) what the visitor said
     ``user_activity``  the visitor is speaking
     ``user_turn_end``  the visitor finished a turn (the model is thinking)
+    ``aside``          ``data`` = what the visitors said to each other, not to the robot (nothing is answered)
+    ``went_on``        a visitor went on while the robot was thinking: that answer is dropped
     ``turn_complete``  the model finished its turn
     ``interrupted``    the model was interrupted; drop queued speech
     ``usage``          ``data`` = {"model", "cost_usd", "tokens"} for one response
@@ -88,6 +90,15 @@ class Backend:
 
     def set_scene(self, text: str) -> None:
         """Who is in front of the robot right now, for the next reply (backends may ignore it)."""
+
+    def set_others(self, others: bool) -> None:
+        """More than one person is here, so they may be talking to each other (backends may ignore it)."""
+
+    def set_noise(self, dbfs: float) -> None:
+        """How loud the hall is when nobody speaks to the robot (backends may ignore it)."""
+
+    def mute_for(self, seconds: float) -> None:
+        """A recorded line plays now: do not listen to it (backends may ignore it)."""
 
     def ears_open(self) -> bool:
         """False while what the visitor says would be ignored (the head light must not be green then)."""

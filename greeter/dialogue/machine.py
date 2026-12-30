@@ -21,6 +21,14 @@
 * CLOSE     one-line takeaway (skipped if they left or the robot already said goodbye).
 * COOLDOWN  close the session, then back to IDLE.
 
+``invite="nobody"``: an information point. Nobody is called over: the first three steps are skipped. The light is
+green while someone stands in front (within ``point_dist``, facing, or on the talk spot); whoever speaks is answered,
+and someone who stands there facing the robot without a word gets one short hello. It closes without a goodbye
+unless the visitor says one, and is ready for the next question at once.
+
+Several people: the model may decide that they were talking to each other (``on_aside``). Then the robot says nothing,
+does not fill the pause, does not cut in, and does not say goodbye into their conversation.
+
 ``roam``: a team member walks the robot with the Unitree remote. While the robot
 side reports walking, nothing new starts and an invitation in progress is dropped;
 walking on for 2 s during a chat closes it. The remote's buttons (``greeter.robot.motion``)
@@ -41,6 +49,7 @@ from enum import Enum
 from typing import Any, Dict, List, Optional, Tuple
 
 from greeter.dialogue import prompts
+from greeter.dialogue.goodbye import is_goodbye
 from greeter.vision import iou
 
 log = logging.getLogger(__name__)
@@ -59,7 +68,6 @@ class State(str, Enum):
 SESSION_STATES = (State.NOTICED, State.BID, State.OPEN, State.CONVERSE, State.CLOSE)
 # the visitor is heard only once invited (or once they started talking on the talk spot)
 LISTENING_STATES = (State.OPEN, State.CONVERSE, State.CLOSE)
-GOODBYE = re.compile(r"\b(good ?bye|bye|see (you|ya)|got(ta)? to go|have to go|i'?m off|cheers,? bye)\b", re.I)
 
 
 # --- actions -------------------------------------------------------------------
@@ -88,6 +96,7 @@ class LedMode:
 class OpenSession:
     jpeg: Optional[bytes]
     note: str
+    replay: bool = True  # without a picture: they have just spoken, so the last 2 s of sound go to the model
 
 
 @dataclass(frozen=True)
@@ -183,7 +192,15 @@ class DialogueConfig:
     cooldown_s: float = 2.0
     reacquire_iou: float = 0.3
     spot_accept_margin_s: float = 0.5  # spot filled from just before the invitation began = they accepted
-    invite: str = "anyone"  # "anyone" or "green" (greeter.dialogue.prompts)
+    invite: str = "anyone"  # "anyone", "green" or "nobody" (greeter.dialogue.prompts)
+    point_dist: float = 1.8  # information point: someone this near and facing is standing at it
+    point_hold_s: float = 1.5  # they look at each other for a moment: still at the point
+    point_facing_s: float = 2.5  # there this long without a word: one short hello
+    point_cooldown_s: float = 0.3  # and ready for the next one
+    deaf_after_bye_s: float = 8.0  # their "bye, thanks!" after the robot's goodbye does not start a new chat
+    others_dist: float = 3.0  # someone else this near: they may be talking to each other
+    others_memory_s: float = 5.0
+    late_close_s: float = 15.0  # a time limit waits this long for a pause
     roam: bool = False  # a team member walks the robot around with the remote
     cut_in_s: float = 20.0  # visitor talking this long without a break: cut in politely (0 = off)
     wrap_after_s: float = 90.0  # tell the model to start wrapping up (0 = off)
@@ -239,6 +256,10 @@ class Dialogue:
         self.moments = self.turns = 0  # this visit
         self.spoke_up = 0  # remarks into the current silence
         self.near_before: Optional[int] = None  # people near at the end of their last turn
+        self.aside = False  # the last thing heard was not for the robot
+        self.others_seen = float("-inf")
+        self.here_seen = float("-inf")  # somebody at the information point
+        self.said_bye = False  # the last visit ended with a goodbye
         self._spot_source = "webcam"
         self.session_ended_at = float("-inf")
         self.end_reason = ""
@@ -269,6 +290,32 @@ class Dialogue:
             text += " Someone has left since the last turn."
         return text
 
+    def _see_others(self, now: float) -> None:
+        people = [p for p in self._people() if (p.get("distance") or 99) <= self.cfg.others_dist and (p.get("present_for") or 0.0) >= 0.5]
+        if len(people) >= 2:
+            self.others_seen = now
+
+    def others(self, now: float) -> bool:
+        """More than one person is (or was, a moment ago) near enough to talk to each other here."""
+        return now - self.others_seen <= self.cfg.others_memory_s
+
+    @property
+    def _point(self) -> bool:
+        return self.cfg.invite == "nobody"
+
+    def _at_point(self) -> List[Dict[str, Any]]:
+        """Information point: people standing in front of the robot and facing it, nearest first."""
+        if not self._point:
+            return []
+        there = [p for p in self._people() if (p.get("distance") or 99) <= self.cfg.point_dist and p.get("facing")
+                 and (p.get("present_for") or 0.0) >= 1.0 and (p.get("speed") or 0.0) < 0.5]
+        return sorted(there, key=lambda p: p.get("distance") or 99)
+
+    def _someone_here(self, now: float) -> bool:
+        if self.snapshot.get("spot_occupied"):
+            return not self.walking
+        return self._point and not self.walking and now - self.here_seen <= self.cfg.point_hold_s
+
     def _coin_due(self, now: float) -> bool:
         cfg = self.cfg
         if (self.wrap_sent or self.thinking or self.talk_since is not None or self.speaking(now) or self.bot_goodbye
@@ -289,7 +336,7 @@ class Dialogue:
         if not speak:
             return [Moment(data)]
         self.spoke_up += 1
-        return [Moment(data), SendText(prompts.NUDGE_INSTRUCTION)]
+        return [Moment(data), SendText(prompts.nudge_instruction(self.cfg.invite))]
 
     def _led_mode(self, mode: str) -> List[Action]:
         if mode == self._led:
@@ -304,8 +351,8 @@ class Dialogue:
         a: List[Action] = []
         if state is State.IDLE:
             self.target_id, self.target, self.thinking, self.manual = None, {}, False, False
-            self.spot_listen = bool(self.snapshot.get("spot_occupied"))
-            a += [Stream(mic=self.spot_listen, video=False), EnableTriggers(True)] + self._led_mode("idle")
+            self.spot_listen = self._someone_here(now) if self._point else bool(self.snapshot.get("spot_occupied"))
+            a += [Stream(mic=self.spot_listen, video=False), EnableTriggers(True)] + self._led_mode(self._idle_light())
         elif state is State.NOTICED:
             self.opener_ready = self.bid_played = self.tried_twice = False
             self.speech_until, self.turn_done, self.thinking = 0.0, False, False
@@ -340,7 +387,7 @@ class Dialogue:
             self.moment_at, self.moments, self.turns, self.spoke_up = 0.0, 0, 0, 0
             self.talk_since, self.cut_in_done, self.wrap_sent, self.bot_goodbye = None, False, False, False
             self.filler_done = self.filler_last_turn = self.nudged = False
-            self.near_before = None
+            self.near_before, self.aside = None, False
             a += [EnableTriggers(False), Stream(mic=True, video=True)] + self._led_mode("listening")
             if kw.get("clip"):
                 a.append(PlayClip(kw["clip"]))
@@ -348,18 +395,30 @@ class Dialogue:
                 a.append(Begin(kw["begin"]))
         elif state is State.CLOSE:
             self.end_reason = reason
+            self.said_bye = kw.get("spoken", True) or self.bot_goodbye
             if not kw.get("spoken", True):
                 return a + self._enter(State.COOLDOWN, now, reason)
             self.turn_done = False
             a += [Stream(mic=False, video=False), SendText(prompts.close_instruction(self.cfg.invite))] + self._led_mode("speaking")
         elif state is State.COOLDOWN:
             self.session_ended_at = now
+            if self._point:  # they know it by now: no hello again
+                self.invited.update({p["id"]: now for p in self._at_point() + self._near() if p.get("id") is not None})
             self.speech_until = now  # StopAudio cuts whatever was still playing
             a += [Stream(mic=False, video=False), StopAudio()]
             if kw.get("clip"):
                 a.append(PlayClip(kw["clip"]))  # after StopAudio, or it would be cut off at once
             a += [CloseSession()] + self._led_mode("idle")
         return a
+
+    def _idle_light(self) -> str:
+        """At an information point green says "just ask", before anybody has said a word."""
+        return "listening" if self._point and self.spot_listen else "idle"
+
+    def _time_is_up(self, now: float, limit: float) -> bool:
+        """Past the limit, and not in the middle of what somebody is saying (unless that goes on and on)."""
+        visit = now - self.visit_started
+        return visit >= limit and (self.talk_since is None or visit >= limit + self.cfg.late_close_s)
 
     def _drop(self, now: float, reason: str, release: bool) -> List[Action]:
         """Leave the ladder before a conversation started."""
@@ -453,6 +512,8 @@ class Dialogue:
         manual = bool(event.get("manual"))
         if self.state is not State.IDLE or (self.walking and not manual):
             return [Release(tid)]  # busy: let the robot notice them again later
+        if self._point and not manual:
+            return []
         if not manual and now - self.invited.get(tid, -1e9) < self.cfg.invited_memory_s:
             return []
         self.manual = manual
@@ -482,6 +543,9 @@ class Dialogue:
         elif self.walking and not walking:
             log.info("robot is standing again")
         self.walking = walking
+        self._see_others(now)
+        if self._at_point():
+            self.here_seen = now
         a: List[Action] = []
         if "end" in (snapshot.get("remote") or ()):
             if self.state in (State.NOTICED, State.BID, State.OPEN):
@@ -491,11 +555,11 @@ class Dialogue:
         if walking and not self.manual and self.state in (State.NOTICED, State.BID, State.OPEN):
             return self._drop(now, "robot walking", release=self.state is State.NOTICED)
         if self.state is State.IDLE:
-            occupied = bool(snapshot.get("spot_occupied")) and not walking
+            occupied = self._someone_here(now)
             if occupied != self.spot_listen:  # listen for talk-spot speech only when someone is there
                 self.spot_listen = occupied
                 a.append(Stream(mic=occupied, video=False))
-            return a
+            return a + (self._led_mode(self._idle_light()) if self._point else [])
         if self.target_id is None:
             if self._visitor_in_range(None):  # a talk-spot chat nobody on the webcam is matched to
                 self.in_range_seen = now
@@ -517,18 +581,34 @@ class Dialogue:
 
     def on_spot_speech(self, now: float) -> List[Action]:
         """Someone on the talk spot started speaking (any clothing)."""
-        if self.state is not State.IDLE or not self.snapshot.get("spot_occupied") or self.walking:
+        if self.state is not State.IDLE or not self._someone_here(now):
             return []
-        if self.spot_since is not None and self.spot_since <= self.session_ended_at:
+        if self._point:  # the same person may well have another question
+            if self.said_bye and now - self.session_ended_at < self.cfg.deaf_after_bye_s:
+                return []
+        elif self.spot_since is not None and self.spot_since <= self.session_ended_at:
             return []  # the visitor we just said goodbye to is still standing there
-        spot = [p for p in self._people() if p.get("at_spot")]
+        spot = [p for p in self._people() if p.get("at_spot")] or self._at_point()
         if not spot:  # depth sees someone the webcam's estimate doesn't put on the spot
             spot = [p for p in self._people() if (p.get("distance") or 99) <= self.cfg.converse_range]
         target = min(spot, key=lambda p: p.get("distance") or 99, default=None)
         if target is not None:
             self.target_id, self.target_box, self.target = int(target["id"]), tuple(target["bbox"]), target
         self.target_seen = now
-        return [OpenSession(None, prompts.SPOT_NOTE)] + self._enter(State.CONVERSE, now, "talk-spot speech")
+        note = prompts.SPOT_NOTE_GROUP if self.others(now) else prompts.SPOT_NOTE
+        return [OpenSession(None, note)] + self._enter(State.CONVERSE, now, "talk-spot speech")
+
+    def _hello(self, now: float) -> List[Action]:
+        """Information point: someone stands there facing the robot and has not said a word."""
+        for p in self._at_point():
+            if (p.get("facing_for") or 0.0) < self.cfg.point_facing_s or now - self.invited.get(p.get("id"), -1e9) < self.cfg.invited_memory_s:
+                continue
+            if self.spot_since is not None and self.spot_since <= self.session_ended_at:
+                continue  # the visitor from just now, perhaps under a new track id
+            self.target_id, self.target_box, self.target, self.target_seen = int(p["id"]), tuple(p["bbox"]), p, now
+            self.invited.update({q["id"]: now for q in self._at_point()})
+            return [OpenSession(None, prompts.POINT_NOTE, replay=False)] + self._enter(State.CONVERSE, now, "standing at the point", clip="ask_me")
+        return []
 
     def on_opener_ready(self, now: float) -> List[Action]:
         self.opener_ready = True
@@ -539,6 +619,8 @@ class Dialogue:
 
     def on_bot_audio(self, seconds: float, now: float, filler: bool = False) -> List[Action]:
         self.speech_until = max(self.speech_until, now) + seconds
+        if not filler:
+            self.aside = False
         if self.state is State.BID:
             self.bid_audio_seen = True
         if self.thinking and not filler:  # after a filler the real reply is still on its way
@@ -550,7 +632,17 @@ class Dialogue:
         """The visitor is speaking (speech start/stop, and every second while a turn stays open)."""
         if self.state is State.CONVERSE and self.talk_since is None:
             self.talk_since = now
-        return self._heard(now)
+        a = self._heard(now)
+        if self.state is State.CONVERSE and self.thinking:  # they went on while the robot was thinking
+            self.thinking = False
+            a += self._led_mode("listening")
+        return a
+
+    def on_aside(self, now: float) -> List[Action]:
+        """They were talking to each other: say nothing, and leave their pause alone."""
+        self.last_user = now
+        self.aside = self.nudged = True
+        return []
 
     def _heard(self, now: float) -> List[Action]:
         self.last_user = now
@@ -560,7 +652,7 @@ class Dialogue:
 
     def on_user_text(self, text: str, now: float) -> List[Action]:
         a = self._heard(now)  # a transcript arrives after the turn: not new speech
-        if self.state is State.CONVERSE and GOODBYE.search(text or ""):
+        if self.state is State.CONVERSE and is_goodbye(text or ""):
             a += self._enter(State.CLOSE, now, "goodbye")
         return a
 
@@ -585,7 +677,7 @@ class Dialogue:
         if (
             self.state is State.CONVERSE
             and now - self.visit_started >= self.cfg.bye_min_visit_s
-            and GOODBYE.search((said or "")[-80:])
+            and is_goodbye((said or "")[-80:])
         ):
             self.bot_goodbye = True  # closes once it has finished speaking
         return []
@@ -612,6 +704,8 @@ class Dialogue:
 
     def tick(self, now: float) -> List[Action]:
         cfg, state = self.cfg, self.state
+        if state is State.IDLE:
+            return self._hello(now) if self._point and not self.walking else []
         in_state = now - self.entered_at
         lost = now - self.target_seen >= cfg.lost_s
         if state is State.NOTICED:
@@ -651,17 +745,19 @@ class Dialogue:
                 return self._drop(now, "no response (target lost)" if lost else "no response", release=False)
         elif state is State.CONVERSE:
             visit = now - self.visit_started
+            aloud = not self.aside and not self._point  # no goodbye into their own conversation
             if now - self.in_range_seen >= cfg.spot_empty_s:
                 return self._enter(State.CLOSE, now, "nobody there", spoken=False)
             if self.bot_goodbye and not self.speaking(now):
                 return self._enter(State.CLOSE, now, "robot said goodbye", spoken=False)
             if self.walking and not self.manual and now - self.walking_since >= cfg.walk_close_s:
-                return self._enter(State.CLOSE, now, "robot walked on")
-            if visit >= cfg.max_visit_s:
-                return self._enter(State.CLOSE, now, "4 min cap")
-            if visit >= cfg.queue_after_s and self._queued(now):
-                return self._enter(State.CLOSE, now, "someone is waiting")
+                return self._enter(State.CLOSE, now, "robot walked on", spoken=aloud)
+            if self._time_is_up(now, cfg.max_visit_s):
+                return self._enter(State.CLOSE, now, "4 min cap", spoken=aloud)
+            if not self._point and self._time_is_up(now, cfg.queue_after_s) and self._queued(now):
+                return self._enter(State.CLOSE, now, "someone is waiting", spoken=aloud)
             if (cfg.filler_after_s and self.thinking and not self.filler_done and not self.filler_last_turn
+                    and not (self.aside and self.others(now))
                     and not self.speaking(now) and now - self.turn_ended_at >= cfg.filler_after_s):
                 self.filler_done = True
                 return [PlayClip("thinking", remember=False)]
@@ -671,15 +767,15 @@ class Dialogue:
                     and not self.speaking(now) and now - self.in_range_seen < 1.0
                     and now - max(self.last_user, self.speech_until, self.entered_at) >= cfg.nudge_after_s):
                 self.nudged = True
-                return [SendText(prompts.NUDGE_INSTRUCTION)]
+                return [SendText(prompts.nudge_instruction(cfg.invite))]
             if cfg.silence_s and not self.speaking(now) and not self.thinking:
                 if now - max(self.last_user, self.speech_until, self.entered_at) >= cfg.silence_s:
-                    return self._enter(State.CLOSE, now, "long silence")
+                    return self._enter(State.CLOSE, now, "long silence", spoken=aloud)
             if (cfg.cut_in_s and self.talk_since is not None and not self.cut_in_done
                     and now - self.talk_since >= cfg.cut_in_s and not self.speaking(now)):
                 self.cut_in_done = True
                 log.info("visitor has talked for %.0f s without a break: cutting in", now - self.talk_since)
-                return [CutIn(prompts.CUT_IN_INSTRUCTION)]
+                return [CutIn(prompts.GROUP_CUT_IN if self.others(now) else prompts.CUT_IN_INSTRUCTION)]
             if cfg.wrap_after_s and not self.wrap_sent and visit >= cfg.wrap_after_s:
                 self.wrap_sent = True
                 return [AddNote(prompts.WRAP_UP_NOTE)]
@@ -688,6 +784,7 @@ class Dialogue:
                 return self._enter(State.COOLDOWN, now, self.end_reason)
         elif state is State.COOLDOWN:
             # let an apology clip finish before the next visitor can be invited
-            if in_state >= cfg.cooldown_s and (not self.speaking(now) or in_state >= cfg.close_timeout_s):
+            pause = cfg.point_cooldown_s if self._point and not self.said_bye else cfg.cooldown_s
+            if in_state >= pause and (not self.speaking(now) or in_state >= cfg.close_timeout_s):
                 return self._enter(State.IDLE, now, "ready")
         return []

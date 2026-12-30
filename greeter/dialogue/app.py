@@ -79,6 +79,11 @@ class SpotEars:
         self._warm: List[float] = []
         self._warm_s = 0.0
 
+    @property
+    def settled(self) -> bool:
+        """The noise of the hall has been heard for long enough to be a measure."""
+        return self._warm_s >= 0.5
+
     def feed(self, pcm: bytes) -> bool:
         level = rms_dbfs(pcm)
         seconds = pcm_duration(pcm, protocol.AUDIO_RATE)
@@ -109,6 +114,7 @@ class GreeterApp:
         recorder: Optional[Recorder] = None,
         clips: Optional[Dict[str, bytes]] = None,
         clock: Callable[[], float] = time.monotonic,
+        today=None,
     ) -> None:
         if callable(providers):  # a bare factory
             providers = [("backend", providers)]
@@ -120,6 +126,7 @@ class GreeterApp:
         self.recorder = recorder or NullRecorder()
         self.clips = clips or {}
         self.clock = clock
+        self.today = today  # greeter.today.Today: the time and what is on, for every turn
         self.backend: Optional[Backend] = None
         self.backend_ready = False
         self._jobs: Optional[asyncio.Queue] = None
@@ -233,13 +240,18 @@ class GreeterApp:
             self.recorder.trace("tracks", data)
             await self._apply(self.dialogue.on_tracks(data, now))
             if self.backend is not None:
-                self.backend.set_scene(self.dialogue.scene_now())
+                self._tell_scene(self.backend, now)
         elif kind == "playback":
             await self._apply(self.dialogue.on_playback(str(data), now))
         elif kind == "status":
             self.recorder.trace("status", data)
         elif kind == "hello":
             log.info("robot ready (mock=%s, via %s link)", (data or {}).get("mock"), self.link.name)
+
+    def _tell_scene(self, backend: Backend, now: float) -> None:
+        times = self.today.right_now() if self.today is not None else ""
+        backend.set_scene(" ".join(s for s in (self.dialogue.scene_now(), times) if s))
+        backend.set_others(self.dialogue.others(now))
 
     # --- actions -------------------------------------------------------------
     def _job(self, fn) -> None:
@@ -293,9 +305,11 @@ class GreeterApp:
                 self.recorder.end_visit()
                 await self._close_backend()
 
-    async def _play(self, pcm16: bytes, filler: bool = False) -> None:
+    async def _play(self, pcm16: bytes, filler: bool = False, recorded: bool = False) -> None:
         if not pcm16:
             return
+        if recorded and self.backend is not None:  # the backend does not know about this sound: it must not hear it
+            self.backend.mute_for(pcm_duration(pcm16, protocol.AUDIO_RATE))
         self.stats["speech_bytes"] += len(pcm16)
         self.recorder.robot(pcm16)
         await self.link.play(pcm16)
@@ -323,7 +337,7 @@ class GreeterApp:
             log.info("invitation: %s", opener.get("text"))
             self.recorder.event("robot", opener.get("text"))
             self._openers.append(opener.get("text") or "")
-            await self._play(StreamResampler(opener["rate"], protocol.AUDIO_RATE).process(opener["pcm"]))
+            await self._play(StreamResampler(opener["rate"], protocol.AUDIO_RATE).process(opener["pcm"]), recorded=True)
             self._job(lambda b, t=opener.get("text") or "": b.commit_opener(t))
         else:
             self._job(lambda b: b.speak_opener())
@@ -334,9 +348,11 @@ class GreeterApp:
         if pcm:
             log.info("clip %s: %s", name, text)
             self.recorder.event("robot_clip", text)
-            await self._play(pcm, filler=not remember)
+            await self._play(pcm, filler=not remember, recorded=True)
             if remember:
                 self._job(lambda b, t=text: b.commit_opener(t))
+        elif name == "ask_me":
+            self._job(lambda b: b.send_text(prompts.POINT_HELLO))
         elif name == "just_talk":
             self._job(lambda b: b.send_text(prompts.SECOND_TRY_INSTRUCTION))
         elif name in ("hey_green", "hey_there"):
@@ -365,6 +381,9 @@ class GreeterApp:
         if action.jpeg:
             self.recorder.frame(action.jpeg, "notice")
         backend = self._make_backend()
+        self._tell_scene(backend, self.clock())
+        if self._ears.settled:
+            backend.set_noise(self._ears.floor)
         self.backend, self.backend_ready, self._opener = backend, False, None
         self._turn_ended = None
         self._resamplers.clear()
@@ -390,7 +409,7 @@ class GreeterApp:
         log.info("%s session ready in %.1f s", backend.name, self.clock() - t0)
         self._pump_task = asyncio.ensure_future(self._pump(backend))
         now = self.clock()
-        if action.jpeg is None:  # started by talk-spot speech: replay what they just said
+        if action.jpeg is None and action.replay:  # started by talk-spot speech: replay what they just said
             for t, pcm in list(self._ring):
                 if now - t <= 2.0:
                     await backend.send_audio(pcm)
@@ -422,8 +441,13 @@ class GreeterApp:
                 self._heard.append(ev.data)
                 self.recorder.event("visitor", ev.data)
                 await self._apply(self.dialogue.on_user_text(ev.data, now))
-            elif kind in ("thought", "unfinished", "moment", "waited"):
+            elif kind in ("thought", "unfinished", "moment", "waited", "went_on"):
                 self.recorder.event(kind, ev.data)
+            elif kind == "aside":
+                self.recorder.event(kind, ev.data)
+                if self.transcripts:
+                    print("  (to each other: %s)" % ev.data, flush=True)
+                await self._apply(self.dialogue.on_aside(now))
             elif kind == "user_activity":
                 await self._apply(self.dialogue.on_user_activity(now))
             elif kind == "user_turn_end":

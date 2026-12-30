@@ -3,6 +3,10 @@
     python -m greeter.bench recordings/2026-12-09 --turns 5
     python -m greeter.bench question.wav --models qwen/qwen3.8-omni-flash,google/gemini-3.5-flash-lite
 
+    python -m greeter.bench recordings/2026-12-09 --turns 0 --group --models qwen/qwen3.8-omni-flash
+
+The last one asks as if several people were there: which turns would the robot leave alone ("not for me")?
+
 Cuts visitors' turns out of mic.wav, sends each to every model (this costs a little credit) and prints the time from the
 end of the turn to the first sound. The answers are printed so that a person can judge them.
 """
@@ -53,17 +57,20 @@ def collect(path: Path, limit: int, speech_dbfs: float) -> List[Tuple[str, bytes
     return out[::step][:limit] if limit else out  # spread over the day, not all from one visitor
 
 
-async def ask(model: str, turn: bytes, jpeg: Optional[bytes], client=None, prompt: Optional[str] = None) -> dict:
+async def ask(model: str, turn: bytes, jpeg: Optional[bytes], client=None, prompt: Optional[str] = None, group: bool = False) -> dict:
     from greeter.dialogue.prompts import system_prompt
 
     backend = orb.OpenRouterBackend(model=model, client=client, system_prompt=prompt or system_prompt())
-    r = {"heard": "", "reply": "", "first": None, "cost": 0.0, "error": None}
+    r = {"heard": "", "reply": "", "first": None, "cost": 0.0, "error": None, "aside": False}
+    backend.set_others(group)
     await backend.open(jpeg, "")
     t0 = orb.time.monotonic()
     backend._start_reply(backend._message(None, turn, jpeg))
     async for e in backend.events():
         if e.kind == "user_text":
             r["heard"] = e.data
+        elif e.kind == "aside":
+            r["heard"], r["aside"] = e.data, True
         elif e.kind == "bot_text":
             r["reply"] += e.data
         elif e.kind == "audio" and r["first"] is None:
@@ -78,7 +85,7 @@ async def ask(model: str, turn: bytes, jpeg: Optional[bytes], client=None, promp
     return r
 
 
-async def run(models: List[str], turns, client=None, prompt: Optional[str] = None) -> dict:
+async def run(models: List[str], turns, client=None, prompt: Optional[str] = None, group: bool = False) -> dict:
     """With ``prompt``, every model answers twice: with today's prompt and with the new one."""
     plans = {m: (m, None) for m in models}
     if prompt:
@@ -88,10 +95,10 @@ async def run(models: List[str], turns, client=None, prompt: Optional[str] = Non
     for name, turn, jpeg in turns:
         print("\n%s (%.1f s of speech)" % (name, len(turn) / 32000.0))
         for m in models:  # one at a time, so they do not slow each other down
-            r = await ask(plans[m][0], turn, jpeg, client, plans[m][1])
+            r = await ask(plans[m][0], turn, jpeg, client, plans[m][1], group)
             results[m].append(r)
             first = "%.1f s" % r["first"] if r["first"] is not None else "no sound"
-            print("  %-34s %-9s heard: %s\n  %44s says:  %s" % (m, first, r["heard"] or "-", "", r["error"] or r["reply"].strip() or "-"))
+            print("  %-34s %-9s heard: %s\n  %44s says:  %s" % (m, first, r["heard"] or "-", "", r["error"] or ("(not for me: stays quiet)" if r["aside"] else r["reply"].strip() or "-")))
     print("\nTime to the first sound, after the end of the turn")
     for m in models:
         t = [r["first"] for r in results[m] if r["first"] is not None]
@@ -100,6 +107,8 @@ async def run(models: List[str], turns, client=None, prompt: Optional[str] = Non
                   % (m, statistics.median(t), max(t), len(t), len(results[m]), sum(r["cost"] for r in results[m])))
         else:
             print("  %-34s no answers" % m)
+        if group:
+            print("  %-34s left alone as not for the robot: %d of %d" % ("", sum(r["aside"] for r in results[m]), len(results[m])))
     return results
 
 
@@ -112,13 +121,14 @@ def main(argv=None) -> None:
     p.add_argument("--models", default=MODELS)
     p.add_argument("--turns", type=int, default=5, help="how many visitor turns (0 = all)")
     p.add_argument("--prompt", type=Path, help="a text file with a changed system prompt, compared with today's on the same turns")
+    p.add_argument("--group", action="store_true", help="as if several people were there: the model may decide a turn was not for it")
     args = p.parse_args(argv)
     if not os.environ.get("OPENROUTER_API_KEY"):
         raise SystemExit("OPENROUTER_API_KEY is not set (scripts/set-api-key.sh unitree@<robot> OPENROUTER_API_KEY)")
     turns = collect(args.path, args.turns, float(os.environ.get("GREETER_OPENROUTER_SPEECH_DBFS", "-38")))
     if not turns:
         raise SystemExit("no speech found in %s" % args.path)
-    asyncio.run(run([m.strip() for m in args.models.split(",") if m.strip()], turns,
+    asyncio.run(run([m.strip() for m in args.models.split(",") if m.strip()], turns, group=args.group,
                     prompt=args.prompt.read_text(encoding="utf-8") if args.prompt else None))
 
 
