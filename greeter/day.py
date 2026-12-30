@@ -108,6 +108,7 @@ def checks(day: Path, facts: Optional[str] = None) -> List[Check]:
                       "median %.1f s, longest %.1f s, %d times" % (statistics.median(greened), max(greened), len(greened))))
 
     delays, slow, pushy, after_bye, odd, promised, asides, dropped, silent, talked = [], [], [], [], [], [], [], 0, 0, 0
+    joined, offers = [], 0
     for v in visits(day):
         ev, name = v["events"], v["name"]
         said = [e["data"] or "" for e in ev if e["kind"] in ("robot", "robot_clip")]
@@ -129,6 +130,11 @@ def checks(day: Path, facts: Optional[str] = None) -> List[Check]:
         odd += ["%s: \"%s\"" % (name, t) for t in said if any(n > 3 and n not in own for n in numbers(_not_ready_made(t)))]
         promised += ["%s: \"%s\"" % (name, t) for t in said if PROMISE.search(t)]
         asides += ["%s: \"%s\"" % (name, e["data"]) for e in ev if e["kind"] == "aside"]
+        for i, e in enumerate(ev):
+            if e["kind"] == "join":
+                line = next((x["data"] for x in ev[i + 1:] if x["kind"] == "robot"), "")
+                joined.append("%s: \"%s\" -> \"%s\"" % (name, e["data"], line))
+        offers += sum(e["kind"] == "offer" for e in ev)
         dropped += sum(e["kind"] == "went_on" for e in ev)
     m = statistics.median(delays) if delays else 0
     rows += [
@@ -139,6 +145,9 @@ def checks(day: Path, facts: Optional[str] = None) -> List[Check]:
         _row("Said only numbers it has been given", odd, talked, "all numbers are in the facts, the programme or the visitor's words"),
         _row("Promised nobody a place", promised, talked, "nothing found"),
         Check("Stayed out of talk between visitors", "READ" if asides else "no data", "%d times: were these really not for the robot?" % len(asides) if asides else ""),
+        Check("Helped with something it overheard", "READ" if joined else "no data",
+              "%d times: was it right and welcome? %s. Left %d questions to the others first" % (len(joined), "; ".join(joined[:4]), offers) if joined else
+              "never; left %d questions to the others" % offers if offers else ""),
         Check("Waited when somebody went on speaking", "PASS" if dropped else "no data", "%d answers dropped" % dropped if dropped else ""),
     ]
     return rows

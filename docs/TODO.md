@@ -9,6 +9,7 @@ What only the robot can show (nothing since 9 December has run on it):
 - [ ] the first sound comes within about 2 s with the new voice; the ready sentences play at once
 - [ ] the light turns green within 1.8 m, and the three colours are easy to tell apart (wake-up mode in the app)
 - [ ] it stays quiet when two people talk to each other, and answers when they turn back to it
+- [ ] one asks, the other says "no idea": it helps once, and it stays quiet when the other one answers
 - [ ] it does not hear its own voice from the loudspeaker (`GREETER_ECHO_GUARD_S`)
 - [ ] sharing the laptop's internet from the script, if the robot does not join the Wi-Fi itself
 

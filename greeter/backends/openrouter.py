@@ -84,6 +84,13 @@ MAX_HOLDS = 2   # per visitor turn
 # Several people in front of the robot also talk to each other. "0": answer everything that is heard.
 PASS_ON = os.environ.get("GREETER_PASS", "1") != "0"
 GROUP_NOTE = "(Several people are here. If this was for each other and not for you, write what you heard and then only PASS.)"
+# A person who overhears a question answers it when the one who was asked does not know, says nothing or struggles, not before
+# (Stivers and Robinson 2006, "A preference for progressivity in interaction"). "0": never join in uninvited.
+JOIN_ON = os.environ.get("GREETER_JOIN", "1") != "0"
+JOIN_NOTE = "(You may help them once if you surely know what they need: JOIN or WAIT.)"
+JOIN_WAIT_S = float(os.environ.get("GREETER_JOIN_WAIT_S", "2.5"))   # after the end of their turn (0.8 s of silence already)
+JOIN_STALE_S = 8.0   # later than this it would come out of nowhere
+JOINING = re.compile(r"[\s\[(*\"]*(JOIN|WAIT)\b[\s\])*:,.\"-]*")   # not { : a cue may follow
 TO_YOU = "(They are talking to you. Answer them.)"
 ASIDES = 4   # what they last said to each other, kept so that the next answer fits
 # While the robot is thinking and nothing can be heard yet, somebody who goes on for this long is heard out first.
@@ -102,12 +109,18 @@ TURN_RULES = (
     + " and ask them to say it again (only if someone clearly spoke). Lines starting 'Note for the robot:' are instructions, not the visitor. "
     "When a message has no audio (only an instruction for you), do not quote anything: just say your line. "
     "When a message says that several people are here, first decide whom the words were for. They were for you if they "
-    "ask you, answer you, say robot or G1, go on with what you and they were just talking about, or are a question nobody "
-    "else there would know the answer to. Talking about you (\"can it hear us?\") is an invitation too: join in lightly. "
+    "ask you, answer you, say robot or G1, go on with what you and they were just talking about, or are a question that is not aimed "
+    "at one of the others (look at the picture: do they face you?). Talking about you (\"can it hear us?\") is an invitation too: join in lightly. "
     "They were not for you if people talk to each other, make up their minds together, or are on the phone: then "
     "write what you heard in the quotes and then only the word PASS, as a person would who does not butt in. "
     "If you cannot tell, answer a question and PASS anything else. Never say PASS aloud or mention what they said to each other "
     "unless they bring it up. "
+    "One exception, only when the message says you may help once: they need a plain fact (a place, a time, how the course or the "
+    "day works) and it is in the checked facts or today's programme. If the one who was asked does not know (\"no idea\", "
+    "\"not sure\"), write what you heard, then the word JOIN, then \"Sorry, I overheard.\" and the fact in one short sentence. "
+    "If the question has only just been asked, or the other is still trying to answer, let them: write what you heard, then the word "
+    "WAIT, then the same two sentences, which are said only if nobody answers. Give the fact and nothing else: no question back, no "
+    "joke, no opinion. If you are not sure of it, or it is about their own marks, money, health, plans or other people: PASS. "
     "If their speech clearly breaks off in the middle of a sentence (\"I was wondering if\"), write only what you heard "
     "and then ... and nothing else: they are still thinking. Short answers and complete questions are not unfinished. "
     "After your spoken words you may add one private note in [square brackets], at most 15 words: what they care about "
@@ -132,8 +145,9 @@ def passed(body: str) -> bool:
 
 
 def undecided(body: str) -> bool:
-    """The start of a reply that may still become PASS."""
-    return "PASS".startswith(re.sub(r"^\W+", "", body)[:4])
+    """The start of a reply that may still become PASS, JOIN or WAIT."""
+    start = re.sub(r"^\W+", "", body)[:4]
+    return any(word.startswith(start) for word in ("PASS", "JOIN", "WAIT"))
 
 
 def line_key(text: str) -> str:
@@ -486,6 +500,8 @@ class OpenRouterBackend(Backend):
         self.scene = ""
         self.others = False   # more than one person here: they may be talking to each other
         self._asides: List[str] = []
+        self.may_join = False   # it may help once with something it overheard
+        self._offer: Optional[List[_Line]] = None   # what it would say if nobody answers
         self._reply_no = 0
         self._sounding = False   # the current reply can be heard
         self._reply_message: Optional[dict] = None
@@ -518,6 +534,7 @@ class OpenRouterBackend(Backend):
     def _start_reply(self, message: dict, early: Optional[_Early] = None, yields: bool = True) -> None:
         """One reply at a time: a new one (e.g. the goodbye) stops the one still being spoken."""
         self._drop_early()
+        self._drop_offer()
         self._held = b""   # whoever starts a reply has already used it
         if self._busy:
             self._reply.cancel()
@@ -623,11 +640,72 @@ class OpenRouterBackend(Backend):
             text += " (%s)" % self.scene
         if audio and self.others and PASS_ON:
             text += " " + GROUP_NOTE
+            if JOIN_ON and self.may_join:
+                text += " " + JOIN_NOTE
         content.append({"type": "text", "text": text})
         return {"role": "user", "content": content}
 
     def _aside_text(self) -> str:
         return "(Before this they said to each other, not to you: %s)" % " / ".join(self._asides)
+
+    # --- helping with something it overheard ----------------------------------
+    def _drop_offer(self) -> None:
+        """Somebody answered, or something else is to be said: keep it to itself."""
+        lines, self._offer = self._offer, None
+        for line in lines or ():
+            line.cancel()
+        if lines is not None:
+            log.info("openrouter turn: somebody spoke first; not joining in")
+            self._emit("offer_dropped")
+
+    def _make_offer(self, heard: str, text: str, since: float) -> None:
+        """One of them was asked: leave the answer to them, and say it only if nobody does."""
+        text = keep_cues(spoken(split_note(text)[0]))
+        if re.search(r"\w", strip_cues(text)):
+            self._offer = [_Line(self, s) for s in SENTENCE_END.split(text) if re.search(r"\w", strip_cues(s))]
+            self._emit("offer", {"heard": heard, "line": strip_cues(text)})
+            self._spawn(self._offer_later(self._offer, heard, text, since))
+
+    async def _offer_later(self, lines: List["_Line"], heard: str, text: str, since: float) -> None:
+        quiet_since = since
+        while self._offer is lines:
+            now = time.monotonic()
+            if self._collecting or self._busy:
+                quiet_since = now
+            if now - since > JOIN_STALE_S or not (self.others and self.may_join):
+                self._drop_offer()
+            elif now - quiet_since >= JOIN_WAIT_S and self.ears_open():
+                self._offer = None   # nobody answers: said below, no longer waiting
+                self._reply_no += 1
+                self._sounding, self._missed, self._go_on_s, self._yields = False, [], 0.0, False
+                self._reply_early = None
+                self._reply = self._spawn(self._say_offer(lines, heard, text, now))
+                return
+            await asyncio.sleep(0.05)
+
+    async def _say_offer(self, making: List["_Line"], heard: str, text: str, start: float) -> None:
+        lines: "asyncio.Queue" = asyncio.Queue()
+        for line in making + [None]:
+            lines.put_nowait(line)
+        try:
+            log.info("openrouter turn: nobody answered; joining in")
+            self.may_join = False
+            self._emit("join", heard)
+            await self._speaker(lines, start, self._reply_no)
+            self._remember_join(text)
+            self._emit("turn_complete")
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            log.warning("joining in failed: %s", exc)
+            self._emit("turn_complete")   # nobody asked it: silence is no harm
+        finally:
+            for line in making:
+                line.cancel()
+
+    def _remember_join(self, reply: str) -> None:
+        said, self._asides = self._aside_text().replace("Before this they", "They") + " (You joined in, once.)", []
+        self.history += [{"role": "user", "content": [{"type": "text", "text": said}]}, {"role": "assistant", "content": reply}]
 
     def _request_messages(self, message: dict) -> List[dict]:
         """Notes ride in the user message: some chat templates refuse a system message after the first."""
@@ -714,6 +792,9 @@ class OpenRouterBackend(Backend):
 
     def set_others(self, others: bool) -> None:
         self.others = others
+
+    def set_join(self, allowed: bool) -> None:
+        self.may_join = allowed
 
     def mute_for(self, seconds: float) -> None:
         self._speaking_until = max(time.monotonic(), self._speaking_until) + seconds
@@ -827,8 +908,11 @@ class OpenRouterBackend(Backend):
         start = self._turn_end_at if self._turn_end_at else time.monotonic()
         self._turn_end_at = 0.0
         text, heard, pos, first_word, told = "", None, 0, None, False
+        grouped = message["content"][-1].get("text", "")
+        may_join, joins = JOIN_NOTE in grouped, False
         lines: "asyncio.Queue" = asyncio.Queue()
-        speaker = self._spawn(self._speaker(lines, start, self._reply_no))
+        number = self._reply_no
+        speaker = self._spawn(self._speaker(lines, start, number))
         making: List[_Line] = []
         audio = next((p for p in message["content"] if p.get("type") == "input_audio"), None)
         has_audio = audio is not None
@@ -840,8 +924,9 @@ class OpenRouterBackend(Backend):
                 lines.put_nowait(making[-1])
 
         async def read(source) -> str:
-            """Speaks the reply as it streams in. "noise" or "aside" when there is nothing to say."""
-            nonlocal text, heard, pos, first_word, told
+            """Speaks the reply as it streams in. "noise", "aside" or "offer" when there is nothing to say now."""
+            nonlocal text, heard, pos, first_word, told, joins
+            offer = False
             async for piece, usage in source:
                 if usage:
                     self._emit_usage(usage)
@@ -857,11 +942,21 @@ class OpenRouterBackend(Backend):
                         return "noise"   # «?»: noise, not speech (9 Dec): say nothing
                 if has_audio and passed(body):
                     return "aside"
-                if has_audio and undecided(body):
+                m = JOINING.match(body) if has_audio else None
+                if has_audio and not m and undecided(body):
                     continue
-                if has_audio and heard and not told:   # with no audio the quote is our own instruction echoed back
+                if m and GROUP_NOTE in grouped:
+                    if not may_join:
+                        return "aside"   # it has helped already
+                    offer = offer or m.group(1) == "WAIT"
+                    if offer:
+                        continue   # read to the end, say nothing
+                    joins = True
+                body = body[m.end():] if m else body
+                if has_audio and (heard or joins) and not told:   # with no audio the quote is our own instruction echoed back
                     told = True
-                    self._emit("user_text", heard)
+                    self.may_join = self.may_join and not joins   # once
+                    self._emit("join" if joins else "user_text", heard or "")
                 body, _ = split_note(body)
                 while True:   # the first sentence at once, then larger pieces: one melody, no seams
                     m = SENTENCE_END.search(body, pos + PIECE_CHARS if making else pos)
@@ -869,7 +964,7 @@ class OpenRouterBackend(Backend):
                         break
                     say(body[pos:m.start()])
                     pos = m.end()
-            return ""
+            return "offer" if offer else ""
 
         try:
             result = ""
@@ -901,18 +996,23 @@ class OpenRouterBackend(Backend):
                 self._holds, self._went_on = 0, False
                 self._emit("turn_complete")
                 return
-            if result == "aside":
+            if result in ("aside", "offer"):
                 log.info("openrouter turn: they were talking to each other; staying quiet")
                 self._asides = (self._asides + [(heard or "")[:200]])[-ASIDES:]
                 self._holds, self._went_on = 0, False
                 self._emit("aside", heard or "")
                 self._emit("turn_complete")
+                if result == "offer" and self._reply_no == number:
+                    body = split_heard(text)[1]
+                    self._make_offer(heard or "", body[JOINING.match(body).end():], start)
                 return
             h, body, complete = split_heard(text)
             if not complete:
                 h, body = unclosed_heard(text)
                 log.warning("reply's << >> quote never closed")
                 heard, pos = heard or h, 0
+            m = JOINING.match(body) if has_audio else None
+            body = body[m.end():] if m else body
             if heard and has_audio and not told:
                 self._emit("user_text", heard)
             body, note = split_note(body)
@@ -931,11 +1031,19 @@ class OpenRouterBackend(Backend):
             if not re.search(r"\w", strip_cues(reply)):
                 if not has_audio:
                     raise RuntimeError("empty reply")
+                if joins:   # nobody asked it: no "say that again?"
+                    self._asides = (self._asides + [(heard or "")[:200]])[-ASIDES:]
+                    self._emit("turn_complete")
+                    return
                 reply = REASK   # a reasoning model used up its budget, or the quote never closed
                 say(reply)
             lines.put_nowait(None)
             first_audio = await speaker
-            self._remember(message, reply + (" [%s]" % note if note else ""), heard)
+            if joins:
+                self._asides = (self._asides + [(heard or "")[:200]])[-ASIDES:]
+                self._remember_join(reply)
+            else:
+                self._remember(message, reply + (" [%s]" % note if note else ""), heard)
             self._holds, self._went_on = 0, False
             if note:
                 self._emit("thought", note)

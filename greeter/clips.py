@@ -73,6 +73,7 @@ READY: Dict[str, str] = {
     "say_language": "I only speak English today.",
     "say_unknown": "That one I don't know.",
     "say_welcome": "You're very welcome!",
+    "say_overheard": "Sorry, I overheard.",
     # The course (facts.md: change both together, tests/test_day.py compares them).
     "say_offer": "The usual offer is A star, A, A, with an A in maths.",
     "say_maths": "Yes, you do need A level maths.",
@@ -88,7 +89,7 @@ CUES: Dict[str, str] = {
     "hey_green": "excited", "hey_there": "happy", "hello": "happy", "just_talk": "playful", "thinking": "reflective",
     "say_again": "apologetic", "one_moment": "curious", "cant_move": "playful", "brain_offline": "apologetic",
     "ask_me": "happy", "say_hello": "happy", "say_hi": "happy", "say_g1": "proud", "say_well": "happy", "say_arms": "playful",
-    "say_unknown": "apologetic", "say_welcome": "happy", "say_coding": "happy", "say_placement": "happy",
+    "say_unknown": "apologetic", "say_overheard": "apologetic", "say_welcome": "happy", "say_coding": "happy", "say_placement": "happy",
     "busy": "happy", "what_am_i": "proud", "goodbye": "happy", "welcome_back": "excited", "thanks": "happy",
 }
 

@@ -39,7 +39,7 @@ next:"What it would do next, and what it is waiting for",people:"People it knows
 why:"Why: ",any:"one of these is enough",all:"all of these",nobody:"Nobody in view",off:"Connection lost, trying again",on:"live",old:"The program has stopped answering",
 nopic:"No picture from this camera",stale:"Picture stopped",start:"Starting",
 id:"Person",dist:"Distance",face:"Looks at it",spd:"Sideways",here:"In view",
-visitor:"Visitor",robot:"Robot",robot_clip:"Robot (recorded line)",thought:"The model's private note (in its own words)",aside:"Said to each other: the robot stays quiet",unfinished:"Not finished: it keeps listening",went_on:"They went on speaking: it drops its answer and listens",reply:"Time to answer",coin:"Coin",speak:"speak",wait:"wait",waited:"Waited before answering",
+visitor:"Visitor",robot:"Robot",robot_clip:"Robot (recorded line)",thought:"The model's private note (in its own words)",aside:"Said to each other: the robot stays quiet",join:"Overheard, nobody knew: it helps once",offer:"It knows the answer, but leaves it to them first",offer_dropped:"Somebody answered: it keeps quiet",unfinished:"Not finished: it keeps listening",went_on:"They went on speaking: it drops its answer and listens",reply:"Time to answer",coin:"Coin",speak:"speak",wait:"wait",waited:"Waited before answering",
 l0:"State",l1:"Visitor speaks",l2:"Robot thinks",l3:"Robot speaks"},
 FLOW=[["idle","Watch"],["noticed","Notice"],["bid","Invite"],["open","Wait"],["converse","Chat"],["close","Goodbye"],["cooldown","Pause"]],
 SC={idle:"#48527c",noticed:"#7a5cf0",bid:"#eb6834",open:"#f0a43a",converse:"#35c98e",close:"#2aa3a0",cooldown:"#333c60"};
@@ -48,7 +48,7 @@ let last=null,lastAt=0,hist=[],logs=[],known=null;
 function words(){document.querySelectorAll("[data-t]").forEach(e=>e.textContent=tr(e.dataset.t));$("#flow").replaceChildren(...FLOW.map(([k,w])=>{const d=el("div","",w);d.dataset.s=k;return d}));$("#talk").replaceChildren();logs.forEach(line);if(last)draw(last)}
 function line(e){let c="sys",x="",h="";const d=e.data;
  if(e.kind=="visitor"){c="you";x=d;h=tr("visitor")}else if(e.kind=="robot"||e.kind=="robot_clip"){c="bot";x=d&&d.text||d;h=tr(e.kind)}else if(e.kind=="thought"){c="note";x=d;h=tr("thought")}
- else if(e.kind=="aside"||e.kind=="unfinished")x=tr(e.kind)+(d?" “"+d+"”":"");else if(e.kind=="went_on")x=tr("went_on");else if(e.kind=="reply_delay_s")x=tr("reply")+": "+d+" s";
+ else if(e.kind=="aside"||e.kind=="unfinished")x=tr(e.kind)+(d?" “"+d+"”":"");else if(e.kind=="join")x=tr("join")+(d?" “"+d+"”":"");else if(e.kind=="offer")x=tr("offer")+(d&&d.line?" “"+d.line+"”":"");else if(e.kind=="went_on"||e.kind=="offer_dropped")x=tr(e.kind);else if(e.kind=="reply_delay_s")x=tr("reply")+": "+d+" s";
  else if(e.kind=="moment"&&d&&d.arm)x=tr("coin")+": "+tr(d.arm=="speak"?"speak":"wait");else if(e.kind=="state"&&d){const w=k=>(FLOW.find(f=>f[0]==k)||[0,k])[1];x=(d.from==d.to?"":w(d.from)+" → ")+w(d.to)+" ("+(d.why?d.why:d.reason)+")"}else return;
  const box=$("#talkbox"),stick=box.scrollHeight-box.scrollTop-box.clientHeight<60,p=el("p",c);if(h)p.append(el("small","",h));p.append(document.createTextNode(x));$("#talk").append(p);while($("#talk").children.length>80)$("#talk").firstChild.remove();if(stick)box.scrollTop=box.scrollHeight}
 function draw(d){const m=d.mind;

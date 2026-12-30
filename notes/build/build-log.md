@@ -286,3 +286,19 @@ bmsstate topic, setup/install scripts), live OpenAI/Gemini/Ollama, TTS clip rend
 - Tests: first run of the new tests 3 failures (a missing unit, an old python3 on Hamilton, a wrong "connection lost"); now 349 on Python 3.10
   and 343 on 3.8 (Gemini and the offline models are not made for 3.8), no failures, fake client.
 - **Not tried on the robot or with the real model.**
+
+## 2026-12-31 02:10: helping once with something it overheard
+
+- Why (user's idea): one visitor asks another where a talk is, the other says "no idea", and the robot stands there, knows it and stays
+  silent. A person would help. People do this in three cases only: the one who was asked says nothing, does not know, or struggles; not
+  straight after the question, and then with the answer and little else (Stivers and Robinson 2006, *Language in Society* 35, read in full).
+- The model has two new words besides PASS. JOIN: the other does not know, say "Sorry, I overheard." and the fact now. WAIT: they have only just been
+  asked, or are still trying; the sentence is made ready and said after about 3 s of silence, dropped as soon as somebody speaks or they leave.
+- Limits in code: only when several people are near, once per group (again after 2 minutes, or when everybody has left), then no remark and
+  no goodbye. Limits only in the prompt: checked facts and today's programme only, nothing private. `GREETER_JOIN=0` switches it off.
+- Also changed: before, the robot was told to answer "a question nobody else there would know". That cut in before the friend could.
+- Tests found two faults: JOIN was never recognised (the check for a half-written word held it back for ever), and the day's page left the new events
+  out. Both corrected. One old test failed once on Python 3.8 (no file for Claude at the end) and passed 8 of 8 when repeated; likely cause: a second Ctrl-C
+  during the packing. The script now ignores Ctrl-C from there on.
+- 387 tests on Python 3.10, 381 on 3.8, fake client. **Not tried on the robot or with the real model:** whether the model picks JOIN and WAIT
+  well is unknown. Try `python -m greeter.bench ... --group` first; three lines for it are in `docs/ROBOT-DAY.md`.

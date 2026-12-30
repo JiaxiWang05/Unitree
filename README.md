@@ -228,6 +228,8 @@ Keys are never kept in the code.
 | `GREETER_INVITE` | `anyone` | `green`: only invite people wearing green; `nobody` (or `--point`): an information point, see below |
 | `GREETER_POINT_DIST` | `1.8` | information point: someone facing the robot within this many metres is standing at it |
 | `GREETER_PASS` | `1` | `0`: answer everything that is heard, also what visitors say to each other |
+| `GREETER_JOIN` | `1` | `0`: never help uninvited with something it overheard |
+| `GREETER_JOIN_WAIT_S` | `2.5` | one visitor asked another: wait this long after the question before helping |
 | `GREETER_GO_ON_S` | `0.5` | a visitor who goes on for this long while the robot is thinking is heard out first (0 = off) |
 | `GREETER_ROAM` | off | `1`: a team member walks the robot with the remote; no invitations while it walks |
 | `GREETER_DUPLEX` | off | `1` keeps the mic open while the robot talks (barge-in) |
@@ -255,6 +257,12 @@ visitor goes on (`GREETER_EARLY_S`, 0 = off), and makes the speech of later sent
 robot then says nothing, does not fill the pause and does not say goodbye into their conversation; it remembers what was
 said for its next answer. One person alone is always answered. To see what it would leave alone on recorded turns:
 `python -m greeter.bench recordings/<day> --turns 0 --group --models qwen/qwen3.8-omni-flash`. OpenRouter backend only.
+
+**Helping with something it overheard.** One visitor asks another where the next talk is. A person standing next to them lets
+the other answer first and helps only if they do not know, say nothing or struggle (Stivers and Robinson 2006, *A preference for
+progressivity in interaction*). The robot does the same, once per group: after "no idea" it says "Sorry, I overheard." and the
+fact; after a question it keeps its answer ready for about 3 s and drops it as soon as somebody speaks. The model is told to do
+this only with the checked facts and today's programme, never with private matters. Then it leaves them alone.
 
 **Information point** (`--point`). Calls nobody over. The light is green while someone stands in front; whoever speaks is
 answered; someone who stands there silently for 2.5 s gets one hello. Fill in today's programme from

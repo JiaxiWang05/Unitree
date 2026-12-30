@@ -27,7 +27,9 @@ and someone who stands there facing the robot without a word gets one short hell
 unless the visitor says one, and is ready for the next question at once.
 
 Several people: the model may decide that they were talking to each other (``on_aside``). Then the robot says nothing,
-does not fill the pause, does not cut in, and does not say goodbye into their conversation.
+does not fill the pause, does not cut in, and does not say goodbye into their conversation. Once per group it may help with
+something it overheard (``may_join``, ``on_join``): when the one who was asked does not know, or nobody answers. Then it leaves
+them alone again, unless they speak to it.
 
 ``roam``: a team member walks the robot with the Unitree remote. While the robot
 side reports walking, nothing new starts and an invitation in progress is dropped;
@@ -200,6 +202,8 @@ class DialogueConfig:
     deaf_after_bye_s: float = 8.0  # their "bye, thanks!" after the robot's goodbye does not start a new chat
     others_dist: float = 3.0  # someone else this near: they may be talking to each other
     others_memory_s: float = 5.0
+    join_every_s: float = 120.0  # helped a group uninvited: not again this soon, unless everybody has left (0 = never join in)
+    join_empty_s: float = 5.0  # nobody near for this long: the next people are a new group
     late_close_s: float = 15.0  # a time limit waits this long for a pause
     roam: bool = False  # a team member walks the robot around with the remote
     cut_in_s: float = 20.0  # visitor talking this long without a break: cut in politely (0 = off)
@@ -258,6 +262,9 @@ class Dialogue:
         self.near_before: Optional[int] = None  # people near at the end of their last turn
         self.aside = False  # the last thing heard was not for the robot
         self.others_seen = float("-inf")
+        self.joined_at = float("-inf")  # it last helped with something it overheard
+        self.joined = False  # it is saying it, or has just said it, and they have not spoken since
+        self.near_seen = float("-inf")  # anybody near at all
         self.here_seen = float("-inf")  # somebody at the information point
         self.said_bye = False  # the last visit ended with a goodbye
         self._spot_source = "webcam"
@@ -294,10 +301,19 @@ class Dialogue:
         people = [p for p in self._people() if (p.get("distance") or 99) <= self.cfg.others_dist and (p.get("present_for") or 0.0) >= 0.5]
         if len(people) >= 2:
             self.others_seen = now
+        if people or self.snapshot.get("spot_occupied"):
+            self.near_seen = now
+        elif now - self.near_seen >= self.cfg.join_empty_s:
+            self.joined_at = float("-inf")
 
     def others(self, now: float) -> bool:
         """More than one person is (or was, a moment ago) near enough to talk to each other here."""
         return now - self.others_seen <= self.cfg.others_memory_s
+
+    def may_join(self, now: float) -> bool:
+        """Several people talk to each other, and it has not helped this group uninvited yet."""
+        return (self.cfg.join_every_s > 0 and self.state is State.CONVERSE and self.others(now) and not self.wrap_sent
+                and not self.walking and now - self.joined_at >= self.cfg.join_every_s)
 
     @property
     def _point(self) -> bool:
@@ -387,7 +403,7 @@ class Dialogue:
             self.moment_at, self.moments, self.turns, self.spoke_up = 0.0, 0, 0, 0
             self.talk_since, self.cut_in_done, self.wrap_sent, self.bot_goodbye = None, False, False, False
             self.filler_done = self.filler_last_turn = self.nudged = False
-            self.near_before, self.aside = None, False
+            self.near_before, self.aside, self.joined = None, False, False
             a += [EnableTriggers(False), Stream(mic=True, video=True)] + self._led_mode("listening")
             if kw.get("clip"):
                 a.append(PlayClip(kw["clip"]))
@@ -619,7 +635,7 @@ class Dialogue:
 
     def on_bot_audio(self, seconds: float, now: float, filler: bool = False) -> List[Action]:
         self.speech_until = max(self.speech_until, now) + seconds
-        if not filler:
+        if not filler and not self.joined:
             self.aside = False
         if self.state is State.BID:
             self.bid_audio_seen = True
@@ -644,6 +660,12 @@ class Dialogue:
         self.aside = self.nudged = True
         return []
 
+    def on_join(self, now: float) -> List[Action]:
+        """It helps with something it overheard: one line, and then it is their conversation again."""
+        self.last_user = self.joined_at = now
+        self.joined = self.aside = self.nudged = True
+        return []
+
     def _heard(self, now: float) -> List[Action]:
         self.last_user = now
         if self.state is State.OPEN:
@@ -660,7 +682,7 @@ class Dialogue:
         self.last_user = now
         self.talk_since, self.cut_in_done = None, False
         if self.state is State.CONVERSE:
-            self.turn_ended_at = now
+            self.turn_ended_at, self.joined = now, False
             self.nudged, self.near_before = False, len(self._near())
             self.spoke_up, self.turns = 0, self.turns + 1
             self.filler_last_turn, self.filler_done = self.filler_done, False

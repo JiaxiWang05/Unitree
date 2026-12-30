@@ -27,7 +27,8 @@ def visits(day: Path) -> List[dict]:
             and (r["data"].get("from") == "converse" or r["data"].get("to") == "idle")]
     out = []
     for f in sorted(day.glob("*/events.jsonl")):
-        events = [r for r in _lines(f) if r.get("kind") in ("robot", "robot_clip", "visitor", "thought", "unfinished", "aside", "went_on", "reply_delay_s")]
+        events = [r for r in _lines(f) if r.get("kind") in ("robot", "robot_clip", "visitor", "thought", "unfinished", "aside", "join", "offer", "offer_dropped",
+                                                          "went_on", "reply_delay_s")]
         if not events:
             continue
         last = events[-1].get("wall") or 0.0
@@ -50,7 +51,10 @@ def visits(day: Path) -> List[dict]:
             flags.append("asked to repeat %d times" % asked_again if asked_again > 1 else "asked to repeat once")
         if turns and v["end"] == "nobody there":
             flags.append("walked away during the chat")
-        left_alone = sum(a["kind"] == "aside" and "?" in (a["data"] or "") for a in v["events"])
+        ev = [e["kind"] for e in v["events"]]
+        left_alone = sum(a["kind"] == "aside" and "?" in (a["data"] or "") and ev[i + 1:i + 2] != ["offer"] for i, a in enumerate(v["events"]))
+        if "join" in ev:
+            flags.append("helped uninvited, check it was right and welcome (%d)" % ev.count("join"))
         if left_alone:
             flags.append("left a question unanswered, check it was not for the robot (%d)" % left_alone)
         if any(STOCK.search(t) for t in robot):
@@ -69,11 +73,13 @@ def page(day: Path) -> str:
         s["interested"], s["greeted"], s["talked"], s["reply_median_s"] if s["replies"] else "-"), ""]
     lines += ["- %s: %d" % (k, n) for k, n in count.most_common()]
     names = {"robot": "Robot", "robot_clip": "Robot (recorded)", "visitor": "Visitor", "thought": "  thinking", "unfinished": "  waited after",
-             "aside": "  (to each other)", "went_on": "  (they went on, answer dropped)"}
+             "aside": "  (to each other)", "join": "  (to each other, and it helps)", "offer": "  (knows the answer, leaves it to them first)",
+             "offer_dropped": "  (somebody spoke first, it keeps quiet)", "went_on": "  (they went on, answer dropped)"}
     for v in vs:
         lines += ["", "## %s" % v["name"], "Ended: %s. %s" % (v["end"] or "unknown", "; ".join(v["flags"]) or "no problems found"), ""]
         for e in v["events"]:
-            lines.append("(%.1f s)" % e["data"] if e["kind"] == "reply_delay_s" else "%s: %s" % (names[e["kind"]], e["data"] or ""))
+            lines.append("(%.1f s)" % e["data"] if e["kind"] == "reply_delay_s" else "%s: %s" % (
+                names[e["kind"]], e["data"].get("line", "") if isinstance(e["data"], dict) else e["data"] or ""))
     return "\n".join(lines)
 
 

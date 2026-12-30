@@ -14,6 +14,9 @@ notes in `notes/`. Live checklist: [`docs/TODO.md`](docs/TODO.md).
   the robot has none, stops a greeter left running, takes out old voice settings (after asking), checks the distance in 10 seconds and
   packs one file for Claude. 369 tests on Python 3.10, 363 on Python 3.8 like the robot; the script was tried from start to end with a folder in place of
   the robot. **Never run on the robot or with the real model.**
+- **31 Dec, later: it helps once with something it overheard** (one visitor asks, the other does not know or nobody answers):
+  JOIN and WAIT in `greeter/backends/openrouter.py`, `may_join` in `greeter/dialogue/machine.py`, `tests/test_join.py`. Off with
+  `GREETER_JOIN=0`. 387 tests on Python 3.10, 381 on 3.8. Never run on the robot or with the real model.
 - **The robot's clock is set to UTC+8** and minutes slow: recordings and logs now use the time in Durham. Folders made before 31 Dec
   use the robot's date, so an afternoon can lie in "tomorrow".
 

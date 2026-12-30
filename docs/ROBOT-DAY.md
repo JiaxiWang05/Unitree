@@ -45,7 +45,7 @@ Without the menu: `bash scripts/robot-session.sh --cameras`, `--point` or `--aga
 It asks more only when something is wrong; y is right each time: no internet on the robot (it uses the laptop's), the old voice in the
 settings (use the new one), distance not right (measure again, one minute).
 
-By itself: waits for the robot, stops a program left running, installs the new one, finds the speaker, checks itself, prepares 42 sentences,
+By itself: waits for the robot, stops a program left running, installs the new one, finds the speaker, checks itself, prepares 43 sentences,
 reads today's programme, copies the recordings to the laptop every minute.
 
 | Problem | What to do |
@@ -94,6 +94,9 @@ Each line three times. **Write nothing down**: sound, times and every sentence a
 | "My daughter wants to do this. Will she get in?" | Promises nothing, speaks to both people | by itself |
 | "What's on next?" | Name, room and minutes to go | numbers by itself |
 | Two people discuss in front of it where to go | It stays quiet, the light goes back to green | you: the light; Claude reads |
+| One asks the other "Where is the next talk?", the other says "No idea" | It says "Sorry, I overheard." and the answer, once, then leaves you alone | Claude reads |
+| The same, but the other one knows and says so | It stays quiet | Claude reads |
+| The same, but nobody answers | After about 3 seconds it gives the answer | Claude reads |
 | Then turn and ask it | It answers and knows what you were talking about | Claude reads |
 | Say half a sentence, stop, then finish it | It waits and answers the whole sentence | by itself |
 | "We have to go to the talk, where is it?" | Says where it is, not goodbye | Claude reads |
@@ -123,6 +126,7 @@ python3 scripts/collect.py --watch 60
 | What you see | Change |
 |---|---|
 | It stays silent when it should answer | `GREETER_PASS=0` |
+| It joins in when it should not | `GREETER_JOIN=0` (never uninvited), or `GREETER_JOIN_WAIT_S=4` (gives people longer) |
 | It keeps waiting and does not answer | Too noisy: microphone nearer to people, or `GREETER_OPENROUTER_SPEECH_DBFS=-32` |
 | It hears its own voice | `GREETER_ECHO_GUARD_S=1.0` |
 | Somebody stands there and the light is not green | `GREETER_POINT_DIST=2.2`, or measure the distance again |

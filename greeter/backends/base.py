@@ -22,6 +22,9 @@ class BackendEvent:
     ``user_activity``  the visitor is speaking
     ``user_turn_end``  the visitor finished a turn (the model is thinking)
     ``aside``          ``data`` = what the visitors said to each other, not to the robot (nothing is answered)
+    ``join``           ``data`` = what they said to each other: the robot knows what they need and says it (once per group)
+    ``offer``          ``data`` = {"heard", "line"}: it knows the answer, but one of them was asked: said only if nobody answers
+    ``offer_dropped``  somebody spoke first: the robot keeps its answer to itself
     ``went_on``        a visitor went on while the robot was thinking: that answer is dropped
     ``turn_complete``  the model finished its turn
     ``interrupted``    the model was interrupted; drop queued speech
@@ -93,6 +96,9 @@ class Backend:
 
     def set_others(self, others: bool) -> None:
         """More than one person is here, so they may be talking to each other (backends may ignore it)."""
+
+    def set_join(self, allowed: bool) -> None:
+        """The robot may help once with something it overheard (backends may ignore it)."""
 
     def set_noise(self, dbfs: float) -> None:
         """How loud the hall is when nobody speaks to the robot (backends may ignore it)."""

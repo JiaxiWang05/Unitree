@@ -61,8 +61,9 @@ async def ask(model: str, turn: bytes, jpeg: Optional[bytes], client=None, promp
     from greeter.dialogue.prompts import system_prompt
 
     backend = orb.OpenRouterBackend(model=model, client=client, system_prompt=prompt or system_prompt())
-    r = {"heard": "", "reply": "", "first": None, "cost": 0.0, "error": None, "aside": False}
+    r = {"heard": "", "reply": "", "first": None, "cost": 0.0, "error": None, "aside": False, "join": ""}
     backend.set_others(group)
+    backend.set_join(group)
     await backend.open(jpeg, "")
     t0 = orb.time.monotonic()
     backend._start_reply(backend._message(None, turn, jpeg))
@@ -71,6 +72,8 @@ async def ask(model: str, turn: bytes, jpeg: Optional[bytes], client=None, promp
             r["heard"] = e.data
         elif e.kind == "aside":
             r["heard"], r["aside"] = e.data, True
+        elif e.kind == "join":
+            r["heard"], r["join"] = e.data, "now"
         elif e.kind == "bot_text":
             r["reply"] += e.data
         elif e.kind == "audio" and r["first"] is None:
@@ -81,6 +84,8 @@ async def ask(model: str, turn: bytes, jpeg: Optional[bytes], client=None, promp
             r["error"] = e.data
         if e.kind in ("turn_complete", "error", "provider_down"):
             break
+    if backend._offer is not None:   # made right after the turn: it would say this if nobody answers
+        r["join"], r["reply"] = "if nobody answers", " ".join(line.words for line in backend._offer)
     await backend.close()
     return r
 
@@ -98,7 +103,8 @@ async def run(models: List[str], turns, client=None, prompt: Optional[str] = Non
             r = await ask(plans[m][0], turn, jpeg, client, plans[m][1], group)
             results[m].append(r)
             first = "%.1f s" % r["first"] if r["first"] is not None else "no sound"
-            print("  %-34s %-9s heard: %s\n  %44s says:  %s" % (m, first, r["heard"] or "-", "", r["error"] or ("(not for me: stays quiet)" if r["aside"] else r["reply"].strip() or "-")))
+            print("  %-34s %-9s heard: %s\n  %44s says:  %s" % (m, first, r["heard"] or "-", "", r["error"] or ("(overheard, helps %s) %s" % (r["join"], r["reply"].strip()) if r["join"] else
+                                                                   "(not for me: stays quiet)" if r["aside"] else r["reply"].strip() or "-")))
     print("\nTime to the first sound, after the end of the turn")
     for m in models:
         t = [r["first"] for r in results[m] if r["first"] is not None]
@@ -108,7 +114,8 @@ async def run(models: List[str], turns, client=None, prompt: Optional[str] = Non
         else:
             print("  %-34s no answers" % m)
         if group:
-            print("  %-34s left alone as not for the robot: %d of %d" % ("", sum(r["aside"] for r in results[m]), len(results[m])))
+            print("  %-34s left alone as not for the robot: %d of %d; helped uninvited: %d" % (
+                "", sum(r["aside"] and not r["join"] for r in results[m]), len(results[m]), sum(bool(r["join"]) for r in results[m])))
     return results
 
 

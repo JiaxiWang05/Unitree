@@ -399,6 +399,7 @@ elif ask "Start the information point now?"; then
   setenv GREETER_RECORD_VIDEO "$VIDEO"; [[ $VIDEO == 1 ]] && note "video of every visit: ON (people must know)"
   live_page
   RUN '.venv/bin/python -m greeter --backend openrouter --point'
+  trap '' INT # nor the copying, the page and the one file for Claude
   kill "$COLLECT_PID" 2>/dev/null; wait "$COLLECT_PID" 2>/dev/null; COLLECT_PID=""
   (trap '' INT; exec python3 "$REPO/scripts/collect.py" --socket "$SOCK" --host "$HOST") && note "recordings: copied to $REPO/recordings" || note "recordings: copy FAILED (they stay on the robot)"
   PAGE=$(ls -t "$REPO"/recordings/*/DAY.md 2>/dev/null | head -1)

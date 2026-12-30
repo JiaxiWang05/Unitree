@@ -168,6 +168,11 @@ def _converse(d: Dialogue, now: float) -> List[Dict[str, Any]]:
         steps.append(_step("Answer them", [_check("they say something", False, "listening", "speech")]))
         if d.aside:
             steps.append(_step("Stay quiet", [_check("they are talking to each other", True, "yes", "yes")]))
+            if d.cfg.join_every_s:
+                steps.append(_step("Help once with something it overheard", [
+                    _check("several people are here", d.others(now), _yes(d.others(now)), "yes"),
+                    _check("has not helped this group yet", d.may_join(now), _yes(d.may_join(now)), "yes"),
+                    _check("nobody answers, and it knows the answer", False, "the language model decides", "yes")]))
         elif cfg.nudge_after_s and not cfg.coin and not d.nudged and not d.wrap_sent:
             steps.append(_step("Say one relaxed remark", [
                 _timer("nobody speaks", quiet, cfg.nudge_after_s),

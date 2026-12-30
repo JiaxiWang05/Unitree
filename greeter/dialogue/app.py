@@ -268,6 +268,7 @@ class GreeterApp:
         times = self.today.right_now() if self.today is not None else ""
         backend.set_scene(" ".join(s for s in (self.dialogue.scene_now(), times) if s))
         backend.set_others(self.dialogue.others(now))
+        backend.set_join(self.dialogue.may_join(now))
 
     # --- actions -------------------------------------------------------------
     def _job(self, fn) -> None:
@@ -457,13 +458,18 @@ class GreeterApp:
                 self._heard.append(ev.data)
                 self.recorder.event("visitor", ev.data)
                 await self._apply(self.dialogue.on_user_text(ev.data, now))
-            elif kind in ("thought", "unfinished", "moment", "waited", "went_on"):
+            elif kind in ("thought", "unfinished", "moment", "waited", "went_on", "offer", "offer_dropped"):
                 self.recorder.event(kind, ev.data)
             elif kind == "aside":
                 self.recorder.event(kind, ev.data)
                 if self.transcripts:
                     print("  (to each other: %s)" % ev.data, flush=True)
                 await self._apply(self.dialogue.on_aside(now))
+            elif kind == "join":
+                self.recorder.event(kind, ev.data)
+                if self.transcripts:
+                    print("  (to each other: %s) and it helps:" % ev.data, flush=True)
+                await self._apply(self.dialogue.on_join(now))
             elif kind == "user_activity":
                 await self._apply(self.dialogue.on_user_activity(now))
             elif kind == "user_turn_end":
