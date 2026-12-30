@@ -39,7 +39,9 @@ Kind regards,
 
 ---
 
-中文摘要：机器人自带喇叭不出声。SDK 的 SetVolume / LedControl / TtsMaker / PlayStream 都返回 0，
-头灯能按指令变色，但机器人自己的 TTS 和我们的音频都没有声音；app 里唤醒模式、音量 100%、离线语音播放都已打开，
-所有服务都正常；完整重启后一样；自带麦克风也只传全零数据。怀疑头部音频板、功放或线路故障。
-附件：About Robot 截图（固件、SN）、音频设置、服务状态、喇叭测试视频。
+Short summary: the robot's built-in speaker makes no sound. The SDK calls SetVolume / LedControl / TtsMaker /
+PlayStream all return 0 and the head light changes colour as commanded, but neither the robot's own TTS nor our
+audio can be heard. In the app, wake-up mode, volume 100% and Offline Voice Playback are all on, and every service
+is normal. A full restart changes nothing. The built-in microphone also sends only zeros. We suspect a fault in the
+head audio board, the amplifier or the wiring.
+Attachments: About Robot screenshot (firmware, SN), audio settings, service status, speaker test video.

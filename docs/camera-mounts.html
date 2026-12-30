@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>G1 摄像头的三种装法</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Three ways to mount the G1 camera</title>
 <style>
 :root{--bg:#f6f7f9;--card:#ffffff;--ink:#15171c;--muted:#5b6170;--line:#dfe2e8;--accent:#7a52d6;--ok:#1d7a4f;--warn:#a25b00;--bad:#b3261e;--view:#eceef2}
 @media (prefers-color-scheme:dark){:root{--bg:#15171c;--card:#1d2027;--ink:#eef0f4;--muted:#a3a8b5;--line:#30343d;--accent:#9d7cf0;--ok:#57c995;--warn:#e7a44a;--bad:#f0857d;--view:#111318}}
@@ -31,78 +31,78 @@ a{color:var(--accent)}code{font:13.5px ui-monospace,Menlo,monospace}
 .cmp th{color:var(--muted);font-weight:600}.cmp td:first-child{width:auto;color:var(--ink)}
 .note{color:var(--muted);font-size:14px}
 </style></head><body><div class="wrap">
-<h1>G1 摄像头的三种装法</h1>
-<p class="lead">迎宾机器人用一个 Logitech Brio 看访客。下面是把它装到 Unitree G1 上的三种支架，都可以 3D 打印。每个模型都能<b>用鼠标或手指拖动旋转</b>，滚轮或双指缩放。紫色是打印件，黑色是摄像头，灰色是机器人。</p>
+<h1>Three ways to mount the G1 camera</h1>
+<p class="lead">The greeter robot uses one Logitech Brio to see visitors. Below are three brackets for mounting it on the Unitree G1. All of them can be 3D printed. You can <b>turn each model by dragging with the mouse or a finger</b>, and zoom by scrolling or pinching. Purple is the printed part, black is the camera, grey is the robot.</p>
 
 <section class="card" id="arch">
-  <div class="view" data-parts="robot_upper.stl:robot,arch_crown.stl:part,arch_foot_left.stl:part,arch_foot_right.stl:part,arch_brio.stl:cam" data-focus="arch" data-az="150" data-el="12"><div class="load">正在加载模型…</div><div class="tools"><button type="button" data-act="robot">隐藏机器人</button><button type="button" data-act="reset">复位</button></div><div class="hint">拖动旋转 · 滚轮缩放</div></div>
+  <div class="view" data-parts="robot_upper.stl:robot,arch_crown.stl:part,arch_foot_left.stl:part,arch_foot_right.stl:part,arch_brio.stl:cam" data-focus="arch" data-az="150" data-el="12"><div class="load">Loading the model…</div><div class="tools"><button type="button" data-act="robot">Hide robot</button><button type="button" data-act="reset">Reset</button></div><div class="hint">Drag to turn · scroll to zoom</div></div>
   <div class="body">
-    <span class="tag t-ok">现在选用的方案</span>
-    <h2>① 头盔架：挂在肩膀吊环上</h2>
-    <p>一个弓形架子跨过头顶，两只脚卡在肩膀的两个钢吊环上，摄像头在头顶上方。</p>
+    <span class="tag t-ok">Chosen design</span>
+    <h2>① Head arch: hangs on the shoulder lifting rings</h2>
+    <p>An arch goes over the head. Its two feet clip onto the two steel lifting rings on the shoulders, and the camera sits above the head.</p>
     <table>
-      <tr><td>镜头高度</td><td>约 1.37 m</td></tr>
-      <tr><td>自带深度相机</td><td class="g">不挡（在模型上检查过）</td></tr>
-      <tr><td>头部雷达</td><td class="w">左右各挡约 10°</td></tr>
-      <tr><td>要注意</td><td>占用吊环，机器人挂在吊架上时要先拆下</td></tr>
-      <tr><td>状态</td><td>已设计，还没打印</td></tr>
+      <tr><td>Lens height</td><td>About 1.37 m</td></tr>
+      <tr><td>Built-in depth camera</td><td class="g">Not blocked (checked on the model)</td></tr>
+      <tr><td>Head lidar</td><td class="w">About 10° blocked on each side</td></tr>
+      <tr><td>Watch out</td><td>Uses the lifting rings, so take it off before the robot hangs on the gantry</td></tr>
+      <tr><td>Status</td><td>Designed, not printed yet</td></tr>
     </table>
     <ul class="dl">
-      <li>打印件：<a href="https://github.com/JiaxiWang05/Unitree/raw/main/hardware/helmet_ring_mount/helmet_crown.stl">弓形主体</a> · <a href="https://github.com/JiaxiWang05/Unitree/raw/main/hardware/helmet_ring_mount/helmet_foot_left.stl">左脚</a> · <a href="https://github.com/JiaxiWang05/Unitree/raw/main/hardware/helmet_ring_mount/helmet_foot_right.stl">右脚</a> · <a href="https://github.com/JiaxiWang05/Unitree/raw/main/hardware/helmet_ring_mount/trial_feet_plate.stl">试装脚</a></li>
-      <li><a href="https://github.com/JiaxiWang05/Unitree/tree/main/hardware/helmet_ring_mount">说明和零件清单</a> · <a href="head-arch-install.html">安装动画</a></li>
+      <li>Print files: <a href="https://github.com/JiaxiWang05/Unitree/raw/main/hardware/helmet_ring_mount/helmet_crown.stl">arch</a> · <a href="https://github.com/JiaxiWang05/Unitree/raw/main/hardware/helmet_ring_mount/helmet_foot_left.stl">left foot</a> · <a href="https://github.com/JiaxiWang05/Unitree/raw/main/hardware/helmet_ring_mount/helmet_foot_right.stl">right foot</a> · <a href="https://github.com/JiaxiWang05/Unitree/raw/main/hardware/helmet_ring_mount/trial_feet_plate.stl">trial feet</a></li>
+      <li><a href="https://github.com/JiaxiWang05/Unitree/tree/main/hardware/helmet_ring_mount">Notes and parts list</a> · <a href="head-arch-install.html">fitting animation</a></li>
     </ul>
   </div>
 </section>
 
 <section class="card" id="chest">
-  <div class="view" data-parts="robot_upper.stl:robot,chest_mount.stl:part,chest_brio.stl:cam" data-focus="chest" data-az="35" data-el="14"><div class="load">正在加载模型…</div><div class="tools"><button type="button" data-act="robot">隐藏机器人</button><button type="button" data-act="reset">复位</button></div><div class="hint">拖动旋转 · 滚轮缩放</div></div>
+  <div class="view" data-parts="robot_upper.stl:robot,chest_mount.stl:part,chest_brio.stl:cam" data-focus="chest" data-az="35" data-el="14"><div class="load">Loading the model…</div><div class="tools"><button type="button" data-act="robot">Hide robot</button><button type="button" data-act="reset">Reset</button></div><div class="hint">Drag to turn · scroll to zoom</div></div>
   <div class="body">
-    <span class="tag t-muted">备用方案</span>
-    <h2>② 胸前支架：拧在胸口的 M6 孔上</h2>
-    <p>支架拧在 Unitree 留给配件的两个胸前 M6 螺纹孔上，摄像头朝前、向上仰 20°。</p>
+    <span class="tag t-muted">Fallback</span>
+    <h2>② Chest bracket: bolts to the M6 holes on the chest</h2>
+    <p>The bracket bolts to the two M6 threaded holes on the chest that Unitree provides for accessories. The camera faces forward and tilts up 20°.</p>
     <table>
-      <tr><td>镜头高度</td><td>约 0.98 m</td></tr>
-      <tr><td>自带深度相机</td><td class="g">不挡（在模型上检查过）</td></tr>
-      <tr><td>头部雷达</td><td class="g">不挡</td></tr>
-      <tr><td>要注意</td><td>位置低，人多时前排的人会挡住后面的人</td></tr>
-      <tr><td>状态</td><td>已用 PLA 试打印</td></tr>
+      <tr><td>Lens height</td><td>About 0.98 m</td></tr>
+      <tr><td>Built-in depth camera</td><td class="g">Not blocked (checked on the model)</td></tr>
+      <tr><td>Head lidar</td><td class="g">Not blocked</td></tr>
+      <tr><td>Watch out</td><td>It sits low, so in a crowd the people in front hide the people behind</td></tr>
+      <tr><td>Status</td><td>Test print done in PLA</td></tr>
     </table>
     <ul class="dl">
-      <li>打印件：<a href="https://github.com/JiaxiWang05/Unitree/raw/main/hardware/brio_chest_mount/brio_chest_mount.stl">胸前支架</a></li>
-      <li><a href="https://github.com/JiaxiWang05/Unitree/tree/main/hardware/brio_chest_mount">说明和零件清单</a></li>
+      <li>Print file: <a href="https://github.com/JiaxiWang05/Unitree/raw/main/hardware/brio_chest_mount/brio_chest_mount.stl">chest bracket</a></li>
+      <li><a href="https://github.com/JiaxiWang05/Unitree/tree/main/hardware/brio_chest_mount">Notes and parts list</a></li>
     </ul>
   </div>
 </section>
 
 <section class="card" id="head">
-  <div class="view" data-parts="robot_upper.stl:robot,head_mount.stl:part,head_brio.stl:cam" data-focus="head" data-az="38" data-el="10"><div class="load">正在加载模型…</div><div class="tools"><button type="button" data-act="robot">隐藏机器人</button><button type="button" data-act="reset">复位</button></div><div class="hint">拖动旋转 · 滚轮缩放</div></div>
+  <div class="view" data-parts="robot_upper.stl:robot,head_mount.stl:part,head_brio.stl:cam" data-focus="head" data-az="38" data-el="10"><div class="load">Loading the model…</div><div class="tools"><button type="button" data-act="robot">Hide robot</button><button type="button" data-act="reset">Reset</button></div><div class="hint">Drag to turn · scroll to zoom</div></div>
   <div class="body">
-    <span class="tag t-warn">试装件，没装过</span>
-    <h2>③ 头部内支架：照 Unitree 的双目支架改（第 2 版）</h2>
-    <p>后半段直接用 Unitree 官方双目相机支架（新款头，两个 M4 孔相距 88 mm）。官方的托板正好盖住自带深度相机的窗口，所以前面改成：额头下面一根横梁，窗口两侧各一块侧板，Brio 的托座在深度相机上方。</p>
-    <p class="note">支架在头上的位置是推算的：把 Unitree 官方支架放进公开的头部模型，它只在一个位置不穿模，误差约 1 mm。公开模型不一定是新款头，也没有头的内部。</p>
+    <span class="tag t-warn">Trial part, not fitted</span>
+    <h2>③ Bracket inside the head: based on Unitree's stereo camera mount (version 2)</h2>
+    <p>The rear half is Unitree's own stereo camera mount (renewed head, two M4 holes 88 mm apart). The official tray would cover the window of the built-in depth camera, so the front was changed: a crossbar under the forehead, a side plate on each side of the window, and the Brio cradle above the depth camera.</p>
+    <p class="note">The position of the bracket on the head is worked out, not measured: when Unitree's official mount is placed in the public head model, there is only one position where it does not cut into the head, to within about 1 mm. The public model may not be the renewed head, and it does not show the inside of the head.</p>
     <table>
-      <tr><td>镜头高度</td><td>约 1.29 m</td></tr>
-      <tr><td>自带深度相机</td><td class="g">在公开模型里不挡（位置是推算的）</td></tr>
-      <tr><td>头部雷达</td><td class="g">不挡</td></tr>
-      <tr><td>要注意</td><td>要直角 USB-C 转接头（最多凸出 13 mm）；头里要有那两个 M4 螺纹孔；摄像头伸在额头前面约 45 mm</td></tr>
-      <tr><td>状态</td><td>已设计，没打印，没装过</td></tr>
+      <tr><td>Lens height</td><td>About 1.29 m</td></tr>
+      <tr><td>Built-in depth camera</td><td class="g">Not blocked in the public model (position worked out)</td></tr>
+      <tr><td>Head lidar</td><td class="g">Not blocked</td></tr>
+      <tr><td>Watch out</td><td>Needs a right-angle USB-C adapter (sticking out 13 mm at most); the head must have those two M4 threaded holes; the camera sits about 45 mm in front of the forehead</td></tr>
+      <tr><td>Status</td><td>Designed, not printed, not fitted</td></tr>
     </table>
     <ul class="dl">
-      <li>打印件：<a href="https://github.com/JiaxiWang05/Unitree/raw/main/hardware/head_brio_mount/head_brio_mount_print.stl">头部内支架</a></li>
-      <li><a href="https://github.com/JiaxiWang05/Unitree/tree/main/hardware/head_brio_mount">说明和零件清单</a> · <a href="head-brio-install.html">安装动画</a></li>
+      <li>Print file: <a href="https://github.com/JiaxiWang05/Unitree/raw/main/hardware/head_brio_mount/head_brio_mount_print.stl">bracket inside the head</a></li>
+      <li><a href="https://github.com/JiaxiWang05/Unitree/tree/main/hardware/head_brio_mount">Notes and parts list</a> · <a href="head-brio-install.html">fitting animation</a></li>
     </ul>
   </div>
 </section>
 
-<h2 style="margin-top:30px">放在一起比</h2>
+<h2 style="margin-top:30px">Side by side</h2>
 <div class="cmp"><table>
-  <tr><th>方案</th><th>镜头高度</th><th>自带深度相机</th><th>头部雷达</th><th>状态</th></tr>
-  <tr><td>① 头盔架</td><td>1.37 m</td><td class="g">不挡</td><td class="w">左右各挡约 10°</td><td>已设计</td></tr>
-  <tr><td>② 胸前支架</td><td>0.98 m</td><td class="g">不挡</td><td class="g">不挡</td><td>已试打印</td></tr>
-  <tr><td>③ 头部内支架</td><td>1.29 m</td><td class="g">模型里不挡</td><td class="g">不挡</td><td>试装件</td></tr>
+  <tr><th>Design</th><th>Lens height</th><th>Built-in depth camera</th><th>Head lidar</th><th>Status</th></tr>
+  <tr><td>① Head arch</td><td>1.37 m</td><td class="g">Not blocked</td><td class="w">About 10° blocked on each side</td><td>Designed</td></tr>
+  <tr><td>② Chest bracket</td><td>0.98 m</td><td class="g">Not blocked</td><td class="g">Not blocked</td><td>Test print done</td></tr>
+  <tr><td>③ Inside the head</td><td>1.29 m</td><td class="g">Not blocked in the model</td><td class="g">Not blocked</td><td>Trial part</td></tr>
 </table></div>
-<p class="note">2026 年 11 月 12 日定下用头盔架：外接的 Brio 和机器人自带的深度相机可以同时用。头盔架打印好之前，测试时先用蓝丁胶把摄像头粘在头顶（只限机器人不走动时）。页面上的模型为了加载快做了简化，要打印请用上面的下载链接。机器人模型来自 Unitree 公开的 G1 模型。项目在 <a href="https://github.com/JiaxiWang05/Unitree">github.com/JiaxiWang05/Unitree</a>。</p>
+<p class="note">The head arch was chosen on 12 November 2026: the external Brio and the robot's built-in depth camera can then be used at the same time. Until the arch is printed, stick the camera on top of the head with Blu Tack for testing (only while the robot is not walking). The models on this page are simplified so that they load fast; to print, use the download links above. The robot model comes from Unitree's public G1 model. The project is at <a href="https://github.com/JiaxiWang05/Unitree">github.com/JiaxiWang05/Unitree</a>.</p>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -110,7 +110,7 @@ a{color:var(--accent)}code{font:13.5px ui-monospace,Menlo,monospace}
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/STLLoader.js"></script>
 <script>
 (function(){
-  if(!window.THREE||!THREE.STLLoader||!THREE.OrbitControls){document.querySelectorAll('.load').forEach(function(e){e.textContent='3D 库没有加载成功，请检查网络后刷新。'});return}
+  if(!window.THREE||!THREE.STLLoader||!THREE.OrbitControls){document.querySelectorAll('.load').forEach(function(e){e.textContent='The 3D library did not load. Check the network and refresh.'});return}
   var dark=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches;
   var COL={part:dark?0x9d7cf0:0x7a52d6,cam:0x1c1e22,robot:dark?0x5a606c:0xa4a9b3};
   // where to look, in each model's own millimetres (x forward, y left, z up)
@@ -136,10 +136,10 @@ a{color:var(--accent)}code{font:13.5px ui-monospace,Menlo,monospace}
       var m=new THREE.MeshStandardMaterial({color:COL[a[1]],roughness:a[1]==='cam'?0.5:0.75,metalness:0.05,});
       var mesh=new THREE.Mesh(g,m);scene.add(mesh);if(a[1]==='robot')robot.push(mesh)})}))
     .then(function(){box.querySelector('.load').hidden=true;size();home()})
-    .catch(function(){box.querySelector('.load').textContent='模型没有加载成功，请刷新页面。'});
+    .catch(function(){box.querySelector('.load').textContent='The model did not load. Please refresh the page.'});
     box.querySelectorAll('button').forEach(function(b){b.addEventListener('click',function(){
       if(b.dataset.act==='reset')home();
-      else{var show=!robot[0]||!robot[0].visible;robot.forEach(function(r){r.visible=show});b.textContent=show?'隐藏机器人':'显示机器人';draw()}})});
+      else{var show=!robot[0]||!robot[0].visible;robot.forEach(function(r){r.visible=show});b.textContent=show?'Hide robot':'Show robot';draw()}})});
     size();
   }
   document.querySelectorAll('.view').forEach(setup);

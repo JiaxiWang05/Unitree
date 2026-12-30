@@ -23,7 +23,7 @@ Final package: `g1-greeter.zip` in this session's scratch workspace
 - Human steps: zip-tie webcam, API key ($100+, ideally $500 Grow), ssh-copy-id + one setup script (sudo, hotspot
   password, key hidden), Unitree voice assistant push-button mode, green test.
 
-## Deliberate deviations (user said 要求最省事，能用就行)
+## Deliberate deviations (user said: least effort, working is good enough)
 - Single process, no Docker perception, no Python 3.11 venv, no 3 services (explained in README "Design choices").
 - Not built: AEC3, Smart Turn v3, duck-then-confirm, netwatch/dual uplink, Tailscale, ReID 30-min gallery /
   "welcome back", FSM read, latency fillers.

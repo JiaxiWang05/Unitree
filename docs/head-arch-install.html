@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>头盔安装动画</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Head arch fitting animation</title>
 <style>
 :root{--bg:#f6f7f9;--ink:#15171c;--muted:#5b6170;--robot:#c9ccd3;--robot2:#a9adb6;--part:#7a52d6;--steel:#8a8f99;--accent:#7a52d6}
 @media (prefers-color-scheme:dark){:root{--bg:#15171c;--ink:#eef0f4;--muted:#a3a8b5;--robot:#4a4f5a;--robot2:#5c626e;--part:#9d7cf0;--steel:#b7bcc6}}
@@ -16,8 +16,8 @@ button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid var(--mu
 .mv{transition:transform 1.1s ease,opacity .8s ease}
 .note{color:var(--muted);font-size:14px;margin-top:10px}
 </style></head><body><div class="wrap">
-<h1>头盔怎么装（从机器人背后看）</h1>
-<svg viewBox="0 0 400 340" aria-label="安装动画">
+<h1>How to fit the head arch (seen from behind the robot)</h1>
+<svg viewBox="0 0 400 340" aria-label="Fitting animation">
   <!-- robot -->
   <rect x="40" y="250" width="320" height="100" rx="30" fill="var(--robot)"/>
   <rect x="178" y="205" width="44" height="50" fill="var(--robot2)"/>
@@ -49,22 +49,22 @@ button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid var(--mu
   <g id="m3" class="mv" opacity="0"><circle cx="128" cy="204" r="3" fill="var(--steel)"/><circle cx="128" cy="214" r="3" fill="var(--steel)"/><circle cx="272" cy="204" r="3" fill="var(--steel)"/><circle cx="272" cy="214" r="3" fill="var(--steel)"/></g>
   <!-- cable -->
   <path id="cable" d="M200 54 C170 58 128 70 120 120 V215 C118 240 150 250 200 260" fill="none" stroke="#111" stroke-width="3.5" stroke-dasharray="420" stroke-dashoffset="420" style="transition:stroke-dashoffset 1.6s ease"/>
-  <text id="ok" x="200" y="330" font-size="15" text-anchor="middle" fill="var(--accent)" class="mv" opacity="0">✓ 装好了：只靠泡棉压在头顶，左右两颗螺丝防掉</text>
+  <text id="ok" x="200" y="330" font-size="15" text-anchor="middle" fill="var(--accent)" class="mv" opacity="0">✓ Done: foam rests on the head, screws hold it</text>
 </svg>
 <div class="cap" id="cap"></div>
-<div class="bar"><button id="prev">上一步</button><button id="play">暂停</button><button id="next">下一步</button><div class="dots" id="dots"></div></div>
-<p class="note">机器人坐着或躺着、关机，<b>不要挂在吊环上</b>。拆下：拧掉两颗手拧螺丝，整个架子往上提。</p>
+<div class="bar"><button id="prev">Back</button><button id="play">Pause</button><button id="next">Next</button><div class="dots" id="dots"></div></div>
+<p class="note">The robot sits or lies down, switched off. <b>Do not hang it by the lifting rings</b>. To remove: undo the two thumb screws and lift the whole arch up.</p>
 </div>
 <script>
 const S=[
- ['<b>第 1 步</b>：找到肩膀上、脖子两边的两个<b>钢吊环</b>（黄圈）。'],
- ['<b>第 2 步</b>：把印着 <b>L</b> 的脚套到机器人左肩的吊环上，<b>R</b> 套右肩。从上往下直着套，孔对上吊环的孔。'],
- ['<b>第 3 步</b>：脖子那侧的六角槽里放 M5 尼龙螺母；从<b>肩膀外侧</b>用手拧进 M5 手拧螺丝，拧紧就行，别用力。'],
- ['<b>第 4 步</b>：Brio 去掉夹子放到头盔顶上，从下面用 ¼" 螺丝拧 3 圈固定；头顶块下面贴好<b>黄色泡棉</b>。'],
- ['<b>第 5 步</b>：把头盔从上往下罩过头，两条腿落在两只脚的后面，泡棉压在头顶上。'],
- ['<b>第 6 步</b>：每边接口从后面插 2 颗 M3×12 螺丝进螺母，用 2.5 mm 六角扳手轻轻拧紧。'],
- ['<b>第 7 步</b>：插上 USB-C 线，压进<b>左腿背后的槽</b>里，用 3 根扎带扎住，接到脖子后面的 USB-C 口。'],
- ['<b>完成</b>：晃一晃，不松动、只有泡棉碰到头就对了。']];
+ ['<b>Step 1</b>: Find the two <b>steel lifting rings</b> on the shoulders, one on each side of the neck (yellow circles).'],
+ ['<b>Step 2</b>: Put the foot marked <b>L</b> over the ring on the robot\'s left shoulder, and <b>R</b> on the right shoulder. Slide it straight down until its hole lines up with the hole in the ring.'],
+ ['<b>Step 3</b>: Put an M5 nylon nut in the hexagonal slot on the neck side. From the <b>outer side of the shoulder</b>, screw in the M5 thumb screw by hand until it is snug. Do not force it.'],
+ ['<b>Step 4</b>: Take the clip off the Brio, put the camera on top of the arch and fix it from below with the ¼" screw, 3 turns. Stick the <b>yellow foam</b> under the head block.'],
+ ['<b>Step 5</b>: Lower the arch over the head. The two legs go behind the two feet, and the foam rests on top of the head.'],
+ ['<b>Step 6</b>: At each joint, push 2 M3×12 screws in from behind into the nuts and tighten them gently with a 2.5 mm hex key.'],
+ ['<b>Step 7</b>: Plug in the USB-C cable, press it into the <b>slot on the back of the left leg</b>, hold it with 3 cable ties, and connect it to the USB-C port behind the neck.'],
+ ['<b>Done</b>: Shake it gently. It is right if nothing is loose and only the foam touches the head.']];
 const $=id=>document.getElementById(id);let k=0,timer=null,playing=true;
 const dots=$('dots');S.forEach(()=>dots.appendChild(document.createElement('i')));
 function set(el,o,t){el=$(el);el.style.opacity=o;if(t!==undefined)el.style.transform=t;}
@@ -76,6 +76,6 @@ function show(i){k=(i+S.length)%S.length;$('cap').innerHTML=S[k][0];[...dots.chi
  set('m3',k>=5?1:0);$('cable').style.strokeDashoffset=k>=6?0:420;set('ok',k>=7?1:0);}
 function auto(){clearInterval(timer);if(playing)timer=setInterval(()=>show(k+1),3200);}
 $('next').onclick=()=>{show(k+1);auto()};$('prev').onclick=()=>{show(k-1);auto()};
-$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'暂停':'播放';auto()};
+$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pause':'Play';auto()};
 show(0);auto();
 </script></body></html>

@@ -23,7 +23,7 @@ HEAD = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<style>body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>')
 
 
-LAB_HEAD = ('<!doctype html>\n<html lang="zh-CN">\n<head>\n<meta charset="utf-8">\n'
+LAB_HEAD = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n'
             '<style>body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>\n')
 
@@ -35,7 +35,7 @@ def wrap(page: str) -> str:
 
 
 def wrap_lab(page: str) -> str:
-    """The lab day guide's skeleton (Chinese page, one tag per line)."""
+    """The lab day guide's skeleton (lab day page, one tag per line)."""
     i = page.index("</style>") + len("</style>")
     body = page[i:].lstrip("\n")
     return LAB_HEAD + page[:i] + "\n</head>\n<body>\n" + body + "\n</body>\n</html>\n"

@@ -1,117 +1,117 @@
-# 测试计划：12 月 5 日前做完
+# Test plan: finish before 5 December
 
-写于 2026 年 11 月 12 日（周四）。截止日 12 月 5 日是周六，所以最后一次上机排在 12 月 3 日，留一天机动。
+Written on 12 November 2026 (Thursday). The deadline, 5 December, is a Saturday, so the last robot session is on 3 December, with one day to spare.
 
-一共四次上机，每次 1.5–2.5 小时。每一步都写了"通过标准"，做完在方括号里打勾。命令在
-[命令页面](https://jiaxiwang05.github.io/Unitree/g1-lab-commands.html) 和
-[上机测试页面](https://jiaxiwang05.github.io/Unitree/g1-robot-session.html) 里，可以直接复制。
+There are four robot sessions of 1.5–2.5 hours each. Every step has a "pass if" column; tick the boxes when done. The commands are on the
+[commands page](https://jiaxiwang05.github.io/Unitree/g1-lab-commands.html) and the
+[robot session page](https://jiaxiwang05.github.io/Unitree/g1-robot-session.html), ready to copy.
 
-安全：机器人通电时一直有人拿着遥控器。紧急情况按 **L2 + B**（阻尼）。第 1、2 次上机机器人全程挂在吊架上，不动。
+Safety: whenever the robot is powered, somebody holds the remote. In an emergency press **L2 + B** (damping). In sessions 1 and 2 the robot hangs on the gantry the whole time and does not move.
 
-## 现在就要开始的事（11 月 15 日前）
+## Start now (before 15 November)
 
-这几件有等待时间，拖到后面会卡住整个计划。
+These involve waiting. If they are late, they block the whole plan.
 
-- [ ] **OpenAI API 额度**：在 platform.openai.com 注册、充值、创建 key。第 2 次上机必须有。如果要走学院报销，现在就申请。
-- [ ] **开放日用的网络**：现在机器人是借实验室 Ubuntu 电脑上网的，开放日现场没有这台电脑。要准备一个随身 4G/5G 路由器加流量卡，或者确认用手机热点。第 3 次上机要用它测。
-- [ ] **打印头盔架的试装脚**：`hardware/helmet_ring_mount/trial_feet_plate.stl`，PLA。
-- [ ] **买头盔架的零件**：2 颗 M5×25 手拧螺丝、2 个 M5 防松螺母、4 颗 M3×12 螺丝和螺母、1 颗 ¼"-20 × 5/8" 螺丝、1 个 M6 垫片、3 mm 背胶 EVA 泡棉、扎带。
-- [ ] **确认 Brio 和 1 m USB-C 线到货**。
-- [ ] **风险评估**：机器人要在访客中间站立或走动之前，更新风险评估。第 3 次上机前要批下来。
-- [ ] **约人**：第 2、3、4 次上机各需要 1–2 个同学当访客。
+- [ ] **OpenAI API credit**: register at platform.openai.com, add credit and create a key. Needed for session 2. If the department is to pay, apply now.
+- [ ] **Network for the open day**: the robot now goes online through the lab Ubuntu computer, which will not be there on the open day. Get a portable 4G/5G router with a data SIM, or confirm that a phone hotspot will do. It must be tested in session 3.
+- [ ] **Print the trial feet of the head arch**: `hardware/helmet_ring_mount/trial_feet_plate.stl`, PLA.
+- [ ] **Buy the head arch parts**: 2 M5×25 thumb screws, 2 M5 lock nuts, 4 M3×12 screws with nuts, 1 ¼"-20 × 5/8" screw, 1 M6 washer, 3 mm adhesive EVA foam, cable ties.
+- [ ] **Check that the Brio and the 1 m USB-C cable have arrived**.
+- [ ] **Risk assessment**: update it before the robot stands or walks among visitors. It must be approved before session 3.
+- [ ] **Find people**: sessions 2, 3 and 4 each need 1–2 students to play visitors.
 
-Claude 在第 1 次上机前要改好的代码（11 月 12 日已改完，174 个测试通过；都还没在机器人上跑过）：
+Code that Claude had to change before session 1 (finished on 12 November, 174 tests pass; none of it has run on the robot yet):
 
-- [x] `install.sh` 装上 `sounddevice`，设置脚本装上 `libportaudio2`，这样才能用摄像头的麦克风
-- [x] 没有 API key 时程序在打开摄像头之前就退出，服务不再反复重启
-- [x] `--scripted` 模式和喇叭测试用机器人本机生成的语音说话（espeak-ng，声音比较机械），代替提示音
-- [x] 手动运行命令时自动设置库路径
+- [x] `install.sh` installs `sounddevice` and the setup script installs `libportaudio2`, which the webcam's microphone needs
+- [x] Without an API key the program exits before it opens the camera, so the service no longer restarts again and again
+- [x] `--scripted` mode and the speaker test speak with a voice made on the robot itself (espeak-ng, sounds rather mechanical) instead of beeps
+- [x] The library path is set automatically when commands are run by hand
 
-## 第 1 次上机：装程序，测硬件（11 月 16–20 日，不需要 API key）
+## Session 1: install the program, test the hardware (16–20 November, no API key needed)
 
-机器人挂在吊架上。摄像头用蓝丁胶粘在头顶，线用胶带固定。
+The robot hangs on the gantry. The camera is stuck on top of the head with Blu Tack, and the cable is held with tape.
 
-| # | 做什么 | 通过标准 |
+| # | Do | Pass if |
 |---|---|---|
-| 1.1 | 开机，Ubuntu 上 `ssh unitree@192.168.123.164` | 能登录 |
-| 1.2 | 免密码登录（命令页面第 6 步） | `ssh ... hostname` 不再问密码 |
-| 1.3 | 机器人借 Ubuntu 上网（第 7 步，第一条在 **Ubuntu** 上跑） | 两个 ping 都通；`date` 显示的时间正确 |
-| 1.4 | 设置脚本（第 8 步），API key 处按回车 | 最后出现 `tell Claude: the robot is ready` |
-| 1.5 | 装程序（第 9 步），`--no-service` | 结尾只剩 `OPENAI_API_KEY is empty` 这一条待办 |
-| 1.6 | 自检加喇叭（第 10 步） | camera、yolo、robot sdk 是 PASS；**听到机器人喇叭说 "Hello! Lovely to meet you."**（机械音） |
-| 1.7 | 记下 `depth` 那一行的原文 | PASS 最好；WARN 也行，但要把原文发给 Claude |
-| 1.8 | 再录一次自带麦克风（`record_mic.py`） | 记录结果。还是全 0 就确定用摄像头麦克风 |
-| 1.9 | `.venv/bin/python -m sounddevice` 列出设备；在 `~/.config/g1-greeter/greeter.env` 里加一行 `GREETER_MIC_DEVICE=webcam`（用列表里摄像头名字的一部分）；重跑自检 | `mic` 是 PASS。显示 clipping 就把采集音量调低 |
-| 1.10 | 拍一张测试照片 | 画面是正前方，站在 1.5–2 m 的人从头到腰都在里面 |
-| 1.11 | 贴地面胶带：站位区域和 1、2、3 m 记号 | 从机器人正下方量起 |
-| 1.12 | `greeter.robot.calibrate`，依次站到 1、2、3 m | 数字跟着变；站进区域出现 `spot occupied` |
-| 1.13 | `calibrate --stand-at 1 2 3` | 最后一行 `GREETER_DIST_K=… saved` |
-| 1.14 | `--scripted` 走一遍完整来访 | 灯变色，说 "Hey there! Come and say hi!"，你说话后它回 "Thank you!"，安静 15 秒后说再见 |
+| 1.1 | Switch on; on Ubuntu run `ssh unitree@192.168.123.164` | You can log in |
+| 1.2 | Login without a password (commands page, step 6) | `ssh ... hostname` no longer asks for a password |
+| 1.3 | The robot goes online through Ubuntu (step 7; the first command runs on **Ubuntu**) | Both pings work; `date` shows the right time |
+| 1.4 | Setup script (step 8); press Enter at the API key | It ends with `tell Claude: the robot is ready` |
+| 1.5 | Install the program (step 9), `--no-service` | Only `OPENAI_API_KEY is empty` is left to do at the end |
+| 1.6 | Self-test with speaker (step 10) | camera, yolo and robot sdk are PASS; **you hear the robot's speaker say "Hello! Lovely to meet you."** (mechanical voice) |
+| 1.7 | Copy the exact text of the `depth` line | PASS is best; WARN is acceptable, but send the exact text to Claude |
+| 1.8 | Record the built-in microphone again (`record_mic.py`) | Note the result. If it is still all 0, use the webcam microphone |
+| 1.9 | List the devices with `.venv/bin/python -m sounddevice`; add the line `GREETER_MIC_DEVICE=webcam` to `~/.config/g1-greeter/greeter.env` (use part of the camera's name in the list); run the self-test again | `mic` is PASS. If it shows clipping, lower the recording volume |
+| 1.10 | Take a test photo | It looks straight ahead, and a person at 1.5–2 m is in it from head to waist |
+| 1.11 | Tape the floor: talk spot and marks at 1, 2 and 3 m | Measured from directly below the robot |
+| 1.12 | `greeter.robot.calibrate`, standing at 1, 2 and 3 m in turn | The numbers follow; `spot occupied` appears when you step into the talk spot |
+| 1.13 | `calibrate --stand-at 1 2 3` | The last line is `GREETER_DIST_K=… saved` |
+| 1.14 | Go through a full visit with `--scripted` | The light changes, it says "Hey there! Come and say hi!", answers "Thank you!" after you speak, and says goodbye after 15 seconds of silence |
 
-第 1 次做完，就知道：喇叭好不好，深度相机能不能用，麦克风用哪个。这三件事决定后面怎么走。
+After session 1 we know whether the speaker works, whether the depth camera can be used, and which microphone to use. These three things decide what comes next.
 
-## 第 2 次上机：真实对话（11 月 23–27 日，需要 API key 和 1–2 个同学）
+## Session 2: real conversation (23–27 November, needs the API key and 1–2 students)
 
-机器人仍然挂着或坐着。
+The robot still hangs or sits.
 
-| # | 做什么 | 通过标准 |
+| # | Do | Pass if |
 |---|---|---|
-| 2.1 | Mac 或 Ubuntu 上运行 `scripts/set-api-key.sh`，自己输 key | 提示已保存 |
-| 2.2 | 重新装程序，这次不加 `--no-service` | 自检全部 PASS；生成了人声台词；服务在运行 |
-| 2.3 | 正常来访：走到 1.5–2 m，面朝它 | 它说出你身上的一件东西来邀请你，能聊几轮，说 bye 后结束 |
-| 2.4 | 听声音 | 站在 1 m 处能听清；它能听懂正常音量的说话 |
-| 2.5 | 一口气说 25 秒不停 | 约 20 秒时它礼貌插话 |
-| 2.6 | 一问一答聊满 90 秒 | 它自己收尾说再见，之后不再多说 |
-| 2.7 | 两个人同时问不同的问题 | 回答听懂的那个，再请另一个人说 |
-| 2.8 | 问学费、问课程作业占比 | 不报任何数字，请你去问展台的工作人员 |
-| 2.9 | 回声测试：`GREETER_DUPLEX=1`，它说话时大家不出声 | 它能把两句话说完。说到一半自己停下，就改回 0 |
-| 2.10 | 看花费 | 记下这次测试用了多少钱，估算开放日一天的花费 |
-| 2.11 | 保存日志：`journalctl --user -u g1-greeter --since today > ~/g1-greeter/today.log` | 文件发给 Claude 调参数 |
+| 2.1 | Run `scripts/set-api-key.sh` on the Mac or Ubuntu and type the key yourself | It says the key is saved |
+| 2.2 | Install the program again, this time without `--no-service` | The self-test is all PASS; the voice clips are made; the service is running |
+| 2.3 | Normal visit: walk to 1.5–2 m and face it | It invites you by naming something you wear or carry, chats for a few rounds, and ends after you say bye |
+| 2.4 | Listen to the voice | You can understand it from 1 m; it understands speech at normal volume |
+| 2.5 | Talk for 25 seconds without stopping | It politely cuts in after about 20 seconds |
+| 2.6 | Take turns for a full 90 seconds | It wraps up and says goodbye by itself, and says nothing more |
+| 2.7 | Two people ask different questions at once | It answers the one it understood, then invites the other person to speak |
+| 2.8 | Ask about fees and how much coursework counts | It gives no numbers and sends you to the staff at the stand |
+| 2.9 | Echo test: `GREETER_DUPLEX=1`, everybody silent while it speaks | It can finish two sentences. If it stops itself halfway, set it back to 0 |
+| 2.10 | Check the cost | Note what this test cost and estimate the cost of the open day |
+| 2.11 | Save the log: `journalctl --user -u g1-greeter --since today > ~/g1-greeter/today.log` | The file is sent to Claude for tuning |
 
-## 第 3 次上机：站立、现场网络、头盔架（11 月 30 日–12 月 2 日）
+## Session 3: standing, venue network, head arch (30 November – 2 December)
 
-需要风险评估已批、两个人（一个专门拿遥控器）、现场用的路由器或热点。
+Needs an approved risk assessment, two people (one only for the remote), and the router or hotspot for the venue.
 
-| # | 做什么 | 通过标准 |
+| # | Do | Pass if |
 |---|---|---|
-| 3.1 | 机器人连现场用的路由器或热点（重跑设置脚本），**拔掉网线** | 自检里 openai 是 PASS |
-| 3.2 | 关机再开机，什么都不碰 | 服务自己启动，2 分钟内能迎宾 |
-| 3.3 | 用遥控器让它站起来，重做距离校准 | 站立高度下距离对得上记号 |
-| 3.4 | 站立状态下正常来访 3 次 | 3 次都完整走完 |
-| 3.5 | 对比两个相机：`greeter.spot_compare` | 记下一致的百分比，发给 Claude |
-| 3.6 | 试装头盔架的脚 | 两只脚卡得住吊环；记下吊环会不会转或晃 |
-| 3.7 | 头盔架到位的话：装上 Brio，重跑自检和距离校准 | camera、depth 都是 PASS |
-| 3.8 | 走动模式（`GREETER_ROAM=1`）：一个人用遥控器带它走几步、停下 | 走的时候不邀请；停 1.5 秒后恢复；聊天中走开它会说再见 |
-| 3.9 | 路由器换几个位置试 | 找到信号稳定的摆放位置 |
+| 3.1 | Connect the robot to the venue router or hotspot (run the setup script again) and **unplug the cable** | openai is PASS in the self-test |
+| 3.2 | Switch off and on again, touch nothing | The service starts by itself and can greet within 2 minutes |
+| 3.3 | Make it stand with the remote and calibrate the distance again | At standing height the distances match the marks |
+| 3.4 | 3 normal visits while it stands | All 3 run to the end |
+| 3.5 | Compare the two cameras: `greeter.spot_compare` | Note the percentage of agreement and send it to Claude |
+| 3.6 | Trial-fit the feet of the head arch | Both feet hold on the lifting rings; note if the rings turn or wobble |
+| 3.7 | If the head arch is ready: fit the Brio, run the self-test and distance calibration again | camera and depth are both PASS |
+| 3.8 | Walking mode (`GREETER_ROAM=1`): one person walks it a few steps with the remote and stops | It invites nobody while walking, starts again after standing for 1.5 seconds, and says goodbye if walked away during a chat |
+| 3.9 | Try the router in several places | You find a place with a stable signal |
 
-头盔架没打印好的话，3.6 和 3.7 跳过，摄像头装在胸前支架上（已经打印好）。蓝丁胶不能用于站立走动。
+If the head arch is not printed in time, skip 3.6 and 3.7 and put the camera on the chest bracket (already printed). Do not use Blu Tack for standing or walking.
 
-## 第 4 次上机：彩排（12 月 3 日）
+## Session 4: rehearsal (3 December)
 
-按开放日当天的样子完整跑一遍。
+Go through everything once as on the open day.
 
-| # | 做什么 | 通过标准 |
+| # | Do | Pass if |
 |---|---|---|
-| 4.1 | 从关机开始：开机、站起来、连现场网络，全程不碰电脑 | 自己进入迎宾状态 |
-| 4.2 | 连续运行 45 分钟，同学轮流来访，至少 15 次 | 没有卡死，没有需要重启；记下每次失败的时间 |
-| 4.3 | 中途换一次电池 | 重新开机后自己恢复 |
-| 4.4 | 中途断网 1 分钟再恢复 | 断网时说备用台词，恢复后正常 |
-| 4.5 | 记录电池能用多久 | 知道开放日要带几块电池 |
-| 4.6 | 保存日志和录音，再做一次机器人备份 | 文件拷到 U 盘 |
+| 4.1 | Start from switched off: switch on, stand up, join the venue network, without touching the computer | It starts waiting for visitors by itself |
+| 4.2 | Run for 45 minutes without a break while students visit in turn, at least 15 visits | It never hangs and needs no restart; note the time of every failure |
+| 4.3 | Change the battery once in the middle | It recovers by itself after switching on again |
+| 4.4 | Cut the network for 1 minute in the middle, then restore it | It uses the backup lines while offline and is normal again afterwards |
+| 4.5 | Note how long the battery lasts | You know how many batteries to bring on the open day |
+| 4.6 | Save the log and recordings, and back up the robot again | The files are copied to a USB stick |
 
-12 月 4 日留作机动：修彩排里发现的问题，再测一次。**12 月 4 日以后不再改代码。**
+4 December is spare: fix the problems found in the rehearsal and test once more. **No code changes after 4 December.**
 
-## 如果来不及，按这个顺序砍
+## If time runs short, drop things in this order
 
-1. 头盔架（改用胸前支架）
-2. 走动模式（机器人只站着）
-3. 回声测试（保持默认：它说话时不听）
-4. 对比两个相机
+1. Head arch (use the chest bracket)
+2. Walking mode (the robot only stands)
+3. Echo test (keep the default: it does not listen while it speaks)
+4. Comparing the two cameras
 
-不能砍的：1.6 喇叭、1.9 麦克风、2.3 正常来访、2.8 学费问题、3.1 现场网络、3.2 开机自启、4.2 连续运行。
+Do not drop: 1.6 speaker, 1.9 microphone, 2.3 normal visit, 2.8 fees question, 3.1 venue network, 3.2 start at boot, 4.2 long run.
 
-## 每次上机结束时
+## At the end of each session
 
-- 告诉 Claude：哪些通过，哪些没通过，大概几点
-- 把日志文件发过来
-- 关掉 chat_go，L2 + B，关电池，关遥控器
+- Tell Claude what passed, what did not, and roughly at what time
+- Send the log file
+- Switch off chat_go, L2 + B, switch off the battery, switch off the remote
