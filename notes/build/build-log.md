@@ -303,7 +303,7 @@ bmsstate topic, setup/install scripts), live OpenAI/Gemini/Ollama, TTS clip rend
 - 387 tests on Python 3.10, 381 on 3.8, fake client. **Not tried on the robot or with the real model:** whether the model picks JOIN and WAIT
   well is unknown. Try `python -m greeter.bench ... --group` first; three lines for it are in `docs/ROBOT-DAY.md`.
 
-## 2026-12-31 02:40: a fresh review before the first robot day
+## 2026-12-31 02:25: a fresh review before the first robot day
 
 A second reader went through everything since 9 December, without knowing what we expected. Eight faults, all checked in the code and corrected:
 
