@@ -17,7 +17,7 @@ import pytest
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
-from greeter.backends.scripted import ScriptedBackend
+from greeter.backends.scripted import ScriptedBackend, _EnergyEars
 from greeter.dialogue.app import GreeterApp, SpotEars, led_colour
 from greeter.dialogue.links import InProcessLink, WebSocketLink
 from greeter.dialogue.machine import DialogueConfig
@@ -287,6 +287,29 @@ def test_green_only_when_the_microphone_counts():
     assert app._shown_mode() == "listening"
     app.backend.open, app._led_mode = False, "thinking"
     assert app._shown_mode() == "thinking"
+
+
+def test_a_lost_network_is_tried_again_and_a_dead_key_is_not():
+    now = [100.0]
+    app = GreeterApp(None, [("cloud", lambda: None), ("clips", lambda: None)], clock=lambda: now[0])
+    app._provider_down({"why": "no route to host", "retry_s": 30.0})
+    app._try_back()
+    assert app.provider_index == 1
+    now[0] = 131.0
+    app._try_back()
+    assert app.provider_index == 0
+    app._provider_down("401 bad key")
+    now[0] = 9999.0
+    app._try_back()
+    assert app.provider_index == 1
+
+
+def test_a_cough_never_counts_as_a_visitor_who_talks_on():
+    loud, quiet = b"\x00\x20" * 800, b"\x00\x00" * 800   # 50 ms each
+    for n in range(1, 12):
+        ears = _EnergyEars()
+        heard = [ears.feed(loud) for _ in range(n)] + [ears.feed(quiet) for _ in range(20)]
+        assert ("speaking" in heard) == ("end" in heard), n
 
 
 def test_spot_ears_hear_speech_over_hall_noise():

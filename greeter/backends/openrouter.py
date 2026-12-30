@@ -63,7 +63,8 @@ PIECE_CHARS = 160   # after the first sentence, send this much text to the speec
 # (e.g. a mistyped model) or no provider left (e.g. a zero-data-retention setting). Use the next rung.
 DOWN_STATUS = (400, 401, 402, 403, 404)
 RETRY_STATUS = (408, 429, 500, 502, 503, 504)   # worth one more try, if nothing has been said yet
-FAILS_BEFORE_DOWN = 3   # consecutive failed turns (any visit) before giving up on OpenRouter for the day
+FAILS_BEFORE_DOWN = 3   # consecutive failed turns (any visit) before the next provider takes over
+BACK_AFTER_S = 30.0     # after a network failure the next visit tries OpenRouter again; a dead key or no credit is for good
 SENTENCE_END = re.compile(r"(?<=[.!?])(?<!\.\.\.)\s+")   # "Hmm... let me see" is one sentence
 MAX_TURN_S = 30.0       # longest visitor turn sent (the dialogue cuts in long before)
 PREROLL_CHUNKS = 10     # audio kept from just before speech was detected
@@ -622,8 +623,10 @@ class OpenRouterBackend(Backend):
     def _failed(self, exc: Exception) -> None:
         down = isinstance(exc, OpenRouterError) and exc.status in DOWN_STATUS
         OpenRouterBackend.consecutive_failures += 1
-        if down or OpenRouterBackend.consecutive_failures >= FAILS_BEFORE_DOWN:
+        if down:
             self._emit("provider_down", str(exc))
+        elif OpenRouterBackend.consecutive_failures >= FAILS_BEFORE_DOWN:   # the network, most likely: it can come back
+            self._emit("provider_down", {"why": str(exc), "retry_s": BACK_AFTER_S})
         else:
             self._emit("error", str(exc))
 
@@ -668,6 +671,8 @@ class OpenRouterBackend(Backend):
 
     async def _offer_later(self, lines: List["_Line"], heard: str, text: str, since: float) -> None:
         quiet_since = since
+        if any(rms_dbfs(pcm) > self._ears.speech_dbfs for pcm in self._missed):
+            quiet_since = time.monotonic()   # somebody spoke while it was thinking, perhaps the friend's answer
         while self._offer is lines:
             now = time.monotonic()
             if self._collecting or self._busy:

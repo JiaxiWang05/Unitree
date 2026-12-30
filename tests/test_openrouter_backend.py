@@ -222,10 +222,12 @@ def test_repeated_failures_switch_provider():
         await b.send_text("hello")
         events = await collect(b)
         await b.close()
-        return events[-1].kind
+        return events[-1]
 
-    kinds = [asyncio.run(turn()) for _ in range(orb.FAILS_BEFORE_DOWN)]
+    events = [asyncio.run(turn()) for _ in range(orb.FAILS_BEFORE_DOWN)]
+    kinds = [e.kind for e in events]
     assert kinds[:-1] == ["error"] * (orb.FAILS_BEFORE_DOWN - 1) and kinds[-1] == "provider_down"
+    assert events[-1].data["retry_s"] == orb.BACK_AFTER_S and "model is down" in events[-1].data["why"]   # not for the whole day
 
 
 def test_speech_falls_back_to_espeak(monkeypatch):

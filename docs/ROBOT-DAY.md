@@ -101,7 +101,7 @@ Each line three times. **Write nothing down**: sound, times and every sentence a
 | Say half a sentence, stop, then finish it | It waits and answers the whole sentence | by itself |
 | "We have to go to the talk, where is it?" | Says where it is, not goodbye | Claude reads |
 | "How tall are you?" | Answers almost at once | by itself |
-| "Bye!" | One goodbye, then nothing | by itself |
+| "Bye!" | One goodbye, white light for about 4 s, then green again. **Say the next line only when it is green** | by itself |
 
 You only watch two things: **is the light the right colour, and is the voice clear?** If something is wrong, tell Claude roughly when.
 
@@ -128,5 +128,6 @@ python3 scripts/collect.py --watch 60
 | It stays silent when it should answer | `GREETER_PASS=0` |
 | It joins in when it should not | `GREETER_JOIN=0` (never uninvited), or `GREETER_JOIN_WAIT_S=4` (gives people longer) |
 | It keeps waiting and does not answer | Too noisy: microphone nearer to people, or `GREETER_OPENROUTER_SPEECH_DBFS=-32` |
+| It forgets the talk after 4 minutes | `GREETER_MAX_VISIT=900`, for a long test by one person |
 | It hears its own voice | `GREETER_ECHO_GUARD_S=1.0` |
 | Somebody stands there and the light is not green | `GREETER_POINT_DIST=2.2`, or measure the distance again |

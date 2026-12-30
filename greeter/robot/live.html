@@ -39,12 +39,12 @@ next:"What it would do next, and what it is waiting for",people:"People it knows
 why:"Why: ",any:"one of these is enough",all:"all of these",nobody:"Nobody in view",off:"Connection lost, trying again",on:"live",old:"The program has stopped answering",
 nopic:"No picture from this camera",stale:"Picture stopped",start:"Starting",
 id:"Person",dist:"Distance",face:"Looks at it",spd:"Sideways",here:"In view",
-visitor:"Visitor",robot:"Robot",robot_clip:"Robot (recorded line)",thought:"The model's private note (in its own words)",aside:"Said to each other: the robot stays quiet",join:"Overheard, nobody knew: it helps once",offer:"It knows the answer, but leaves it to them first",offer_dropped:"Somebody answered: it keeps quiet",unfinished:"Not finished: it keeps listening",went_on:"They went on speaking: it drops its answer and listens",reply:"Time to answer",coin:"Coin",speak:"speak",wait:"wait",waited:"Waited before answering",
+parked:"Open in another tab. Click here to use this one",visitor:"Visitor",robot:"Robot",robot_clip:"Robot (recorded line)",thought:"The model's private note (in its own words)",aside:"Said to each other: the robot stays quiet",join:"Overheard, nobody knew: it helps once",offer:"It knows the answer, but leaves it to them first",offer_dropped:"Somebody answered: it keeps quiet",unfinished:"Not finished: it keeps listening",went_on:"They went on speaking: it drops its answer and listens",reply:"Time to answer",coin:"Coin",speak:"speak",wait:"wait",waited:"Waited before answering",
 l0:"State",l1:"Visitor speaks",l2:"Robot thinks",l3:"Robot speaks"},
 FLOW=[["idle","Watch"],["noticed","Notice"],["bid","Invite"],["open","Wait"],["converse","Chat"],["close","Goodbye"],["cooldown","Pause"]],
 SC={idle:"#48527c",noticed:"#7a5cf0",bid:"#eb6834",open:"#f0a43a",converse:"#35c98e",close:"#2aa3a0",cooldown:"#333c60"};
 const tr=k=>T[k],el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
-let last=null,lastAt=0,hist=[],logs=[],known=null;
+let last=null,lastAt=0,hist=[],logs=[],known=null,es=null,parked=false;
 function words(){document.querySelectorAll("[data-t]").forEach(e=>e.textContent=tr(e.dataset.t));$("#flow").replaceChildren(...FLOW.map(([k,w])=>{const d=el("div","",w);d.dataset.s=k;return d}));$("#talk").replaceChildren();logs.forEach(line);if(last)draw(last)}
 function line(e){let c="sys",x="",h="";const d=e.data;
  if(e.kind=="visitor"){c="you";x=d;h=tr("visitor")}else if(e.kind=="robot"||e.kind=="robot_clip"){c="bot";x=d&&d.text||d;h=tr(e.kind)}else if(e.kind=="thought"){c="note";x=d;h=tr("thought")}
@@ -64,10 +64,15 @@ function draw(d){const m=d.mind;
 function tl(){const c=$("#time canvas"),k=devicePixelRatio||1,w=c.clientWidth,h=96;if(c.width!=w*k){c.width=w*k;c.height=h*k}const g=c.getContext("2d");g.setTransform(k,0,0,k,0,0);g.clearRect(0,0,w,h);if(!last)return;
  const now=last.t+(performance.now()-lastAt)/1000,X=120,x=t=>X+(w-X)*(1-(now-t)/60);g.font="12px sans-serif";g.textBaseline="middle";["l0","l1","l2","l3"].forEach((n,i)=>{g.fillStyle="#a4aed0";g.fillText(tr(n),0,12+i*24);g.fillStyle="#2a3358";g.fillRect(X,23+i*24,w-X,1)});
  hist.forEach((q,i)=>{const e=i+1<hist.length?hist[i+1].t:Math.min(now,q.t+.4),a=Math.max(X,x(q.t)),b=x(Math.min(e,q.t+1));if(b<=a)return;const r=(l,col)=>{g.fillStyle=col;g.fillRect(a,3+l*24,b-a+.6,18)};r(0,SC[q.s]||"#555");if(q.v)r(1,"#8f74ff");if(q.h)r(2,"#f0a43a");if(q.b)r(3,"#4a94f0")})}
-function open_(){const s=new EventSource("/mind");s.onmessage=e=>{const d=JSON.parse(e.data);
+// one page at a time: each holds 4 connections, and a browser allows about 6
+const tabs=window.BroadcastChannel?new BroadcastChannel("g1-live"):null;
+function claim(){parked=false;if(tabs)tabs.postMessage("mine");known=null;open_()}
+if(tabs)tabs.onmessage=()=>{if(parked)return;parked=true;if(es)es.close();document.querySelectorAll("img[data-src]").forEach(i=>i.removeAttribute("src"));$("#link").className="off";$("#link").textContent=tr("parked")};
+$("#link").onclick=()=>{if(parked)claim()};
+function open_(){if(parked)return;const s=es=new EventSource("/mind");s.onmessage=e=>{const d=JSON.parse(e.data);
  if(last&&d.t<last.t-1||known==null){hist=[];logs=[];$("#talk").replaceChildren();known=0;document.querySelectorAll("img[data-src]").forEach(i=>i.src=i.dataset.src+"?"+Date.now())}
  last=d;lastAt=performance.now();const m=d.mind;if(m&&m.state&&d.mind_age<2)hist.push({t:d.t,s:m.state,v:m.visitor,h:m.thinking,b:m.speaking});while(hist.length&&hist[0].t<d.t-62)hist.shift();
  d.log.forEach(q=>{if(q.n>known){known=q.n;logs.push(q);line(q)}});if(logs.length>80)logs.splice(0,logs.length-80);const old=m&&m.state&&d.mind_age>2;$("#link").className=old?"off":"";$("#link").textContent=old?tr("old"):tr("on")+(m&&m.provider?" · "+m.provider+" · $"+m.usd:"");draw(d)};
  s.onerror=()=>{$("#link").className="off";$("#link").textContent=tr("off");known=null;s.close();setTimeout(open_,1500)}}
-setInterval(()=>{tl();if(last&&performance.now()-lastAt>3000){$("#link").className="off";$("#link").textContent=tr("off")}},100);words();open_();
+setInterval(()=>{tl();if(!parked&&last&&performance.now()-lastAt>3000){$("#link").className="off";$("#link").textContent=tr("off")}},100);words();claim();
 </script></body></html>

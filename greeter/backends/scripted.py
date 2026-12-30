@@ -50,7 +50,7 @@ class _EnergyEars:
         if rms_dbfs(pcm) > self.speech_dbfs:
             self.speech_s += seconds
             self.silence_s = 0.0
-            return "speaking" if self.speech_s > 0.2 else None
+            return "speaking" if self.speech_s >= 0.3 else None   # as long as "end" needs: who starts also ends
         if self.speech_s > 0.0:
             self.silence_s += seconds
             if self.silence_s >= self.end_silence_s:

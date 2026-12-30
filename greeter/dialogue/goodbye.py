@@ -2,7 +2,12 @@
 
 import re
 
-GOODBYE = re.compile(r"\b(good ?bye|bye|see (you|ya)|got(ta)? (to )?go(?! to)|have to go(?! to)|i'?m off|cheers,? bye)\b", re.I)
+_END = r"(?=\W*$|\s*[.,!;])"   # nothing follows in this sentence
+# "I can see you", "nice to see you" and "you have to go up the stairs" are not goodbyes
+GOODBYE = re.compile(
+    r"\b(?:good ?bye|bye|i'?m off)\b"
+    r"|(?<!\bcan )(?<!\bcould )(?<!\bcan't )(?<!n't )(?<!\bto )(?<!\bi )(?<!\bi do )\bsee (?:you|ya)(?:" + _END + r"|\s+(?:all\s+)?(?:later|soon|there|around|then|again|next|tomorrow)\b)"
+    r"|\b(?:got to|gotta|have to) go(?:" + _END + r"|\s+(?:now|home|soon)\b)", re.I)
 
 
 def is_goodbye(text: str) -> bool:

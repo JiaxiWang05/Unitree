@@ -29,7 +29,8 @@ class BackendEvent:
     ``turn_complete``  the model finished its turn
     ``interrupted``    the model was interrupted; drop queued speech
     ``usage``          ``data`` = {"model", "cost_usd", "tokens"} for one response
-    ``provider_down``  ``data`` = message: this provider should not be used any more today
+    ``provider_down``  ``data`` = message: this provider should not be used any more today;
+                       or {"why", "retry_s"}: only the network failed, try it again later
     ``error``          ``data`` = message; the session is unusable
     """
 

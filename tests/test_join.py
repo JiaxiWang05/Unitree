@@ -105,6 +105,22 @@ def test_it_keeps_quiet_when_somebody_answers():
     assert "join" not in kinds(events) and "audio" not in kinds(events)
 
 
+def test_a_short_answer_while_it_was_thinking_starts_the_wait_again():
+    async def run():
+        client, b = backend(ASKED)
+        lines = [orb._Line(b, "Room one.")]
+        b._offer, b._missed = lines, [tone(0.1)]   # "Room one", said before the model had answered
+        task = asyncio.ensure_future(b._offer_later(lines, "where", "Room one.", orb.time.monotonic() - 1.0))
+        await asyncio.sleep(0.1)
+        waiting = b._offer is lines
+        b._drop_offer()
+        await task
+        await b.close()
+        return waiting
+
+    assert go(run())
+
+
 def test_it_does_not_speak_after_they_have_left():
     async def run():
         client, b = backend(ASKED)

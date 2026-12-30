@@ -302,3 +302,20 @@ bmsstate topic, setup/install scripts), live OpenAI/Gemini/Ollama, TTS clip rend
   during the packing. The script now ignores Ctrl-C from there on.
 - 387 tests on Python 3.10, 381 on 3.8, fake client. **Not tried on the robot or with the real model:** whether the model picks JOIN and WAIT
   well is unknown. Try `python -m greeter.bench ... --group` first; three lines for it are in `docs/ROBOT-DAY.md`.
+
+## 2026-12-31 02:40: a fresh review before the first robot day
+
+A second reader went through everything since 9 December, without knowing what we expected. Eight faults, all checked in the code and corrected:
+
+1. "I can see you" and "you'll have to go up the stairs" counted as a goodbye and ended the chat.
+2. After a goodbye the light was green for 6 s while the robot did not listen. Now white, and for 4 s only.
+3. The 4-minute limit could cut the robot off or drop a question just asked. It now waits up to 15 s for the answer.
+4. "Let me think" could be said into two visitors' own conversation. Not said any more when several people are near, also not when they did ask the robot
+   (the amber light still shows that it is thinking).
+5. A friend's short answer, given while the model was still thinking, did not stop the robot from "helping". The wait now starts again.
+6. Three failed turns (a short Wi-Fi drop) switched the model off until a restart. After 30 s the next visit tries again. A dead key or no credit is still for good.
+7. A cough of exactly 0.25 s counted as a visitor who never stops talking.
+8. Live page: each tab holds 4 connections and a browser allows about 6. In Chrome the old page showed no head-camera pictures in the second tab and did not open
+   a third. Now the newest tab is live, the older ones say so, and a click there takes it back.
+
+- Tests: 401 on Python 3.10, 395 on 3.8, fake client; the tabs in real Chrome with a stand-in server. **Still not on the robot or with the real model.**

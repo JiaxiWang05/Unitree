@@ -199,12 +199,12 @@ class DialogueConfig:
     point_hold_s: float = 1.5  # they look at each other for a moment: still at the point
     point_facing_s: float = 2.5  # there this long without a word: one short hello
     point_cooldown_s: float = 0.3  # and ready for the next one
-    deaf_after_bye_s: float = 8.0  # their "bye, thanks!" after the robot's goodbye does not start a new chat
+    deaf_after_bye_s: float = 4.0  # their "bye, thanks!" after the robot's goodbye does not start a new chat
     others_dist: float = 3.0  # someone else this near: they may be talking to each other
     others_memory_s: float = 5.0
     join_every_s: float = 120.0  # helped a group uninvited: not again this soon, unless everybody has left (0 = never join in)
     join_empty_s: float = 5.0  # nobody near for this long: the next people are a new group
-    late_close_s: float = 15.0  # a time limit waits this long for a pause
+    late_close_s: float = 15.0  # a time limit waits this long for a pause, or for the answer
     roam: bool = False  # a team member walks the robot around with the remote
     cut_in_s: float = 20.0  # visitor talking this long without a break: cut in politely (0 = off)
     wrap_after_s: float = 90.0  # tell the model to start wrapping up (0 = off)
@@ -368,7 +368,7 @@ class Dialogue:
         if state is State.IDLE:
             self.target_id, self.target, self.thinking, self.manual = None, {}, False, False
             self.spot_listen = self._someone_here(now) if self._point else bool(self.snapshot.get("spot_occupied"))
-            a += [Stream(mic=self.spot_listen, video=False), EnableTriggers(True)] + self._led_mode(self._idle_light())
+            a += [Stream(mic=self.spot_listen, video=False), EnableTriggers(True)] + self._led_mode(self._idle_light(now))
         elif state is State.NOTICED:
             self.opener_ready = self.bid_played = self.tried_twice = False
             self.speech_until, self.turn_done, self.thinking = 0.0, False, False
@@ -427,14 +427,19 @@ class Dialogue:
             a += [CloseSession()] + self._led_mode("idle")
         return a
 
-    def _idle_light(self) -> str:
-        """At an information point green says "just ask", before anybody has said a word."""
-        return "listening" if self._point and self.spot_listen else "idle"
+    def _deaf(self, now: float) -> bool:
+        """Just after a goodbye at the information point: their "bye, thanks!" is not a new question."""
+        return self.said_bye and now - self.session_ended_at < self.cfg.deaf_after_bye_s
+
+    def _idle_light(self, now: float) -> str:
+        """At an information point green says "just ask", before anybody has said a word. Never green while deaf."""
+        return "listening" if self._point and self.spot_listen and not self._deaf(now) else "idle"
 
     def _time_is_up(self, now: float, limit: float) -> bool:
-        """Past the limit, and not in the middle of what somebody is saying (unless that goes on and on)."""
+        """Past the limit, and not in the middle of a question or its answer (unless that goes on and on)."""
         visit = now - self.visit_started
-        return visit >= limit and (self.talk_since is None or visit >= limit + self.cfg.late_close_s)
+        busy = self.talk_since is not None or self.thinking or self.speaking(now)
+        return visit >= limit and (not busy or visit >= limit + self.cfg.late_close_s)
 
     def _drop(self, now: float, reason: str, release: bool) -> List[Action]:
         """Leave the ladder before a conversation started."""
@@ -575,7 +580,7 @@ class Dialogue:
             if occupied != self.spot_listen:  # listen for talk-spot speech only when someone is there
                 self.spot_listen = occupied
                 a.append(Stream(mic=occupied, video=False))
-            return a + (self._led_mode(self._idle_light()) if self._point else [])
+            return a + (self._led_mode(self._idle_light(now)) if self._point else [])
         if self.target_id is None:
             if self._visitor_in_range(None):  # a talk-spot chat nobody on the webcam is matched to
                 self.in_range_seen = now
@@ -600,7 +605,7 @@ class Dialogue:
         if self.state is not State.IDLE or not self._someone_here(now):
             return []
         if self._point:  # the same person may well have another question
-            if self.said_bye and now - self.session_ended_at < self.cfg.deaf_after_bye_s:
+            if self._deaf(now):
                 return []
         elif self.spot_since is not None and self.spot_since <= self.session_ended_at:
             return []  # the visitor we just said goodbye to is still standing there
@@ -779,7 +784,7 @@ class Dialogue:
             if not self._point and self._time_is_up(now, cfg.queue_after_s) and self._queued(now):
                 return self._enter(State.CLOSE, now, "someone is waiting", spoken=aloud)
             if (cfg.filler_after_s and self.thinking and not self.filler_done and not self.filler_last_turn
-                    and not (self.aside and self.others(now))
+                    and not self.others(now)  # it may turn out that they were talking to each other
                     and not self.speaking(now) and now - self.turn_ended_at >= cfg.filler_after_s):
                 self.filler_done = True
                 return [PlayClip("thinking", remember=False)]

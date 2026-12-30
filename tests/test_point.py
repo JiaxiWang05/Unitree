@@ -299,12 +299,34 @@ def test_the_time_limit_waits_for_a_pause():
     ticks(d, 9.0, 14.0, TWO)
     assert d.state is State.CONVERSE
     d.on_user_turn_end(14.0)
-    ticks(d, 14.1, 14.2, TWO)
+    ticks(d, 14.1, 16.0, TWO)
+    assert d.state is State.CONVERSE   # their question is still answered
+    d.on_bot_audio(3.0, 16.0)
+    ticks(d, 16.1, 18.9, TWO)
+    assert d.state is State.CONVERSE   # and the answer is not cut off
+    ticks(d, 19.0, 20.0, TWO)
     assert d.state is State.CLOSE
+
+
+def test_the_time_limit_does_not_wait_for_ever():
+    d = chat(DialogueConfig(max_visit_s=10.0, cut_in_s=0, silence_s=0))
+    d.on_user_turn_end(10.0)   # an answer that never comes
+    ticks(d, 10.1, 27.0, TWO)
+    assert d.state is not State.CONVERSE
+
+
+def test_no_let_me_think_into_the_first_thing_a_group_says():
+    d = chat()
+    d.on_user_activity(1.5)
+    d.on_user_turn_end(2.0)   # nobody knows yet that they talk to each other
+    assert not [x for x in ticks(d, 2.1, 8.0, TWO) if isinstance(x, PlayClip)]
 
 
 @pytest.mark.parametrize("text, bye", [
     ("Okay, bye!", True), ("we've got to go", True), ("I have to go now", True), ("gotta go", True), ("See you later", True),
+    ("Great, see you!", True), ("I'll see you there.", True), ("Thanks, we've got to go. Bye", True),
+    ("Yes, I can see you, nice red scarf", False), ("I can see you have a camera", False), ("Nice to see you!", False), ("I see you.", False),
+    ("You'll have to go up the stairs", False), ("I can't see you there", False),
     ("We have to go to the maths talk, where is it?", False), ("we have to go to the library", False), ("Is it bye or by?", False),
 ])
 def test_what_counts_as_a_goodbye(text, bye):
@@ -381,6 +403,10 @@ def test_a_thank_you_after_the_goodbye_does_not_start_again():
     d.on_turn_complete(5.5, "Enjoy!")
     ticks(d, 5.6, 9.0, here)
     assert d.state is State.IDLE and d.on_spot_speech(9.0) == []
+    assert LedMode("listening") not in d.on_tracks(here, 9.0) and d._led == "idle"   # never green while it does not listen
+    assert LedMode("listening") in d.on_tracks(here, 10.5) and d.on_spot_speech(10.5) != []
+    d = point()   # and the same person much later
+    d.on_tracks(here, 1.0)
     d.on_tracks(here, 20.0)
     assert d.on_spot_speech(20.0) != []
 

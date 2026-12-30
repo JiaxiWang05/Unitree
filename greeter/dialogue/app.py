@@ -123,6 +123,7 @@ class GreeterApp:
         self.link = link
         self.providers: List[Provider] = list(providers)
         self.provider_index = 0
+        self._back: Optional[Tuple[int, float]] = None  # a provider that only lost the network, and when to try it again
         self.dialogue = Dialogue(dialogue_cfg)
         self.transcripts = transcripts
         self.recorder = recorder or NullRecorder()
@@ -382,16 +383,28 @@ class GreeterApp:
         backend.provider_name = name
         return backend
 
-    def _provider_down(self, why: str) -> None:
+    def _provider_down(self, why) -> None:
+        """``why`` is a message (down for good) or {"why", "retry_s"} (the network: a later visit tries again)."""
+        retry_s = None
+        if isinstance(why, dict):
+            why, retry_s = why.get("why"), why.get("retry_s")
         if self.provider_index + 1 < len(self.providers):
             old = self.providers[self.provider_index][0]
+            if retry_s is not None:
+                self._back = (min(self.provider_index, self._back[0]) if self._back else self.provider_index, self.clock() + retry_s)
             self.provider_index += 1
             log.error("provider %s unavailable (%s): switching to %s", old, why, self.providers[self.provider_index][0])
         else:
             log.error("provider unavailable (%s) and no fallback left", why)
 
+    def _try_back(self) -> None:
+        if self._back is not None and self.clock() >= self._back[1]:
+            self.provider_index, self._back = self._back[0], None
+            log.info("trying provider %s again", self.providers[self.provider_index][0])
+
     async def _open_session(self, action: OpenSession) -> None:
         await self._close_backend()
+        self._try_back()
         self.stats["visits"] += 1
         label = "track%s" % self.dialogue.target_id if self.dialogue.target_id is not None else "spot"
         self.recorder.start_visit(label)
@@ -487,7 +500,7 @@ class GreeterApp:
                 self.recorder.event("usage", ev.data)
                 log.debug("spend: $%.3f total, $%.2f in the last hour", METER.total_usd, METER.last_hour_usd())
             elif kind == "provider_down":
-                self._provider_down(str(ev.data))
+                self._provider_down(ev.data)
                 await self._apply(self.dialogue.on_session_error(now))
             elif kind == "error":
                 await self._apply(self.dialogue.on_session_error(now))
