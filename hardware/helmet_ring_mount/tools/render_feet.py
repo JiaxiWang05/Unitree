@@ -12,6 +12,10 @@ import numpy as np
 import trimesh
 
 HERE, MESH = Path(sys.argv[1]), Path(sys.argv[2])
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import robot_model as rm  # noqa: E402
+import trial_feet as tf  # noqa: E402
+
 PURPLE, GREY, STEEL = np.array([0.50, 0.36, 0.86]), np.array([0.80, 0.81, 0.84]), np.array([0.55, 0.57, 0.60])
 LIGHT = np.array([-0.35, -0.55, 0.76]); LIGHT /= np.linalg.norm(LIGHT)
 
@@ -71,6 +75,19 @@ def cyl(p0, p1, rad, sections=40):
     return m
 
 
+def robot_mesh(z_from=210.0):
+    """Torso and head, placed by robot_model.py, cut well below the picture's frame."""
+    robot = trimesh.util.concatenate([rm.load(MESH, rm.TORSO), rm.load(MESH, rm.HEAD)])
+    return trimesh.Trimesh(robot.vertices, robot.faces[robot.triangles_center[:, 2] > z_from], process=True)
+
+
+def ring_screw(side, length, head_d, head_h):
+    """A ring screw: its head on the outer cheek, its shank through the ring's eye."""
+    out = side * (tf.RING_Y[side] + tf.SLOT_W / 2 + tf.CHEEK_OUT_T)
+    at = lambda d: [tf.RING_X, out - side * d, tf.PIN_Z]  # noqa: E731
+    return trimesh.util.concatenate([cyl(at(0), at(length), 2.5), cyl(at(0), at(-head_h), head_d / 2)])
+
+
 def main():
     plate = trimesh.load(HERE / "trial_feet_plate.stl")
     fig, axs = plt.subplots(1, 2, figsize=(12, 6))
@@ -79,22 +96,13 @@ def main():
         ax.imshow(raster([(plate, PURPLE)], view, [0, 0, 1], 0.08)); ax.set_title(title, fontsize=11); ax.axis("off")
     plt.tight_layout(); plt.savefig(HERE / "preview_part.png", dpi=90, facecolor="white"); plt.close()
 
-    torso = trimesh.load(MESH / "torso_link_23dof_rev_1_0.STL"); torso.apply_scale(1000)
-    head = trimesh.load(MESH / "head_link.STL"); head.apply_scale(1000); head.apply_translation([3.9635, 0, -44.0])
-    robot = trimesh.util.concatenate([torso, head])
-    c = robot.triangles_center
-    robot = trimesh.Trimesh(robot.vertices, robot.faces[c[:, 2] > 255], process=True)   # cut well below the frame
-    items = [(robot, GREY)]
-    for side, name, yc in ((1, "left", 71.2), (-1, "right", 73.6)):
+    items = [(robot_mesh(), GREY)]
+    for side, name in ((1, "left"), (-1, "right")):
         foot = trimesh.load(HERE / ("trial_foot_%s_robot_frame.stl" % name))
-        out_face = side * (yc + 8.5 / 2 + 6.0)
-        y = lambda d: out_face - side * d   # noqa: E731
-        bolt = trimesh.util.concatenate([cyl([-0.9, y(2.0), 347.0], [-0.9, y(22.0), 347.0], 2.5),
-                                         cyl([-0.9, y(2.0), 347.0], [-0.9, y(-3.0), 347.0], 4.25)])
-        items += [(foot, PURPLE), (bolt, STEEL)]
+        items += [(foot, PURPLE), (ring_screw(side, 20.0, 8.5, 5.0), STEEL)]
     fig, axs = plt.subplots(1, 2, figsize=(13, 6.2), gridspec_kw={"width_ratios": [1.25, 1]})
-    views = (("Both feet on their rings, from behind", [1, 0, -0.12], ([-90, -115, 305], [90, 115, 500])),
-             ("Left foot from the side, with its M5 screw", [0.08, -1, -0.12], ([-95, 40, 305], [105, 100, 500])))
+    views = (("Both feet on their rings, from behind", [1, 0, -0.12], ([-90, -115, 261], [90, 115, 500])),
+             ("Left foot from the side, with its M5 screw", [0.08, -1, -0.12], ([-95, 40, 261], [105, 100, 500])))
     for ax, (title, view, box) in zip(axs, views):
         ax.imshow(raster(items, view, [0, 0, 1], 0.2, box)); ax.set_title(title, fontsize=11); ax.axis("off")
     plt.tight_layout(); plt.savefig(HERE / "preview_on_robot.png", dpi=90, facecolor="white"); plt.close()

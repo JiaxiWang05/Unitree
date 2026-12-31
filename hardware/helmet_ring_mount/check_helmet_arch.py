@@ -2,10 +2,12 @@
 
     python check_helmet_arch.py <folder with torso_link_23dof_rev_1_0.STL and head_link.STL>
 
-Run helmet_arch.py first. Prints clearances (head, shoulder shell, rings, screws), the saddle's
-foam gap, whether the Brio's view and the head depth camera's view of the talk spot are clear,
-the head lidar's shadow, mass, centre of mass, lens height, print sizes and overhangs, then
-ALL CLEAR or the problems.
+The folder also needs the four shoulder links (docs/src/fetch_g1_model.py gets everything).
+Run helmet_arch.py first. Prints clearances (head, neck collar, shoulder shell, rings, screws,
+the turning shoulders), the saddle's foam gap, what holds the arch front to back, whether the
+Brio's view and the head depth camera's view of the talk spot are clear, the head lidar's shadow,
+mass, centre of mass, lens height, print sizes and overhangs, then ALL CLEAR or the problems.
+Takes a minute or two ("pip install embreex" makes the ray tests faster).
 """
 import math
 import sys
@@ -13,15 +15,17 @@ from pathlib import Path
 
 import numpy as np
 import trimesh
+from scipy.spatial import cKDTree
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import check_trial_feet as ctf  # noqa: E402
 import helmet_arch as ha  # noqa: E402
+import robot_model as rm  # noqa: E402
 import trial_feet as tf  # noqa: E402
 
 MESH = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE
-FLOOR_Z = -836.0                         # floor in the torso frame, robot standing
+FLOOR_Z = rm.FLOOR_Z
 D435 = np.array([57.6235, 17.53, 429.87])  # URDF d435_joint, torso frame, mm
 D435_PITCH = math.degrees(0.8307767)       # 47.6 deg down
 LIDAR = ctf.LIDAR
@@ -35,30 +39,73 @@ def need(ok, msg):
         problems.append(msg)
 
 
-THUMB_L, THUMB_HEAD_D, THUMB_HEAD_H = 25.0, 16.0, 9.0   # DIN 464 M5 x 25 knurled thumb screw
+THUMB_HEAD_D, THUMB_HEAD_H = 20.0, 11.5   # DIN 464 M5 knurled thumb screw as Accu lists it: too big, see shoulders()
 
 
-def thumb_parts(side):
-    """The arch's ring screws: M5 x 25 knurled thumb screws, head on the outer cheek's face, and
-    the DIN 985 nut in the foot's pocket (as check_trial_feet)."""
-    parts, in_face, out_face = ctf.bolt_parts(side)
-    axis = np.array([0.0, -side, 0.0])
-    rot = trimesh.geometry.align_vectors([0, 0, 1], axis)
-    out = {"nut": parts["nut"]}
-    for name, r, start, length in (("thumb screw", ctf.BOLT_D / 2, out_face, THUMB_L),
-                                   ("thumb head", THUMB_HEAD_D / 2, out_face + side * THUMB_HEAD_H, THUMB_HEAD_H)):
-        m = trimesh.creation.cylinder(radius=r, height=length, sections=48)
-        m.apply_transform(rot)
-        m.apply_translation(np.array([tf.RING_X, start, tf.PIN_Z]) + axis * length / 2)
-        out[name] = m
-    return out
+def shoulders(feet, crown, torso, head):
+    """The turning shoulder and the upper arm against the arch. Forearms and hands are not included."""
+    print("== shoulders turning (forearms and hands not included)")
+    robot = cKDTree(np.vstack([torso.sample(60000), head.sample(60000)]))
+    for side, name in ((1, "left"), (-1, "right")):
+        parts, _, out_face = ctf.bolt_parts(side)
+        thumb = trimesh.creation.cylinder(radius=THUMB_HEAD_D / 2, sections=48, segment=[
+            [tf.RING_X, out_face, tf.PIN_Z], [tf.RING_X, out_face + side * THUMB_HEAD_H, tf.PIN_Z]])
+        fixed = {"foot": feet[side], "screw head": parts["bolt head"], "crown": crown, "thumb": thumb}
+        trees = {k: cKDTree(m.sample(25000)) for k, m in fixed.items()}
+        # 1. the shoulder's own housing (pitch link): the same at every roll angle, so every pitch is a real pose
+        best = {k: (99.0, 0) for k in trees}
+        for pitch in np.arange(-170, 151, 10):
+            pts = rm.arm(MESH, side, math.radians(pitch), 0.0)[0].sample(20000)
+            for k, tree in trees.items():
+                best[k] = min(best[k], (float(np.minimum(tree.query(pts, distance_upper_bound=99.0)[0], 99.0).min()), int(pitch)))
+        print("   %-5s shoulder, any pitch: %s" % (name, "; ".join(
+            "%s %.1f mm (pitch %d)" % ((k,) + best[k]) for k in ("foot", "screw head", "crown"))))
+        print("         (a thumb screw with a %.0f x %.1f mm head: %.1f mm at pitch %d, so don't use one)" % (
+            (THUMB_HEAD_D, THUMB_HEAD_H) + best["thumb"]))
+        for k in ("foot", "screw head", "crown"):
+            need(best[k][0] >= 3.0, "the %s shoulder passes the %s at %.1f mm" % ((name, k) + best[k][:1]))
+        # 2. the upper arm (roll link), leaving out poses where it is within 2 mm of the head or the body itself
+        low, touch = 99.0, []
+        for pitch in np.arange(-170, 151, 20):
+            for roll in np.linspace(*rm.ROLL_RANGE, 14):
+                pts = rm.arm(MESH, side, math.radians(pitch), roll)[1].sample(3000)
+                if robot.query(pts, distance_upper_bound=2.0)[0].min() < 2.0:
+                    continue
+                d = min(float(np.minimum(trees[k].query(pts, distance_upper_bound=99.0)[0], 99.0).min())
+                        for k in ("foot", "screw head", "crown"))
+                if abs(pitch) <= 90:
+                    low = min(low, d)
+                elif d < 10.0:
+                    touch.append(int(abs(pitch)))
+        print("         upper arm up to shoulder height (pitch within 90 deg, any roll): at least %.0f mm" % low)
+        print("         upper arm raised higher: %s" % (
+            "can come within 10 mm of the arch from pitch %d deg on" % min(touch) if touch else "stays 10 mm or more away"))
+        need(low >= 5.0, "the %s upper arm comes %.1f mm from the arch below shoulder height" % (name, low))
+
+
+def swing():
+    """The arch can turn about the ring screws. How much more does the saddle squeeze its foam then?"""
+    print("== swinging front to back about the ring screws")
+    c, a = np.array(ha.HEAD_TOP), np.array(ha.HEAD_AXES) + ha.FOAM
+    x, y = [v.ravel() for v in np.meshgrid(np.linspace(ha.BACK_X, ha.FRONT_X, 40), np.linspace(-ha.BLOCK_W / 2, ha.BLOCK_W / 2, 30))]
+    top = lambda x: c[2] + a[2] * np.sqrt(1 - ((x - c[0]) / a[0]) ** 2 - ((y - c[1]) / a[1]) ** 2)  # noqa: E731
+    dx, dz = x - tf.RING_X, top(x) - tf.PIN_Z
+    for label, sign in (("forward", 1), ("backward", -1)):
+        out = []
+        for deg in (3, 6, 10):
+            t = math.radians(sign * deg)
+            z = tf.PIN_Z - dx * math.sin(t) + dz * math.cos(t)
+            squeeze = (top(tf.RING_X + dx * math.cos(t) + dz * math.sin(t)) - z).max()
+            out.append("%d deg (camera %.0f mm) %+.1f mm" % (deg, (ha.LENS_Z - tf.PIN_Z) * abs(math.sin(t)), squeeze))
+        print("   %-8s: foam squeezed by %s" % (label, ", ".join(out)))
+    print("   (the head's shape hardly stops it: only the foam's grip does, see the README's cautions)")
 
 
 def ray_hits(meshes, origins, dirs, max_len):
     """True for each ray that hits any mesh within max_len."""
     hit = np.zeros(len(origins), bool)
     for m in meshes:
-        r = trimesh.ray.ray_triangle.RayMeshIntersector(m)
+        r = ctf.rays(m)
         loc, idx, _ = r.intersects_location(origins, dirs, multiple_hits=False)
         if len(idx):
             d = np.linalg.norm(loc - origins[idx], axis=1)
@@ -67,31 +114,37 @@ def ray_hits(meshes, origins, dirs, max_len):
 
 
 def main():
-    torso = ctf.mm(trimesh.load(MESH / "torso_link_23dof_rev_1_0.STL"))
-    head = ctf.mm(trimesh.load(MESH / "head_link.STL"))
-    head.apply_translation(ctf.HEAD_OFFSET)
+    torso, head = rm.load(MESH, rm.TORSO), rm.load(MESH, rm.HEAD)
+    collar, skull = ctf.split_head(head)
     feet = {s: trimesh.load(HERE / ("helmet_foot_%s_robot_frame.stl" % n)) for s, n in ((1, "left"), (-1, "right"))}
     crown = trimesh.load(HERE / "helmet_crown_robot_frame.stl")
     brio = trimesh.load(HERE / "helmet_brio_robot_frame.stl")
     pieces = [feet[1], feet[-1], crown]
 
-    print("== feet and rings (as check_trial_feet)")
+    print("== feet and rings (as check_trial_feet); ring top %.1f, head top %.1f: %.1f mm apart" % (
+        tf.RING_TOP, head.bounds[1][2], head.bounds[1][2] - tf.RING_TOP))
     for side, name in ((1, "left"), (-1, "right")):
         foot = feet[side]
         yc = side * tf.RING_Y[side]
         t_near = ctf.near(torso, foot.bounds)
-        pts = foot.sample(60000)
+        pts = ctf.surface(foot, 15000)
         d_ring, d_shell = ctf.split_clearance(pts, t_near, yc)
-        print("   %-5s foot: ring %.2f mm, shoulder shell %.2f mm" % (name, d_ring, d_shell))
+        c_near = ctf.near(collar, foot.bounds)
+        d_collar = float(ctf.closest(pts, c_near)[1].min())
+        print("   %-5s foot: ring %.2f mm, shoulder shell %.2f mm, neck collar %.2f mm" % (name, d_ring, d_shell, d_collar))
+        need(d_collar >= 2.0, "%s foot only %.2f mm from the neck collar" % (name, d_collar))
         need(d_ring >= 1.0, "%s foot only %.2f mm from its ring" % (name, d_ring))
         need(d_shell >= 2.0, "%s foot only %.2f mm from the shoulder" % (name, d_shell))
-        for pname, part in thumb_parts(side).items():
-            dl, ds = ctf.split_clearance(part.sample(20000), t_near, yc)
-            print("         %-9s ring %.2f, shoulder %.2f" % (pname, dl, ds))
-            need(dl >= 0.8 and ds >= 1.5, "%s %s too close (ring %.2f, shoulder %.2f)" % (name, pname, dl, ds))
+        for pname, part in ctf.bolt_parts(side)[0].items():
+            p = ctf.surface(part, 6000)
+            dl, ds = ctf.split_clearance(p, t_near, yc)
+            dc = float(ctf.closest(p, c_near)[1].min())
+            print("         %-11s ring %.2f, shoulder %.2f, collar %.2f" % (pname, dl, ds, dc))
+            need(dl >= 0.8 and ds >= 1.5 and dc >= 1.5, "%s %s too close (ring %.2f, shoulder %.2f, collar %.2f)" % (
+                name, pname, dl, ds, dc))
 
     print("== head")
-    pts, fi = trimesh.sample.sample_surface(crown, 150000)
+    pts, fi = trimesh.sample.sample_surface(crown, 100000)
     nz = crown.face_normals[fi][:, 2]
     cp, dist = ctf.closest(pts, ctf.near(head, crown.bounds, pad=20))
     in_block = ((pts[:, 0] >= ha.BACK_X - 0.5) & (pts[:, 0] <= ha.FRONT_X + 0.5)
@@ -108,17 +161,20 @@ def main():
         g.min(), np.median(g), np.percentile(g, 90), g.max(), crown.area * (saddle & (dist <= 4.0)).sum() / len(pts)))
     need(1.8 <= g.min() and np.percentile(g, 90) <= 4.5, "saddle gap %.2f-%.2f mm doesn't suit 3 mm foam" % (g.min(), np.percentile(g, 90)))
     for side, name in ((1, "left"), (-1, "right")):
-        _, d, _ = trimesh.proximity.closest_point(ctf.near(head, feet[side].bounds, pad=40), feet[side].sample(30000))
-        print("   %s foot to the head %.2f mm" % (name, d.min()))
+        _, d = ctf.closest(ctf.surface(feet[side], 15000), ctf.near(skull, feet[side].bounds, pad=60))
+        print("   %s foot to the head above the collar %.2f mm" % (name, d.min()))
         need(d.min() >= 6.0, "%s foot %.2f mm from the head" % (name, d.min()))
-    _, d, _ = trimesh.proximity.closest_point(ctf.near(head, brio.bounds, pad=40), brio.sample(30000))
+    _, d = ctf.closest(ctf.surface(brio, 15000), ctf.near(head, brio.bounds, pad=60))
     print("   Brio and plug to the head %.2f mm" % d.min())
     need(d.min() >= 3.0, "Brio or plug %.2f mm from the head" % d.min())
     t_crown = ctf.near(torso, crown.bounds, pad=10)
     if len(t_crown.faces):
-        _, d, _ = trimesh.proximity.closest_point(t_crown, crown.sample(60000))
+        _, d = ctf.closest(ctf.surface(crown, 30000), t_crown)
         print("   crown to the torso %.2f mm" % d.min())
         need(d.min() >= 3.0, "crown %.2f mm from the torso" % d.min())
+
+    swing()
+    shoulders(feet, crown, torso, head)
 
     print("== Brio view (66 x 52 deg, tilted %.0f deg up)" % ha.TILT)
     lens = np.array(ha.lens())
@@ -149,7 +205,6 @@ def main():
     L = np.linalg.norm(vec, axis=1)
     dirs = vec / L[:, None]
     blocked = ray_hits(pieces + [brio], np.repeat(D435[None], len(dirs), 0), dirs, 1e9)
-    blocked &= True
     helmet_pts = np.vstack([p.sample(20000) for p in pieces] + [brio.sample(10000)])
     rel = helmet_pts - D435
     proj = rel @ dirs[::7].T
@@ -168,7 +223,7 @@ def main():
     covered = {1: set(), -1: set()}
     covered_legs = {1: set(), -1: set()}
     for name, p in names:
-        q = p.sample(12000)
+        q = p.sample(8000)
         rel = q - LIDAR
         loc = rel @ R                                  # lidar frame
         el = np.degrees(np.arctan2(loc[:, 2], np.hypot(loc[:, 0], loc[:, 1])))
@@ -181,7 +236,7 @@ def main():
         start = LIDAR + dirs * 25.0                    # outside the lidar's own window
         occluded = np.zeros(len(q), bool)
         for m in vis_meshes:
-            r = trimesh.ray.ray_triangle.RayMeshIntersector(m)
+            r = ctf.rays(m)
             loc_h, idx, _ = r.intersects_location(start, dirs, multiple_hits=False)
             if len(idx):
                 dh = np.linalg.norm(loc_h - start[idx], axis=1)
@@ -191,13 +246,11 @@ def main():
             sel = (~occluded) & (np.sign(az) == side)
             covered[side] |= set(np.floor(az[sel] / 0.5).astype(int))
             if name == "crown":
-                covered_legs[side] |= set(np.floor(az[sel & (q[:, 2] > 364)] / 0.5).astype(int))
+                covered_legs[side] |= set(np.floor(az[sel] / 0.5).astype(int))
     for side, name in ((1, "left"), (-1, "right")):
         print("   %-5s side: the leg casts %.1f deg of new shadow; with the foot, %.1f deg" % (
             name, len(covered_legs[side]) * 0.5, len(covered[side]) * 0.5))
         need(len(covered_legs[side]) * 0.5 <= 12.0, "lidar shadow of the %s leg is %.1f deg" % (name, len(covered_legs[side]) * 0.5))
-    print("   (the feet sit 25-42 deg below the lidar, so their extra shadow falls on the floor 1.4-2.7 m out to")
-    print("   each side; the arms, which this check doesn't include, already block part of that)")
 
     print("== mass and balance (printed solid in PETG; infill makes it lighter)")
     total, mom = 0.0, np.zeros(3)

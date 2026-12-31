@@ -1,4 +1,4 @@
-"""Close-ups of the arch's details: the hidden cable channel and the hand-turned ring screws.
+"""Close-ups of the arch's details: the hidden cable channel and the ring screws.
 
     python render_details.py <helmet_ring_mount folder> <g1mesh folder>
 """
@@ -12,12 +12,11 @@ import numpy as np
 import trimesh
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from render_feet import GREY, PURPLE, STEEL, cyl, raster  # noqa: E402
+from render_feet import GREY, PURPLE, STEEL, cyl, raster, ring_screw, robot_mesh  # noqa: E402
 
 HERE, MESH = Path(sys.argv[1]), Path(sys.argv[2])
 sys.path.insert(0, str(HERE))
 import helmet_arch as ha  # noqa: E402
-import trial_feet as tf  # noqa: E402
 
 BLACK = np.array([0.16, 0.16, 0.18])
 CABLE = np.array([0.10, 0.10, 0.11])
@@ -50,25 +49,16 @@ def main():
     crown = trimesh.load(HERE / "helmet_crown_robot_frame.stl")
     feet = [trimesh.load(HERE / ("helmet_foot_%s_robot_frame.stl" % n)) for n in ("left", "right")]
     brio = trimesh.load(HERE / "helmet_brio_robot_frame.stl")
-    torso = trimesh.load(MESH / "torso_link_23dof_rev_1_0.STL"); torso.apply_scale(1000)
-    head = trimesh.load(MESH / "head_link.STL"); head.apply_scale(1000); head.apply_translation([3.9635, 0, -44.0])
-    robot = trimesh.util.concatenate([torso, head])
-    c = robot.triangles_center
-    robot = trimesh.Trimesh(robot.vertices, robot.faces[c[:, 2] > 255], process=True)
-    screws = []
-    for side in (1, -1):
-        out = side * (tf.RING_Y[side] + tf.SLOT_W / 2 + tf.CHEEK_OUT_T)
-        screws.append(cyl([tf.RING_X, out, tf.PIN_Z], [tf.RING_X, out - side * 25.0, tf.PIN_Z], 2.5))
-        screws.append(cyl([tf.RING_X, out, tf.PIN_Z], [tf.RING_X, out + side * 9.0, tf.PIN_Z], 8.0, sections=24))
-    screws = trimesh.util.concatenate(screws)
+    robot = robot_mesh()
+    screws = trimesh.util.concatenate([ring_screw(side, 20.0, 8.5, 5.0) for side in (1, -1)])
     arch = [(crown, PURPLE)] + [(f, PURPLE) for f in feet] + [(brio, BLACK), (screws, STEEL)]
     fig, axs = plt.subplots(1, 2, figsize=(15, 7.5), gridspec_kw={"width_ratios": [1.2, 1]})
     view = [0.78, -0.45, -0.32]
     axs[0].imshow(raster(arch + [(tube(cable_path()), CABLE), (robot, GREY)], view, [0, 0, 1], 0.22,
-                         ([-60, -90, 300], [40, 95, 545])))
+                         ([-60, -90, 256], [40, 95, 545])))
     axs[0].set_title("From behind: the cable runs hidden in the back of the left leg", fontsize=12)
-    axs[1].imshow(raster(arch + [(robot, GREY)], [0.1, -1, -0.2], [0, 0, 1], 0.12, ([-30, 60, 325], [30, 100, 400])))
-    axs[1].set_title("Left foot: the thumb screw turns by hand", fontsize=12)
+    axs[1].imshow(raster(arch + [(robot, GREY)], [0.1, -1, -0.2], [0, 0, 1], 0.12, ([-30, 60, 281], [30, 100, 371])))
+    axs[1].set_title("Left foot: the M5 screw, clear of the shoulder below", fontsize=12)
     for ax in axs:
         ax.axis("off")
     plt.tight_layout(); plt.savefig(HERE / "preview_arch_details.png", dpi=80, facecolor="white"); plt.close()

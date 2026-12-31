@@ -1,38 +1,49 @@
-== feet and rings (as check_trial_feet)
-   left  foot: ring 1.19 mm, shoulder shell 2.20 mm
-         nut       ring 3.47, shoulder 2.92
-         thumb screw ring 1.42, shoulder 3.46
-         thumb head ring 7.54, shoulder 3.56
-   right foot: ring 1.46 mm, shoulder shell 3.02 mm
-         nut       ring 4.18, shoulder 3.80
-         thumb screw ring 1.49, shoulder 4.42
-         thumb head ring 7.61, shoulder 4.26
+== feet and rings (as check_trial_feet); ring top 311.9, head top 486.6: 174.7 mm apart
+   left  foot: ring 1.19 mm, shoulder shell 2.04 mm, neck collar 2.07 mm
+         bolt        ring 1.42, shoulder 6.31, collar 3.58
+         bolt head   ring 10.87, shoulder 7.86, collar 9.17
+         nut         ring 3.02, shoulder 6.20, collar 5.25
+   right foot: ring 1.46 mm, shoulder shell 2.74 mm, neck collar 2.91 mm
+         bolt        ring 1.49, shoulder 7.16, collar 4.35
+         bolt head   ring 10.30, shoulder 8.55, collar 11.07
+         nut         ring 2.38, shoulder 6.19, collar 5.99
 == head
-   crown outside the camera block: 9.03 mm from the head (closest at x 0 y 24 z 492)
-   camera block sides: 2.77 mm from the head
-   saddle underside to head (3 mm foam goes here): min 2.58, median 2.82, 90% 2.98, max 9.97 mm; 1459 mm2 of it within 4 mm
-   left foot to the head 15.31 mm
-   right foot to the head 17.20 mm
-   Brio and plug to the head 24.74 mm
+   crown outside the camera block: 8.90 mm from the head (closest at x 5 y 24 z 492)
+   camera block sides: 2.68 mm from the head
+   saddle underside to head (3 mm foam goes here): min 2.58, median 2.84, 90% 3.01, max 9.95 mm; 1420 mm2 of it within 4 mm
+   left foot to the head above the collar 34.90 mm
+   right foot to the head above the collar 36.40 mm
+   Brio and plug to the head 24.60 mm
+== swinging front to back about the ring screws
+   forward : foam squeezed by 3 deg (camera 12 mm) +0.3 mm, 6 deg (camera 24 mm) +0.1 mm, 10 deg (camera 39 mm) -0.8 mm
+   backward: foam squeezed by 3 deg (camera 12 mm) +1.0 mm, 6 deg (camera 24 mm) +1.6 mm, 10 deg (camera 39 mm) +1.7 mm
+   (the head's shape hardly stops it: only the foam's grip does, see the README's cautions)
+== shoulders turning (forearms and hands not included)
+   left  shoulder, any pitch: foot 8.9 mm (pitch 40); screw head 7.8 mm (pitch 40); crown 46.8 mm (pitch -150)
+         (a thumb screw with a 20 x 11.5 mm head: 0.7 mm at pitch 40, so don't use one)
+         upper arm up to shoulder height (pitch within 90 deg, any roll): at least 16 mm
+         upper arm raised higher: can come within 10 mm of the arch from pitch 130 deg on
+   right shoulder, any pitch: foot 6.5 mm (pitch 40); screw head 6.9 mm (pitch 40); crown 45.2 mm (pitch -150)
+         (a thumb screw with a 20 x 11.5 mm head: 0.1 mm at pitch 140, so don't use one)
+         upper arm up to shoulder height (pitch within 90 deg, any roll): at least 14 mm
+         upper arm raised higher: can come within 10 mm of the arch from pitch 130 deg on
 == Brio view (66 x 52 deg, tilted 10 deg up)
-   lens at x 21.5 z 529.0: 1365 mm above the floor; 0 of 1575 view rays blocked
+   lens at x 25.5 z 529.0: 1365 mm above the floor; 0 of 1575 view rays blocked
    view edges: 16 deg below to 36 deg above level
 == head depth camera's view of the talk spot
-   1275 sight lines, 0 blocked; the arch is never in front of the depth camera (closest 73 mm from a line)
+   1275 sight lines, 0 blocked; the arch is never in front of the depth camera (closest 70 mm from a line)
 == head lidar (MID-360, mounted upside down and pitched 2.9 deg: sees -7..+52 deg in its own frame)
-   left  side: the leg casts 10.0 deg of new shadow; with the foot, 32.5 deg
-   right side: the leg casts 9.5 deg of new shadow; with the foot, 31.0 deg
-   (the feet sit 25-42 deg below the lidar, so their extra shadow falls on the floor 1.4-2.7 m out to
-   each side; the arms, which this check doesn't include, already block part of that)
+   left  side: the leg casts 10.5 deg of new shadow; with the foot, 26.0 deg
+   right side: the leg casts 10.5 deg of new shadow; with the foot, 26.0 deg
 == mass and balance (printed solid in PETG; infill makes it lighter)
-   left foot   18.1 g
-   right foot  18.1 g
-   crown       80.3 g
-   printed total 117 g, centre of mass x 5.2 y -0.7 z 444.4
-   with the Brio (about 63 g) the load on the head is about 180 g
+   left foot   18.9 g
+   right foot  18.9 g
+   crown       91.7 g
+   printed total 130 g, centre of mass x 8.7 y -0.8 z 424.5
+   with the Brio (about 63 g) the load on the head is about 193 g
 == printing (bed 256 mm)
-   helmet_crown       135 x 156 x 37 mm, watertight; faces steeper than 45 deg overhang (above 2 mm): 2163 mm2
-   helmet_foot_left   35 x 22 x 68 mm, watertight; faces steeper than 45 deg overhang (above 2 mm): 326 mm2
-   helmet_foot_right  35 x 22 x 68 mm, watertight; faces steeper than 45 deg overhang (above 2 mm): 328 mm2
+   helmet_crown       179 x 156 x 37 mm, watertight; faces steeper than 45 deg overhang (above 2 mm): 2666 mm2
+   helmet_foot_left   35 x 39 x 67 mm, watertight; faces steeper than 45 deg overhang (above 2 mm): 280 mm2
+   helmet_foot_right  35 x 39 x 67 mm, watertight; faces steeper than 45 deg overhang (above 2 mm): 281 mm2
 ALL CLEAR
 exit 0

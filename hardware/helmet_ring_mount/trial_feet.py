@@ -1,30 +1,41 @@
 """Trial feet for a head arch that hangs on the G1's two shoulder lifting rings.
 
-The full arch (later) goes from one ring, over the head, to the other ring and carries the
-Brio on top. These two small feet are only its ends: print them first, slide each one down
-over its ring, push an M5 bolt through, and check the fit before the big part is drawn.
+The full arch (helmet_arch.py) goes from one ring, over the head, to the other ring and carries
+the Brio on top. These two small feet are only its ends: print them first, slide each one down
+over its ring, turn an M5 screw through, and check the fit before the big part is printed.
 
 Coordinates are the G1 torso_link frame from unitree_ros (mm): x forward, y left, z up.
 The rings are flat steel lugs on top of each shoulder, beside the neck, with the eye facing
 sideways, so the bolt runs left-right through cheek, eye, cheek. Their shape comes from
 torso_link_23dof_rev_1_0.STL (measured by ray casting, see check_trial_feet.py): a round top
-of radius 10.9 mm around the eye centre, straight sides below it.
+of radius 10.9 mm around the eye centre, straight sides below it. The numbers below are
+measured in that file; robot_model.py says where the file sits in the torso frame.
 
 Each foot follows the ring: its slot and its outside are arches concentric with the ring's
 round top, so the wall is the same 5 mm all round. The leg stub flares out of the arch, the
-outside edges are rounded, the slot mouth is chamfered so it finds the ring, the screw head
-sits in a counterbore, and L / R and a forward arrow are engraved on the outer cheek.
+outside edges are rounded, the slot mouth is chamfered so it finds the ring, and L / R and a
+forward arrow are engraved on the outer cheek.
+
+Version 3 (31 December 2026): the black neck collar rises beside each ring, so the bottom of
+the foot slopes with it (18 degrees, 2 mm clear), and the nut sits in the outer cheek, in a
+pocket that opens into the slot. On the neck side there is no room for it.
 
     python trial_feet.py      # writes trial_foot_left/right.stl, trial_feet_plate.stl and .step
 """
+import math
 from pathlib import Path
 
 import cadquery as cq
 
+from robot_model import MESH_ORIGIN, TORSO
+
+DX, _, DZ = MESH_ORIGIN[TORSO]   # from the torso's STL file to the torso frame
+
 # ---- rings (from Unitree's model) ----
-RING_X = -0.9                # eye centre, forward of the torso origin
-EYE_Z = 345.0                # centre of the eye's round top and of the ring's outer round top
-EYE_R = 5.83                 # eye: round top of this radius, straight sides down to z 339.5
+RING_X = -0.9 + DX           # eye centre, forward of the torso origin
+EYE_Z = 345.0 + DZ           # centre of the eye's round top and of the ring's outer round top
+EYE_BOTTOM_Z = 339.5 + DZ
+EYE_R = 5.83                 # eye: round top of this radius, straight sides down to EYE_BOTTOM_Z
 RING_T = 4.2                 # plate thickness (left-right) where it is flat; the lower part
                              # is up to 6.2 mm across in the model (left 68.1-74.3, right 71.0-76.2)
 RING_HALF = 10.9             # outer radius of the round top = half-width of the straight sides
@@ -37,23 +48,26 @@ SLOT_R = RING_HALF + 1.6     # slot arch: 1.6 mm clear of the ring's edge all ro
 WALL = 5.0
 OUTER_R = SLOT_R + WALL      # outside arch, concentric with the slot
 FOOT_LEN = 2 * OUTER_R
-CHEEK_OUT_T = 6.0
-CHEEK_IN_T = 7.0             # nut pocket 5.5 deep + 1.5 mm wall to the slot
-BOTTOM_Z = 341.2             # >= 2 mm above the shoulder shell under the cheeks
-PIN_Z = 347.0                # M5 bolt 2 mm above the eye centre: 1.3 mm clear of the eye's round top;
-                             # high enough that the nut pocket stays above the cheek bottom
+CHEEK_OUT_T = 8.5            # nut pocket 5.5 deep + 3 mm under the screw's head
+CHEEK_IN_T = 4.0             # neck side: only guides the ring and holds the screw's end
+BOTTOM_Z = EYE_Z - 4.2       # the bottom at the middle of the ring; it falls outwards ...
+BOTTOM_SLOPE = 0.32          # ... by this much per mm, as the collar and the shoulder do
+BOTTOM_TILT = math.degrees(math.atan(BOTTOM_SLOPE))   # the foot prints standing on it
+PIN_Z = EYE_Z + 2.0          # M5 bolt 2 mm above the eye centre: 1.3 mm clear of the eye's round top
 PIN_HOLE = 5.5               # M5 clearance
-CB_D, CB_DEPTH = 10.6, 3.0   # counterbore for the M5 head (8.5 mm) on a 10 mm washer
-BOLT_SEAT = CB_DEPTH - 1.0   # screw head's underside below the outer face (1 mm washer)
 NUT_AF, NUT_DEPTH = 8.2, 5.5  # pocket for a DIN 985 M5 nylon-insert nut (8 mm across flats, 5 mm tall)
-EDGE_CHAMFER = 1.0           # inner cheek's bottom edge: the shell rises towards the neck there
 EDGE_R = 1.2                 # rounding on the outside edges
 LEAD_IN = 0.8                # chamfer on the slot mouth
 LEG_W, LEG_D = 12.0, 11.0    # leg stub: front-back (sets the lidar shadow) and left-right
 LEG_R = 3.5                  # its corner radius
 NECK_Z = EYE_Z + OUTER_R + 9.0  # where the flare has narrowed to the leg
-LEG_TOP = 400.0              # up to the lidar band, to judge clearance
+LEG_TOP = EYE_Z + 55.0       # high enough to judge the clearance to the head
 ENGRAVE = 0.6
+
+
+def bottom_z(side, y):
+    """Height of the foot's sloped bottom at this y."""
+    return BOTTOM_Z - BOTTOM_SLOPE * (side * y - RING_Y[side])
 
 
 def rounded_rect(w, h, r):
@@ -68,6 +82,8 @@ def foot(side: int) -> cq.Workplane:
     y0, y1 = sorted((in_face, out_face))
     ymid = (y0 + y1) / 2
 
+    low = BOTTOM_Z - 15.0     # everything is drawn down to here, then cut along the sloped bottom
+
     def arch(r, z_bottom):
         """U shape in the x-z plane: straight sides from z_bottom up to the eye centre, round top."""
         return (
@@ -77,8 +93,8 @@ def foot(side: int) -> cq.Workplane:
             .lineTo(RING_X + r, z_bottom).close()
         )
 
-    body = arch(OUTER_R, BOTTOM_Z).extrude((y1 - y0) / 2, both=True).translate((0, ymid, 0))
-    rim = [e for e in body.faces(">Y or <Y").edges().vals() if e.Center().z > BOTTOM_Z + 0.5]
+    body = arch(OUTER_R, low).extrude((y1 - y0) / 2, both=True).translate((0, ymid, 0))
+    rim = [e for e in body.faces(">Y or <Y").edges().vals() if e.Center().z > low + 0.5]
     body = body.newObject(rim).fillet(EDGE_R)
 
     # leg stub, flaring out of the top of the arch
@@ -99,37 +115,31 @@ def foot(side: int) -> cq.Workplane:
     )
     body = body.union(flare).union(leg)
 
-    slot = arch(SLOT_R, BOTTOM_Z - 1).extrude(SLOT_W / 2, both=True).translate((0, yc, 0))
+    slot = arch(SLOT_R, low - 1).extrude(SLOT_W / 2, both=True).translate((0, yc, 0))
     body = body.cut(slot)
+    ya, yb = yc - 40.0, yc + 40.0
+    under = (
+        cq.Workplane("YZ", origin=(RING_X, 0, 0))
+        .polyline([(ya, bottom_z(side, ya)), (yb, bottom_z(side, yb)), (yb, low - 30), (ya, low - 30)]).close()
+        .extrude(FOOT_LEN, both=True)
+    )
+    body = body.cut(under)
     mouth = [e for e in body.edges().vals()
-             if abs(e.Center().z - BOTTOM_Z) < 0.01 and abs(abs(e.Center().y - yc) - SLOT_W / 2) < 0.01]
+             if abs(abs(e.Center().y - yc) - SLOT_W / 2) < 0.01
+             and abs(e.Center().z - bottom_z(side, e.Center().y)) < 0.01]
     body = body.newObject(mouth).chamfer(LEAD_IN)
 
     pin = cq.Workplane("XZ", origin=(RING_X, 0, PIN_Z)).circle(PIN_HOLE / 2).extrude(200, both=True)
     body = body.cut(pin)
-    cb = (
-        cq.Workplane("XZ", origin=(RING_X, 0, PIN_Z)).circle(CB_D / 2)
-        .extrude((CB_DEPTH + 1) / 2, both=True)
-        .translate((0, out_face - side * (CB_DEPTH - 1) / 2, 0))
-    )
-    body = body.cut(cb)
-    # hex pocket on the neck side, a corner pointing up so it prints without support
-    depth = NUT_DEPTH + 1.0   # 1 mm outside the face so the pocket opens cleanly
+    # hex pocket in the outer cheek, open into the slot; a corner points up so it prints without support
+    slot_face = yc + side * SLOT_W / 2
     nut = (
         cq.Workplane("XZ", origin=(RING_X, 0, PIN_Z))
         .transformed(rotate=(0, 0, 30)).polygon(6, NUT_AF / 0.8660254)
-        .extrude(depth / 2, both=True)
-        .translate((0, in_face + side * (NUT_DEPTH - 1.0) / 2, 0))
+        .extrude((NUT_DEPTH + 1.0) / 2, both=True)   # 1 mm into the slot so the pocket opens cleanly
+        .translate((0, slot_face + side * (NUT_DEPTH - 1.0) / 2, 0))
     )
     body = body.cut(nut)
-    c = EDGE_CHAMFER
-    corner = (
-        cq.Workplane("YZ", origin=(RING_X, 0, 0))
-        .polyline([(in_face - side, BOTTOM_Z + c + 1), (in_face + side * (c + 1), BOTTOM_Z - 1),
-                   (in_face - side, BOTTOM_Z - 1)]).close()
-        .extrude(FOOT_LEN, both=True)
-    )
-    body = body.cut(corner)
 
     # engravings on the outer cheek: a forward arrow above the screw, L or R in front of it
     ax, az = RING_X, EYE_Z + 10.5
@@ -140,7 +150,7 @@ def foot(side: int) -> cq.Workplane:
         .extrude(ENGRAVE, both=True).translate((0, out_face, 0))
     )
     body = body.cut(arrow)
-    face = cq.Plane(origin=(RING_X + 11.2, out_face, BOTTOM_Z + 6.2),
+    face = cq.Plane(origin=(RING_X + 11.2, out_face, EYE_Z - 3.0),
                     xDir=(-side, 0, 0), normal=(0, side, 0))   # reads the right way from outside
     letter = cq.Workplane(face).text("L" if side > 0 else "R", 6.5, -ENGRAVE, combine=False,
                                      halign="center", valign="center", kind="bold")
@@ -149,12 +159,18 @@ def foot(side: int) -> cq.Workplane:
     return body
 
 
+def to_print(part, side):
+    """The foot standing on its sloped bottom, at the middle of the bed."""
+    p = part.translate((0, -side * RING_Y[side], -BOTTOM_Z)).rotate((0, 0, 0), (1, 0, 0), side * BOTTOM_TILT)
+    bb = p.val().BoundingBox()
+    return p.translate((0, -(bb.ymin + bb.ymax) / 2, -bb.zmin))
+
+
 def plate(left: cq.Workplane, right: cq.Workplane) -> cq.Workplane:
-    """Both feet standing on the bed as they sit on the robot, 20 mm apart."""
-    l = left.translate((0, -RING_Y[1], -BOTTOM_Z))
-    r = right.translate((0, RING_Y[-1], -BOTTOM_Z))
-    gap = (l.val().BoundingBox().ymin - r.val().BoundingBox().ymax) - 20.0
-    return l.translate((0, -gap / 2, 0)).union(r.translate((0, gap / 2, 0)))
+    """Both feet standing on the bed, 20 mm apart."""
+    l, r = to_print(left, 1), to_print(right, -1)
+    lb, rb = l.val().BoundingBox(), r.val().BoundingBox()
+    return l.translate((0, 10.0 - lb.ymin, 0)).union(r.translate((0, -10.0 - rb.ymax, 0)))
 
 
 if __name__ == "__main__":

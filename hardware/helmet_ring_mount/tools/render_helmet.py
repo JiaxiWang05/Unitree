@@ -12,7 +12,7 @@ import numpy as np
 import trimesh
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from render_feet import GREY, PURPLE, STEEL, cyl, raster  # noqa: E402
+from render_feet import GREY, PURPLE, STEEL, raster, ring_screw, robot_mesh  # noqa: E402
 
 HERE, MESH = Path(sys.argv[1]), Path(sys.argv[2])
 QUICK = len(sys.argv) > 3
@@ -21,20 +21,12 @@ RES = 0.45 if QUICK else 0.25
 
 
 def main():
-    torso = trimesh.load(MESH / "torso_link_23dof_rev_1_0.STL"); torso.apply_scale(1000)
-    head = trimesh.load(MESH / "head_link.STL"); head.apply_scale(1000); head.apply_translation([3.9635, 0, -44.0])
-    robot = trimesh.util.concatenate([torso, head])
-    c = robot.triangles_center
-    robot = trimesh.Trimesh(robot.vertices, robot.faces[c[:, 2] > 250], process=True)
+    robot = robot_mesh()
     parts = [trimesh.load(HERE / (n + "_robot_frame.stl")) for n in ("helmet_foot_left", "helmet_foot_right", "helmet_crown")]
     brio = trimesh.load(HERE / "helmet_brio_robot_frame.stl")
-    bolts = []
-    for side, yc in ((1, 71.2), (-1, 73.6)):
-        out_face = side * (yc + 8.5 / 2 + 6.0)
-        y = lambda d: out_face - side * d  # noqa: E731
-        bolts += [cyl([-0.9, y(2.0), 347.0], [-0.9, y(22.0), 347.0], 2.5), cyl([-0.9, y(2.0), 347.0], [-0.9, y(-3.0), 347.0], 4.25)]
+    bolts = [ring_screw(side, 20.0, 8.5, 5.0) for side in (1, -1)]   # M5 x 20 socket cap screws
     items = [(robot, GREY)] + [(p, PURPLE) for p in parts] + [(brio, BLACK)] + [(b, STEEL) for b in bolts]
-    box = ([-90, -120, 300], [110, 120, 565])
+    box = ([-90, -120, 256], [110, 120, 565])
     fig, axs = plt.subplots(1, 3, figsize=(18, 7))
     for ax, (title, view) in zip(axs, (("From behind", [1, 0, -0.12]), ("From the left side", [0.05, -1, -0.15]),
                                        ("From the front, a little above", [-1, 0.45, -0.35]))):
@@ -43,7 +35,7 @@ def main():
 
     crown = trimesh.load(HERE / "helmet_crown.stl")
     fl, fr = trimesh.load(HERE / "helmet_foot_left.stl"), trimesh.load(HERE / "helmet_foot_right.stl")
-    fl.apply_translation([0, 95, 0]); fr.apply_translation([0, 125, 0])
+    fl.apply_translation([0, 95, 0]); fr.apply_translation([0, 150, 0])
     fig, axs = plt.subplots(1, 2, figsize=(16, 6.5))
     for ax, (title, items_, view) in zip(axs, (
             ("Crown, printed lying on its flat back", [(crown, PURPLE)], [-0.35, 0.25, -1]),

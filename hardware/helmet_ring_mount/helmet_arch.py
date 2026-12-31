@@ -2,22 +2,27 @@
 
 Three printed pieces, bolted together:
 
-* two feet (left, right): the trial feet from trial_feet.py, with the leg stub cut at
-  z 385 and replaced by the front half of a lap joint up to z 409;
+* two feet (left, right): the trial feet from trial_feet.py, with the leg stub cut 40 mm above
+  the ring's eye (z 341) and replaced by the front half of a lap joint up to z 365;
 * the crown: both legs from the lap joint up, the arch over the head, and the camera block
-  on top. Its whole back is one flat plane (x = -6.9), so it prints lying on its back with no
+  on top. Its whole back is one flat plane (x = -2.9), so it prints lying on its back with no
   supports, and it fits a 256 mm bed.
 
 Each lap joint takes 2 M3 x 12 socket cap screws (heads on the back) into M3 nuts in hex
-pockets on the front of the foot's half. The feet hang on the rings with M5 x 25 knurled thumb
-screws (DIN 464) into the DIN 985 nuts in the feet's pockets, so the arch comes off by hand
-before the robot is hoisted by its rings. The arch's weight rests on the head top through a
+pockets on the front of the foot's half. The feet hang on the rings with M5 x 20 socket
+cap screws into the DIN 985 nuts in the feet's outer cheeks. The arch comes off before the robot
+is hoisted by its rings. (The M5 x 25 thumb screws of version 2 have a 20 x 11.5 mm head, which
+the turning shoulder touches.) The arch's weight rests on the head top through a
 saddle under the camera block, lined with 3 mm EVA foam; the ring screws only keep it from
 lifting or tipping.
 
 Version 2 takes three ideas from Unitree's own head camera mount (xr_teleoperate): a slot that
 hides the cable (here a channel in the back of each leg, closed by the cable ties), rounded,
 lighter parts, and few, standard screws that come out without tools.
+
+Version 3 (31 December 2026) puts the rings where Unitree's URDF has them (robot_model.py): 44 mm
+lower beside the head than versions 1 and 2 assumed. The legs are 44 mm longer; the camera, the
+saddle and the top of the arch stay where they were on the head. Don't print an older crown.
 
 Camera: Brio 4K with its clip removed, tilted 10 degrees up, between front and back lips,
 held from below by a 1/4"-20 x 5/8" screw with one M6 washer (4.0 mm into the camera, as on
@@ -49,8 +54,8 @@ HALF_X = tf.LEG_W / 2        # 12 mm front-back: the lidar's shadow is this wide
 T = tf.LEG_D                 # 11 mm across the arch
 EDGE_R = tf.LEG_R            # same rounded section as the feet's leg stubs
 BACK_X = XA - HALF_X         # the crown's flat back, its print bed
-LAP_Z0, LAP_Z1 = 385.0, 409.0  # lap joint between foot and crown
-M3_Z = (391.0, 403.0)
+LAP_Z0, LAP_Z1 = tf.EYE_Z + 40.0, tf.EYE_Z + 64.0   # lap joint between foot and crown (z 341-365)
+M3_Z = (LAP_Z0 + 6.0, LAP_Z0 + 18.0)
 M3_HOLE, M3_NUT_AF, M3_NUT_DEPTH = 3.4, 5.7, 3.0
 Z0 = 420.0                   # legs straight up to here, then the arch
 ARCH_TOP = 499.0             # arch centreline over the middle of the head
@@ -63,14 +68,14 @@ FOAM = 3.0                               # adhesive EVA foam between saddle and 
 
 # ---- camera block ----
 TILT = 10.0                  # camera looks up this much
-CAM_X = 10.5                 # camera underside centre: far enough forward that the back lip clears BACK_X
+CAM_X = BACK_X + 17.5        # camera underside centre: far enough forward that the back lip clears BACK_X
 LENS_Z = 529.0               # lens height in the torso frame -> 836 + 529 = 1365 mm above the floor
 BLOCK_W = 46.0               # seat width, inside the flat middle of the camera's underside
 LIP_GAP = CAM_D + 1.0
 FRONT_X = None               # set below from the lip
 TIE_W, TIE_H = 3.0, 4.0      # cable-tie tunnels (fits 2.5-3.6 mm ties)
 CH_W, CH_D = 5.0, 4.5        # cable channel in the back of each leg: width across the leg, depth
-CH_Z0 = 413.0                # channel starts above the lap joint; the cable leaves it here
+CH_Z0 = LAP_Z1 + 4.0         # channel starts above the lap joint; the cable leaves it here
 SPOT_DEPTH = 30.0            # spot face pocket reaches this far below the seat: through the saddle
 
 s, c = math.sin(math.radians(TILT)), math.cos(math.radians(TILT))
@@ -100,7 +105,8 @@ def centreline(side, n=120):
     """Points (y, z) from the leg at z LAP_Z1 up to the top of the arch, for one side."""
     a = tf.RING_Y[side]
     b = ARCH_TOP - Z0
-    pts = [(side * a, LAP_Z1), (side * a, Z0)]
+    k = round((Z0 - LAP_Z1) / 2.0)      # a point every 2 mm keeps the splines straight on the straight part
+    pts = [(side * a, LAP_Z1 + (Z0 - LAP_Z1) * i / k) for i in range(k + 1)]
     for i in range(1, n + 1):
         phi = (math.pi / 2) * i / n
         yy = a * math.cos(phi) ** (2 / ARCH_N)
@@ -194,7 +200,8 @@ def foot(side):
 def head_top(extra):
     """The fitted head-top ellipsoid grown by `extra` mm."""
     ax, ay, az = (a + extra for a in HEAD_AXES)
-    sph = cq.Solid.makeSphere(1.0, angleDegrees1=-90, angleDegrees2=90)
+    # its poles point left and right: a pole on the saddle would leave a hole in the mesh
+    sph = cq.Solid.makeSphere(1.0, cq.Vector(0, 0, 0), cq.Vector(0, 1, 0), -90, 90)
     m = cq.Matrix([[ax, 0, 0, HEAD_TOP[0]], [0, ay, 0, HEAD_TOP[1]], [0, 0, az, HEAD_TOP[2]]])
     return cq.Workplane("XY").add(sph.transformGeometry(m))
 
@@ -240,7 +247,7 @@ def cable_channel(side):
     return band.extrude(CH_D + 1.0).translate((BACK_X - 1.0, 0, 0))
 
 
-def leg_ties(side=1, heights=(422.0, 455.0, 480.0)):
+def leg_ties(side=1, heights=(384.0, 432.0, 480.0)):
     """Cable-tie tunnels across one leg, just in front of its cable channel: a tie through one
     wraps round the back of the leg and holds the cable in the channel."""
     path = centreline(side)
@@ -293,12 +300,14 @@ if __name__ == "__main__":
     cam, plug = camera()
     cq.exporters.export(cam.union(plug), str(HERE / "helmet_brio_robot_frame.stl"), tolerance=0.1, angularTolerance=0.2)
     # print orientation
+    prints = {}
     for side, name in ((1, "helmet_foot_left"), (-1, "helmet_foot_right")):
-        p = pieces[name].translate((0, -side * tf.RING_Y[side], -tf.BOTTOM_Z))
+        p = tf.to_print(pieces[name], side)
+        prints[name] = p
         cq.exporters.export(p, str(HERE / (name + ".stl")), tolerance=0.03, angularTolerance=0.1)
     pc = to_print_crown(pieces["helmet_crown"])
     bb = pc.val().BoundingBox()
-    pc = pc.translate((-(bb.xmin + bb.xmax) / 2, -(bb.ymin + bb.ymax) / 2, -bb.zmin))
+    pc = prints["helmet_crown"] = pc.translate((-(bb.xmin + bb.xmax) / 2, -(bb.ymin + bb.ymax) / 2, -bb.zmin))
     cq.exporters.export(pc, str(HERE / "helmet_crown.stl"), tolerance=0.03, angularTolerance=0.1)
     asm = cq.Assembly()
     for name, part in pieces.items():
@@ -308,7 +317,7 @@ if __name__ == "__main__":
     for name, part in pieces.items():
         v = part.val().Volume() / 1000
         total += v
-        bbp = (pc if name == "helmet_crown" else part).val().BoundingBox()
+        bbp = prints[name].val().BoundingBox()
         print("%-18s %6.1f cm3  %5.1f g PETG solid   print box %.1f x %.1f x %.1f mm" % (
             name, v, v * 1.27, bbp.xlen, bbp.ylen, bbp.zlen))
     lx, ly, lz = lens()
