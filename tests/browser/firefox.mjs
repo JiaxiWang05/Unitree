@@ -10,4 +10,6 @@ export async function open(url,{driver="geckodriver",port=4444,size=[1440,900]})
  await js("window.wrong=[];addEventListener('error',e=>wrong.push(e.message));addEventListener('unhandledrejection',e=>wrong.push(String(e.reason)));1");
  const errors=[],until=async(e,s=15)=>{for(let i=0;i<s*5;i++){if(await js(e))return true;await new Promise(r=>setTimeout(r,200))}throw Error("never: "+e+"\n"+await js("document.body.innerText"))};
  const shot=async f=>{fs.writeFileSync(f,Buffer.from(await call("GET",me+"/screenshot"),"base64"));errors.splice(0,errors.length,...await js("window.wrong||[]"))};
- return {js,until,shot,errors,close:async()=>{await call("DELETE",me).catch(()=>0);p.kill()}}}
+ const mouse=(x,y,n=1)=>call("POST",me+"/actions",{actions:[{type:"pointer",id:"m",parameters:{pointerType:"mouse"},actions:[{type:"pointerMove",x:Math.round(x),y:Math.round(y),duration:0},...Array.from({length:n},(_,i)=>[...(i?[{type:"pause",duration:300}]:[]),{type:"pointerDown",button:0},{type:"pointerUp",button:0}]).flat()]}]});
+ const resize=(width,height)=>call("POST",me+"/window/rect",{width,height});
+ return {js,until,shot,errors,mouse,resize,close:async()=>{await call("DELETE",me).catch(()=>0);p.kill()}}}

@@ -10,4 +10,6 @@ export async function open(url,{chrome,port=9333,profile,size=[1440,900]}){
  const js=async e=>{const r=await c("Runtime.evaluate",{expression:e,awaitPromise:true,returnByValue:true});if(r.result.exceptionDetails)throw Error(e+": "+JSON.stringify(r.result.exceptionDetails.exception?.description));return r.result.result.value};
  const until=async(e,s=15)=>{for(let i=0;i<s*5;i++){if(await js(e))return true;await new Promise(r=>setTimeout(r,200))}throw Error("never: "+e+"\n"+await js("document.body.innerText"))};
  const shot=async f=>fs.writeFileSync(f,Buffer.from((await c("Page.captureScreenshot",{format:"png"})).result.data,"base64"));
- return {js,until,shot,errors,close:()=>{w.close();p.kill()}}}
+ const mouse=async(x,y,n=1)=>{await c("Input.dispatchMouseEvent",{type:"mouseMoved",x,y});for(let i=1;i<=n;i++){if(i>1)await new Promise(r=>setTimeout(r,300));for(const type of ["mousePressed","mouseReleased"])await c("Input.dispatchMouseEvent",{type,x,y,button:"left",clickCount:i})}};
+ const resize=(width,height)=>c("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+ return {js,until,shot,errors,mouse,resize,close:()=>{w.close();p.kill()}}}

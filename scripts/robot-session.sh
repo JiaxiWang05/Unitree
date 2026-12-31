@@ -262,7 +262,7 @@ calibrate() { RUN '.venv/bin/python -m greeter.robot.calibrate --stand-at 1 2 3'
 look() { # AT = how far away it thinks the nearest person is, in metres (median of 6 s; empty: it sees nobody). VIEW = does the camera look at the right height
   now "Stand 1.5 m (two big steps) in front of the robot and look at it"
   sleep 4
-  local near; near=$(RUN '.venv/bin/python -m greeter.robot.calibrate --seconds 7' | tr -d '\r' | tee /dev/stderr | awk '/ fps /{n=1; next} n && /dist/{n=0; print}')
+  local near; near=$(RUN '.venv/bin/python -m greeter.robot.calibrate --seconds 7' | tee /dev/stderr | tr -d '\r' | awk '/ fps /{n=1; next} n && /dist/{n=0; print}')
   AT=$(awk '{for (i = 1; i < NF; i++) if ($i == "dist" && $(i+1) ~ /^[0-9.]+$/) print $(i+1)}' <<<"$near" | sort -n | awk '{a[NR] = $1} END {if (NR) print a[int((NR + 1) / 2)]}')
   VIEW=$(awk '{for (i = 1; i < NF; i++) if ($i == "view") print $(i+1)}' <<<"$near" | sort | uniq -c | sort -rn | awk 'NR == 1 {print $2}')
 }
@@ -294,12 +294,11 @@ fi
 
 if [[ $POINT == 0 ]]; then # ---- steps 7 to 9: --point leaves them out
 step "7. Walking version on the gantry: remote buttons and walk detection (--roam)"
-echo "Robot ON THE GANTRY. This checks that the SELECT chords do nothing to the robot itself and"
-echo "that the greeter sees them, then that stepping is detected. L2 + B at any time to damp."
+echo "The robot must hang on the gantry. L2 + B on the remote at any time to damp it."
+echo "When it runs: press SELECT + UP, SELECT + DOWN, SELECT + LEFT, SELECT + LEFT, a few seconds apart, and watch that the robot itself does nothing."
+echo "Then push a stick briefly, or let it step in place, and stand still for 5 seconds. Then Ctrl-C (on the page: End this step)."
 if ask "Is the robot on the gantry? Run the walking test now (about 3 minutes)?"; then
-  echo "When it is running: 1) press SELECT+UP, SELECT+DOWN, SELECT+LEFT, SELECT+LEFT, a few seconds apart,"
-  echo "watching the robot; 2) push a stick briefly (in standing mode, or let it step in place on the"
-  echo "gantry if that is how you normally test walking); 3) stand still 5 s. Then Ctrl-C."
+  now "SELECT + UP, DOWN, LEFT, LEFT. Then push a stick. Then 5 seconds still"
   START=$(wc -l <"$LOG")
   RUN '.venv/bin/python -m greeter --scripted --roam'
   for a in invite end pause; do
@@ -316,6 +315,7 @@ fi
 
 step "8. Standing visitors (chair moved away, Ctrl-C when done)"
 if ask "Run the live test now? Walk up from 3 m standing and facing; then walk past side-on; then start a chat and walk away"; then
+  now "Walk up from 3 m and face it. Then walk past it. Then chat and walk away"
   RUN '.venv/bin/python -m greeter --scripted'
   ask "Standing and facing at about 1.5-2 m: did it invite you?" && note "standing visitor: INVITED" || note "standing visitor: NOT invited (tilt the Brio up a little, check a snapshot, run again)"
   ask "Walking past side-on: did it leave you alone?" && note "walk past: no invitation (good)" || note "walk past: INVITED (should not)"
@@ -327,8 +327,8 @@ fi
 
 step "9. Detection trials for the paper (A1): about 15 minutes, 2 people"
 echo "One person walks, one runs this laptop. Floor tape: marks at 1, 2, 3 m in front of the robot."
-echo "The greeter runs in the background and records a demo video; for each trial you press Enter"
-echo "at the start and at the end and say whether it invited. Results: ~/g1-session-logs/trials-*.csv"
+echo "For each trial: click when the walker starts and when it is over, then say whether it invited the walker."
+echo "(It also records a demo video. Results: ~/g1-session-logs/trials-*.csv)"
 if ask "Run the trials now?"; then
   read -r -p "Trials per type (Enter = 5): " N </dev/tty; N=${N:-5}
   T=$(date +%Y%m%d-%H%M)

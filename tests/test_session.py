@@ -53,7 +53,8 @@ elif a[1] == "greeter.robot.calibrate" and "--stand-at" not in a:
         seen.write_text(" ".join(views[1:]))
     for t in range(1, 7):
         print("  %%d.0 s  30 fps  2 people\n  track 1    green    0%%%% (no)  dist %%s m  facing yes  2.0s  speed 0.00 m/s  view %%-9s  " %% (t, os.environ["SEEN_AT"], views[0]))
-        print("  track 2    green    0%%%% (no)  dist   ?    facing n/a  0.0s  speed 0.00 m/s  view no-face    ")
+        print("  track 2    green    0%%%% (no)  dist   ?    facing n/a  0.0s  speed 0.00 m/s  view no-face    ", flush=True)
+        time.sleep(0.3)
 elif a[1] == "greeter.robot.calibrate":
     for mark in (1, 2, 3):
         print("\n>>> stand on the %%.1f m mark, facing the robot\n    starting in 3" %% mark, flush=True)

@@ -4,6 +4,7 @@ import http.client
 import importlib.util
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -13,6 +14,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -128,6 +130,8 @@ def test_questions_become_buttons(panel_code):
     assert q("Did you hear it? [y/n] ") == dict(kind="choice", text="Did you hear it?", options=[["Yes", "y\n"], ["No", "n\n"]])
     assert q("unitree@192.168.123.164's password: ")["kind"] == "password" and "robot" in q("[sudo] password for unitree: ")["text"]
     assert "this laptop" in q("[sudo] password for lab: ")["text"] and q("anything", secret=True)["kind"] == "password"
+    for other in ("Password for 'https://someone@github.com': ", "Enter passphrase for key '/home/lab/.ssh/id_ed25519': "):  # never ask for the robot's password here
+        assert q(other, True)["kind"] == "password" and "robot" not in q(other, True)["text"] and q(other, True)["text"] in other
     assert q("Are you sure you want to continue connecting (yes/no/[fingerprint])? ")["options"][0] == ["Yes, connect", "yes\n"]
     assert q("Enter = start all the same, l = look again: ")["options"] == [["Start all the same", "\n"], ["Look again", "l\n"]]
     assert q("R01: all ready? Press Enter to record, q to stop. ") == dict(kind="choice", text="R01: all ready?", options=[["Record", "\n"]])
@@ -273,6 +277,7 @@ def test_it_says_where_to_stand(lab, page):
     page.answer("Did you hear", "Yes")
     page.answer("stand 1.5 m", "Continue")
     page.until(lambda v: v["job"]["now"] and v["job"]["now"][0].startswith("Stand 1.5 m (two big steps)"))
+    page.until(lambda v: v["job"]["now"] and re.match("It is looking at you: [123] of 7", v["job"]["now"][1]))  # it counts while it looks, not afterwards
     page.until(lambda v: v["job"]["open"] and "POINT IS OPEN" in page.lines)
     assert page.now["job"]["now"] is None and not page.now["job"]["ends"]
     page.do(do="stop")
@@ -295,6 +300,18 @@ def test_the_marks_on_the_floor_are_shown_large(panel_code):
     assert job.now == ["Look at it", "It is looking at you: 3 of 7 seconds"]
     job.take(">>> distance: 1.5 m seen as 1.5 m (good)\r\n")
     assert job.now is None and job.notes == [["distance: 1.5 m seen as 1.5 m (good)", "ok"]]
+
+
+def test_it_never_restarts_while_a_program_runs(panel_code, monkeypatch):
+    """After an update the page starts itself again. A program started just before would be lost, and Stop with it."""
+    gone, panel = [], panel_code.Panel.__new__(panel_code.Panel)
+    monkeypatch.setattr(panel_code.os, "execv", lambda *a: gone.append(a))
+    panel.lock, panel.leaving, panel.job = threading.RLock(), False, SimpleNamespace(code=None)
+    panel.restart()
+    assert not gone and not panel.leaving
+    panel.job = None
+    panel.restart()
+    assert len(gone) == 1 and "starting again" in panel.start("point")
 
 
 @linux
@@ -363,6 +380,10 @@ def test_in_a_real_browser(lab, page, tmp_path, browser):
     if not program_ or not node or int(subprocess.run([node, "-p", "process.versions.node.split('.')[0]"], stdout=subprocess.PIPE).stdout) < 22:
         pytest.skip("needs %s and node 22" % names[0])
     (lab / "views.txt").write_text("tilt-up good")
+    tools = lab / "laptop/tools"
+    tools.mkdir(parents=True)
+    (tools / "g1-panel.json").write_text(json.dumps(dict(title="Tools", items=[dict(title="Small check", run=["bash", "a.sh"])])))
+    (tools / "a.sh").write_text('for q in First Second; do read -r -p "$q one? [y/n] " a; done\n[[ -e again ]] && { echo "It works now"; exit 0; }\ntouch again; echo "It is broken"; exit 1\n')
     out = Path(os.environ.get("PANEL_SHOTS", str(tmp_path / "shots"))) / browser
     out.mkdir(parents=True, exist_ok=True)
     r = subprocess.run([node, str(REPO / "tests/browser/panel.mjs"), "http://127.0.0.1:%d/" % page.port, program_, str(out)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, timeout=150)

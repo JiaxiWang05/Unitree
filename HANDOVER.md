@@ -31,7 +31,10 @@ notes in `notes/`. Live checklist: [`docs/TODO.md`](docs/TODO.md).
   unchanged in a hidden terminal, shows its steps and turns its questions into buttons; `panel/page.html` is the page (dark studio, the robot lights up when it is
   found, colour only for states); `panel/icons.sh` makes the icon; the live page has the same look. New questions in the script must keep the form `... [y/n] `,
   `Press Enter ...` or `x = this, y = that: `, and headings the form `step "N. ..."` (names in `TITLES`). Tests: `tests/test_panel.py`, real Chrome in
-  `tests/browser/`, and `.github/workflows/ubuntu.yml` clicks the icon on real Ubuntu 22.04 and 24.04. **Never used on the lab laptop or with the robot.**
+  `tests/browser/`, and `.github/workflows/ubuntu.yml` clicks the icon on real Ubuntu 22.04 and 24.04, in Chrome and Firefox. `>>> now: ...` in the script is shown very large (what the
+  person must do), `>>> open: ...` means that it talks now: before it, Stop ends everything at once, after it Stop saves and copies first. `robot-session.sh --copy` only
+  copies the recordings. In browser tests click with the real mouse (`click()` in `panel.mjs`), never `element.click()`: it hid a dead Start button. 473 tests on Python 3.8.
+  **Never used on the lab laptop or with the robot.**
 - **Waiting for the user's next visit to the lab: the laptop needs its GitHub key** (`bash scripts/link-github.sh`, ROBOT-DAY step 0). **Remind the user.** When they
   say "好了": (1) copy the pages in `docs/` that the personal website uses into the website's own repository under `Unitree/` (same addresses; from a fresh
   clone, never from the local folder), (2) make this repository private, (3) bring in `g1-ghost-greeting` with its history and archive the old one; ask first

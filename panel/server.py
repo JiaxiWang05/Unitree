@@ -47,8 +47,9 @@ def question(line, quiet, secret):
     """What does the program ask, and how can it be answered? line = the last line, not ended yet. -> dict or None."""
     text = line.strip()
     if secret or re.search(r"(password|passphrase)[^:]*:$", text, re.I):
-        where = ("this laptop" if re.search(r"\[sudo\]|laptop", text) and "unitree" not in text else "the robot")
-        return dict(kind="password", text="The password of " + where, detail=text)
+        words = text.rstrip(": ") or "Password"   # say whose password it is only when that is sure: the robot's must not go to GitHub
+        whose = "The password of the robot" if "unitree" in text or ROBOT in text else "The password of this laptop" if re.search(r"\[sudo\]|laptop", text) else words[0].upper() + words[1:]
+        return dict(kind="password", text=whose, detail=text)
     if re.search(r"\(yes/no(/\[fingerprint\])?\)\?$", text):
         return dict(kind="choice", text="This laptop has not met this robot before. Connect?", detail=text, options=[["Yes, connect", "yes\n"], ["No", "no\n"]])
     if text.endswith("[y/n]") or text.endswith("[y/n]:"):
@@ -81,11 +82,12 @@ class Job:
         if self.pid == 0:
             for s in (signal.SIGINT, signal.SIGQUIT, signal.SIGHUP): signal.signal(s, signal.SIG_DFL)   # the icon starts this page with these switched off; then Stop would do nothing
             os.chdir(cwd)
-            os.environ.update(G1_PANEL="1", TERM="dumb")
+            os.environ.update(G1_PANEL="1", TERM="dumb", GIT_TERMINAL_PROMPT="0")   # git says what is wrong and does not ask for a password of GitHub
             try:
                 os.execvp(cmd[0], cmd)
             finally:
                 os._exit(127)
+        os.set_inheritable(self.fd, False)   # should this page ever restart meanwhile, the program is closed and not lost
         fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 160, 0, 0))
         threading.Thread(target=self.read, daemon=True).start()
 
@@ -143,7 +145,7 @@ class Job:
             self.panel.reached(self, m[1])
         elif line.startswith(">>> open: "): self.open = True
         elif re.match(r">>> (now: |stand on the )", line):   # the second one comes from greeter/robot/calibrate.py
-            text = re.sub(r"\b(\d)\.0 m\b", r"\1 m", line[4:].replace("now: ", "", 1)); self.now = [text[0].upper() + text[1:], "Go there now"]
+            text = re.sub(r"\b(\d)\.0 m\b", r"\1 m", line[4:].replace("now: ", "", 1)); self.now = [text[0].upper() + text[1:], "Go there now" if text.lower().startswith("stand") else "Then click End this step"]
         elif self.now and re.match(r" +starting in \d$", line): self.now[1] = "%s. Then stay there for 8 seconds" % line.strip().capitalize()
         elif self.now and re.match(r" *[\d.]+ s +\d+ fps", line): self.now[1] = "It is looking at you: %.0f of 7 seconds" % float(line.split()[0])
         elif line.startswith(">>> "):
@@ -207,7 +209,7 @@ class Panel:
     def __init__(self):
         self.lock, self.news = threading.RLock(), threading.Condition()
         self.turn, self.job, self.robot, self.live, self.internet, self.newer, self.ready = 0, None, None, False, None, None, False   # newer: how many versions, None = not known
-        self.version = self.now = version(); self.settings = dict(SETTINGS); self.before, self.linked = None, linked()
+        self.version = self.now = version(); self.settings = dict(SETTINGS); self.before, self.linked, self.leaving = None, linked(), False
         STATE.mkdir(parents=True, exist_ok=True)
         try: self.settings.update({k: v for k, v in json.loads((STATE / "panel.json").read_text()).items() if k in SETTINGS})
         except (OSError, ValueError, AttributeError): pass
@@ -267,6 +269,7 @@ class Panel:
 
     def start(self, what, **more):
         with self.lock:
+            if self.leaving: return "One moment, the page is starting again"
             if self.busy(): return "Something is running already. Stop it first."
             self.before = (what, more)
             s, script = self.settings, str(REPO / "scripts/robot-session.sh"); place = "--" + s["webcam"]
@@ -293,7 +296,14 @@ class Panel:
 
     def ended(self, job):
         self.now, self.linked = version(), linked()
-        if job.kind == "update" and job.code == 0 and self.now != self.version: threading.Timer(1.5, again).start()   # the page comes back by itself
+        if job.kind == "update" and job.code == 0 and self.now != self.version: threading.Timer(1.5, self.restart).start()   # the page comes back by itself
+
+    def restart(self):
+        """The newer program of this page. Not while something runs: Stop would no longer reach it. The next Home tries again."""
+        with self.lock:
+            if self.busy() or self.leaving: return
+            self.leaving = True
+        os.execv(sys.executable, [sys.executable, str(HERE / "server.py")])
 
     def more(self):
         """Buttons of other programs on this laptop: ~/<folder>/g1-panel.json =
@@ -330,7 +340,7 @@ class Panel:
         if what == "home":
             with self.lock:
                 if not self.busy(): self.job = None; self.changed()
-                if not self.busy() and self.now != self.version: threading.Timer(.5, again).start()   # a session fetched a newer program
+                if not self.busy() and self.now != self.version: threading.Timer(.5, self.restart).start()   # a session fetched a newer program
             return None
         if what == "folder":
             (REPO / "recordings").mkdir(exist_ok=True); show(str(REPO / "recordings")); return None
@@ -362,10 +372,6 @@ def say():
     try: rows = re.search(r"\| Do this.*\n\|[-| ]+\n((?:\|.*\n)+)", (REPO / "docs/ROBOT-DAY.md").read_text(encoding="utf-8"))
     except OSError: return []
     return [[c.strip() for c in r.split("|")[1:3]] for r in rows[1].splitlines()] if rows else []
-
-
-def again():
-    os.execv(sys.executable, [sys.executable, str(HERE / "server.py")])
 
 
 def page_text(name, panel):

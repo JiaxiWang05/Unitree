@@ -366,3 +366,25 @@ A second reader went through everything since 9 December, without knowing what w
 - Other programs add a tab with `~/<folder>/g1-panel.json`.
 - Files: `panel/`, `start.sh`, `scripts/robot-session.sh`, `scripts/live-view.sh`, `greeter/robot/live.html`, `liveview.py`, `cli.py` (cameras only: Ctrl-C is a normal end), `tests/test_panel.py`, `tests/browser/`, `.github/workflows/ubuntu.yml`.
 - **Not tried on the lab laptop, with the robot, or with real cameras.**
+
+## 2026-12-31 13:35: the control page after a fresh review
+
+- Three fresh readers (looks, first day of a new person, real Ubuntu) found faults that the tests had missed. The important ones, all fixed:
+  - **Stop did nothing when the page was opened with the icon**: `nohup ... &` hands on ignored signals. The child now resets them, and the tests open the page the way the icon does.
+  - **Stop during the set-up let the robot open by itself**: the questions were answered with their defaults. Before the robot talks, Stop now ends everything (hang-up); once it talks, Stop is Ctrl-C, the session is saved and copied. A second click repeats it; after 90 s everything is ended.
+  - A wrong robot password left the page waiting. It is now said and asked again.
+  - What the person must do ("Stand on the 2 m mark, facing the robot") is shown so large that it can be read from there.
+  - `FAIL` lines of the self-test were hidden. They are shown.
+  - After a failed copy the page said that everything was saved. It now says that the recordings are still on the robot and offers "Copy them now" (`robot-session.sh --copy`).
+  - A firewall on the laptop can keep the robot's voice from the laptop's loudspeaker; one question opens it, for the robot's network only.
+- A fourth reader (code) used a real mouse and found six more, all fixed:
+  - **Most of the Start button took no clicks**: the soft light behind the robot lay on top of it. The browser tests had not noticed, because they clicked with `element.click()`. They now use a real mouse and check at three window sizes that nothing lies on a button.
+  - A double click on an answer also answered the next question. For 0.6 s after the page has changed, clicks do nothing; the top line with Stop always works.
+  - The page after a program could be that of the program before, when both had written the same number of lines.
+  - After a stop during the copying it said "Everything is saved". It says that only when the script has noted the copy.
+  - The page restarts itself after an update; a program started in that second was lost for Stop. It no longer restarts while something runs.
+  - Git or an SSH key asking for a password was shown as "The password of the robot". Git does not ask any more, and only the robot's own question carries the robot's name.
+- Two more readers tried every finding again on the new version and found three small rests, also fixed (Details over a question, the instructions of the walking test, the seconds while it looks at you).
+- New script lines that the page reads: `>>> now: ...` (what the person must do), `>>> open: ...` (it talks now).
+- Tests also run in Firefox (`tests/browser/firefox.mjs`), the browser of the lab laptop, on real Ubuntu 22.04 and 24.04.
+- **Not tried on the lab laptop, with the robot, or with real cameras.**
