@@ -124,7 +124,7 @@ function home(v){const g=v.more.find(g=>g.title==tab);
 const nice=d=>new Date(d+"T12:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"long"});
 const stopword=j=>j.stopping?Date.now()/1000-j.stopping>j.patience?"Close it now":"Stopping":j.kind=="tests"?(j.ends?"End all tests":"End this step"):"Stop";
 
-function run(v){const j=v.job,busy=j.code==null,live=busy&&v.live&&j.kind!="more"&&j.kind!="update",q=busy?j.asked:null;B.view=live?"live":"run";
+function run(v){const j=v.job,busy=j.code==null,live=busy&&v.live&&!j.now&&!["more","update","copy"].includes(j.kind),q=busy?j.asked:null;B.view=live?"live":"run";
  $("#r-title").textContent=j.title;$("#b-stop").hidden=!busy;$("#b-stop").textContent=stopword(j);$("#b-say").hidden=!(live&&j.kind=="session");
  if($("#show").hidden==live){$("#show").hidden=!live;$("#live").src=live?`http://${v.address}/`:"about:blank"}$("#side").hidden=$("#b-say").hidden||sideOn===false||sideOn==null&&innerWidth<1800;
  $("#step").hidden=!busy||live||!!q;$("#end").hidden=busy;$("#foot").textContent=busy?"Keep the laptop open. Closing this page does not stop the robot, only Stop does":"";

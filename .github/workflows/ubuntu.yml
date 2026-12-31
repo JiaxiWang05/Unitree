@@ -24,7 +24,7 @@ jobs:
       - name: Tests with the Python of Ubuntu itself
         run: |
           /usr/bin/python3 --version
-          /usr/bin/python3 -m venv ~/t && ~/t/bin/pip install -q pytest numpy opencv-python-headless
+          /usr/bin/python3 -m venv ~/t && ~/t/bin/pip install -q pytest numpy opencv-python-headless websockets
           which google-chrome firefox geckodriver
           PANEL_SHOTS=$PWD/shots ~/t/bin/python -m pytest -p no:cacheprovider -rs tests/test_panel.py tests/test_session.py tests/test_session_mount.py tests/test_live_view.py
       - name: The icon, clicked without a terminal
