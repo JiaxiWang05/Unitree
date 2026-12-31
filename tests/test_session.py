@@ -39,9 +39,13 @@ a = sys.argv[1:]
 if a[:2] == ["-m", "sounddevice"]:
     print("  0 BRIO: USB Audio (hw:0,0), ALSA (2 in, 0 out)\n  1 spdif, ALSA (2 in, 0 out)\n* 2 default, ALSA (32 in, 32 out)")
 elif a[1] == "greeter.robot.calibrate" and "--stand-at" not in a:
+    seen = pathlib.Path(os.environ["LAB"]) / "views.txt"
+    views = seen.read_text().split() if seen.exists() else ["good"]
+    if len(views) > 1:
+        seen.write_text(" ".join(views[1:]))
     for t in range(1, 7):
-        print("  %%d.0 s  30 fps  2 people\n  track 1    green    0%%%% (no)  dist %%s m  facing yes  2.0s  speed 0.00 m/s  " %% (t, os.environ["SEEN_AT"]))
-        print("  track 2    green    0%%%% (no)  dist   ?    facing n/a  0.0s  speed 0.00 m/s  ")
+        print("  %%d.0 s  30 fps  2 people\n  track 1    green    0%%%% (no)  dist %%s m  facing yes  2.0s  speed 0.00 m/s  view %%-9s  " %% (t, os.environ["SEEN_AT"], views[0]))
+        print("  track 2    green    0%%%% (no)  dist   ?    facing n/a  0.0s  speed 0.00 m/s  view no-face    ")
 elif a[1] == "greeter" and "--check" in a:
     print("PASS  camera       Brio: 640x480\nPASS  mic          ok\nPASS  api key      set")
 elif a[1] == "greeter" and "--point" in a:
@@ -187,12 +191,29 @@ def test_video_is_saved_only_when_asked_for_this_time(lab):
 def test_the_menu_opens_the_cameras_and_offers_to_start_at_login(lab):
     shutil.copy(REPO / "start.sh", lab / "Unitree/start.sh")
     shutil.copytree(REPO / "greeter", lab / "robot/g1-greeter/greeter", ignore=shutil.ignore_patterns("__pycache__"))
-    screen, code = run(lab, [], [("every time you log in", "y"), ("Your choice", "1"), ("Your choice", "9"), ("Your choice", "q")], script="start.sh")
+    screen, code = run(lab, [], [("every time you log in", "y"), ("Your choice", "1"), ("Where is the webcam now", "h"), ("Your choice", "9"),
+                                 ("Your choice", "1"), ("Enter = head, as last time", ""), ("Your choice", "q")], script="start.sh")
     assert code == 0, screen[-3000:]
     assert "ok -m greeter --cameras-only --live-view 8080" in screen and "install.sh" not in (lab / "ssh.txt").read_text()
     assert "Robot: connected" in screen and "from 1 to 8" in screen
+    assert screen.count("webcam: on the head, moved from the chest") == 1 and settings(lab).count("GREETER_MOUNT=head") == 1
     login = (lab / "laptop/.config/autostart/g1-robot.desktop").read_text()
     assert "Unitree/start.sh" in login and login.startswith("[Desktop Entry]")
+
+
+def test_a_webcam_that_moved_to_the_head_is_looked_through_once(lab):
+    """Later the same day: only where the webcam is has to be said; the view and the distance are looked at, nothing is installed."""
+    with open(lab / "robot/.config/g1-greeter/greeter.env", "a") as f:
+        f.write("GREETER_SPEAKER_DEVICE=tcp:192.168.123.99:5600\n")
+    shutil.copytree(REPO / "greeter", lab / "robot/g1-greeter/greeter", ignore=shutil.ignore_patterns("__pycache__"))
+    (lab / "views.txt").write_text("no-face tilt-up good")
+    screen, code = run(lab, ["--again", "--head"], [
+        ("Press Enter, then stand", ""), ("until your face is in the picture", "y"), ("tilt the webcam UP", "y"), ("Start the information point now", "n")])
+    assert code == 0, screen[-3000:]
+    assert "view from the head: good" in screen and "1.5 m seen as 1.5 m (good)" in screen and "3. Update the code" not in screen
+    assert "GREETER_MOUNT=head" in settings(lab)
+    screen, code = run(lab, ["--again"], [("Start the information point now", "n")])  # not moved since: not asked again
+    assert code == 0 and "webcam: on the head" in screen and "GREETER_MOUNT=head" in settings(lab)
 
 
 def test_an_unknown_option_is_named(lab):

@@ -1,8 +1,10 @@
-"""Chest bracket (face above the picture) and the robot's-eye demo recording."""
+"""The webcam on the chest or on the head, and the robot's-eye demo recording."""
+import math
 import time
 import wave
 
 import numpy as np
+import pytest
 
 from greeter.vision import (
     LEFT_HIP, LEFT_SHOULDER, RIGHT_HIP, RIGHT_SHOULDER, Detection, Person, SceneConfig, Snapshot,
@@ -25,19 +27,18 @@ def _torso(front=True, hips=True, shoulders=True):
 
 def test_chest_mount_faces_from_torso_when_face_is_out_of_view():
     kp, kc = _torso(front=True)
-    assert is_facing(kp, kc, SceneConfig(mount="chest")) is True
-    assert is_facing(kp, kc, SceneConfig(mount="head")) is False  # head mount still needs the face
+    assert is_facing(kp, kc, SceneConfig()) is True
 
 
 def test_chest_mount_back_view_is_not_facing():
     kp, kc = _torso(front=False)
-    assert is_facing(kp, kc, SceneConfig(mount="chest")) is False
+    assert is_facing(kp, kc, SceneConfig()) is False
 
 
 def test_chest_mount_no_face_and_no_shoulders_is_not_facing():
     """Nothing to judge by: not facing (an unknown would still count towards facing time)."""
     kp, kc = _torso(shoulders=False)
-    assert is_facing(kp, kc, SceneConfig(mount="chest")) is False
+    assert is_facing(kp, kc, SceneConfig()) is False
 
 
 def test_distance_from_hips_when_shoulders_are_cut_off():
@@ -50,7 +51,70 @@ def test_distance_from_hips_when_shoulders_are_cut_off():
 def test_chest_mount_head_in_view_but_no_face_is_not_facing():
     kp, kc = _torso(front=True)
     kp[:, 1] += 200  # shoulders well below the top: the head would be visible, so no face = turned away
-    assert is_facing(kp, kc, SceneConfig(mount="chest")) is False
+    assert is_facing(kp, kc, SceneConfig()) is False
+
+
+def test_each_place_of_the_webcam_keeps_its_own_distance(monkeypatch, tmp_path):
+    """Told "chest" or "head" at the start, the program needs nothing else."""
+    from greeter import cli
+    from greeter.envfile import load_env_file
+
+    for name in ("GREETER_MOUNT", "GREETER_DIST_K", "GREETER_DIST_K_CHEST", "GREETER_DIST_K_HEAD"):
+        monkeypatch.setenv(name, "")
+        monkeypatch.delenv(name)
+    k = lambda *a: cli.scene_config(cli.parse_args(list(a))).dist_k  # noqa: E731
+    assert k() == k("--mount", "head") == 160.0
+    monkeypatch.setenv("GREETER_DIST_K", "200")  # measured before there were two places: the same lens, so good for both
+    assert k() == k("--mount", "head") == 200.0
+    env = tmp_path / "greeter.env"
+    env.write_text("GREETER_MOUNT=head\nGREETER_DIST_K_HEAD=210\n")
+    env.chmod(0o600)
+    load_env_file(env)
+    assert k() == 210.0 and k("--mount", "chest") == 200.0
+    assert k("--dist-k", "190") == 190.0
+
+
+def test_calibration_is_saved_for_the_place_the_webcam_is_in(monkeypatch):
+    from greeter.robot import calibrate
+
+    saved = {}
+    monkeypatch.setattr(calibrate, "load_env_file", lambda: [])
+    monkeypatch.setattr(calibrate, "PersonDetector", lambda *a, **k: None)
+    monkeypatch.setattr(calibrate, "measure_marks", lambda *a: 205.0)
+    monkeypatch.setattr(calibrate, "set_value", lambda name, value: saved.update({name: value}))
+
+    class Cam:
+        def __init__(self, *a, **k):
+            pass
+
+        def start(self):
+            return self
+
+        def stop(self):
+            pass
+
+    monkeypatch.setattr(calibrate, "Camera", Cam)
+    calibrate.main(["--camera", "0", "--mount", "head", "--stand-at", "1", "2", "3"])
+    calibrate.main(["--camera", "0", "--mount", "chest", "--stand-at", "1", "2", "3"])
+    assert saved == {"GREETER_DIST_K_HEAD": "205", "GREETER_DIST_K_CHEST": "205"}
+
+
+@pytest.mark.parametrize("lens_m, tilt_deg, eyes_m, advice", [
+    (0.98, 20, 1.50, "good"), (0.98, 20, 1.75, "good"),  # the chest bracket as printed
+    (1.37, 10, 1.50, "good"), (1.37, 10, 1.75, "good"),  # the head arch as drawn
+    (1.37, 0, 1.60, "good"),  # stuck level on top of the head
+    (0.98, 0, 1.60, "tilt-up"), (1.37, -15, 1.60, "tilt-up"), (1.37, 35, 1.60, "tilt-down"), (0.98, 45, 1.60, "tilt-down")])
+def test_view_advice_for_both_places(lens_m, tilt_deg, eyes_m, advice):
+    """Somebody at 1.5 m, projected through the Brio's 52 degrees of height."""
+    from greeter.vision import LEFT_EYE, RIGHT_EYE, view_advice
+
+    up = math.degrees(math.atan2(eyes_m - lens_m, 1.5)) - tilt_deg
+    y = 240.0 * (1.0 - math.tan(math.radians(up)) / math.tan(math.radians(26.1)))
+    kp, kc = np.zeros((17, 2)), np.zeros(17)
+    kp[LEFT_EYE], kp[RIGHT_EYE] = (330, y), (310, y)
+    assert view_advice(kp, kc, 480) == "no-face"
+    kc[[LEFT_EYE, RIGHT_EYE]] = 0.9
+    assert view_advice(kp, kc, 480) == advice
 
 
 def test_demo_records_video_and_aligned_audio(tmp_path, monkeypatch):

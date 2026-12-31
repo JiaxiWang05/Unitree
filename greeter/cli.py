@@ -1,6 +1,6 @@
 """Proactive greeter for the Unitree G1 EDU.
 
-Default: everything in one process on the G1's Jetson (chest webcam, detector,
+Default: everything in one process on the G1's Jetson (webcam, detector,
 interaction ladder, OpenAI Realtime, mic, speaker, LED). The robot never moves.
 
   python -m greeter                       all on the Jetson, OpenAI Realtime (gpt-realtime-2.1)
@@ -33,6 +33,7 @@ from greeter.envfile import DEFAULT_ENV_FILE, load_env_file
 from greeter.vision import GreenConfig, SceneConfig
 
 REPO = Path(__file__).resolve().parent.parent
+MOUNTS = ("chest", "head")
 BACKENDS = ("openai", "gemini", "openrouter", "local", "scripted")
 BOTSORT_REID = Path(__file__).resolve().parent / "robot" / "botsort_reid.yaml"
 
@@ -66,10 +67,11 @@ def add_vision_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--min-green", type=float, default=float(env("GREETER_MIN_GREEN", 0.25)), help="green fraction of the torso")
     g.add_argument("--hue", type=float, nargs=2, default=(110.0, 170.0), metavar=("LO", "HI"), help="CIELAB hue window, degrees")
     g.add_argument("--min-chroma", type=float, default=20.0, help="CIELAB C* above which a pixel counts as coloured")
-    g.add_argument("--dist-k", type=float, default=float(env("GREETER_DIST_K", 160.0)),
-                   help="shoulder px x metres; calibrate with python -m greeter.robot.calibrate --stand-at 1 2 3")
-    g.add_argument("--mount", choices=("chest", "head"), default=env("GREETER_MOUNT", "chest"),
-                   help="where the webcam is: chest bracket (face may be out of view close up) or head/arch")
+    g.add_argument("--mount", choices=MOUNTS, default=env("GREETER_MOUNT", "chest"),
+                   help="where the webcam is now; each place keeps its own distance calibration, nothing else has to be set")
+    g.add_argument("--dist-k", type=float, default=None,
+                   help="shoulder px x metres (default: the one measured for this place, GREETER_DIST_K_CHEST or _HEAD, else GREETER_DIST_K); "
+                        "measure it with python -m greeter.robot.calibrate --stand-at 1 2 3")
     g.add_argument("--live-view", type=int, default=int(env("GREETER_LIVE_VIEW", 0) or 0), metavar="PORT",
                    help="watch both cameras, what it hears and decides, and why, in a browser: http://<robot, by cable>:PORT (0 = off)")
     g.add_argument("--cameras-only", action="store_true", help="only show both cameras in the browser: no talking, no AI, no key")
@@ -110,13 +112,23 @@ def open_depth_source(args: argparse.Namespace):
         raise
 
 
+def distance_k(args: argparse.Namespace) -> float:
+    """The distance calibration for the place the webcam is in. Not measured there yet: the general one, as it is the same lens."""
+    if args.dist_k is not None:
+        return args.dist_k
+    return float(env(dist_k_name(args.mount)) or env("GREETER_DIST_K") or 160.0)
+
+
+def dist_k_name(mount: str) -> str:
+    return "GREETER_DIST_K_" + mount.upper()
+
+
 def scene_config(args: argparse.Namespace) -> SceneConfig:
     return SceneConfig(
         green=GreenConfig(hue_lo=args.hue[0], hue_hi=args.hue[1], chroma_min=args.min_chroma, min_ratio=args.min_green),
-        dist_k=args.dist_k,
+        dist_k=distance_k(args),
         invite=args.invite,
         crowd_pauses=getattr(args, "crowd_pauses", False),
-        mount=getattr(args, "mount", "chest"),
     )
 
 

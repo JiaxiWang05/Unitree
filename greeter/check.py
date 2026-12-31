@@ -163,9 +163,10 @@ def check_vision(args):
     _, frame = camera.latest()
     camera.stop()
     report("PASS", "camera", "%s: %dx%d" % (source, frame.shape[1], frame.shape[0]))
-    mount = getattr(args, "mount", "chest")
-    report("INFO", "mount", "%s (%s)" % (mount, "a face above the picture is judged from the shoulders and torso"
-                                            if mount == "chest" else "the face must be in the picture"))
+    from greeter.cli import dist_k_name, distance_k, env
+
+    report("INFO", "webcam at", "%s, distance K %.0f (%s)" % (
+        args.mount, distance_k(args), "measured there" if env(dist_k_name(args.mount)) else "not measured in this place yet: calibrate --stand-at 1 2 3"))
     try:
         from greeter.cli import scene_config
         from greeter.robot.detector import PersonDetector

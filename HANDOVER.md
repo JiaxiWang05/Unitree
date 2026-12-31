@@ -17,6 +17,10 @@ notes in `notes/`. Live checklist: [`docs/TODO.md`](docs/TODO.md).
 - **31 Dec, later: it helps once with something it overheard** (one visitor asks, the other does not know or nobody answers):
   JOIN and WAIT in `greeter/backends/openrouter.py`, `may_join` in `greeter/dialogue/machine.py`, `tests/test_join.py`. Off with
   `GREETER_JOIN=0`. 387 tests on Python 3.10, 381 on 3.8. Never run on the robot or with the real model.
+- **31 Dec, evening: tell it where the webcam is, chest or head.** `bash start.sh` asks before a start (`c`, `h`, Enter = as last time);
+  `scripts/robot-session.sh --chest` / `--head` do the same. The lens is the same in both places, so the picture needs no setting; each
+  place keeps its own distance number (`GREETER_DIST_K_CHEST`, `GREETER_DIST_K_HEAD`), measured once in step 10, which also says
+  "tilt the webcam up" or "down" from the picture. 413 tests on Python 3.10, 407 on 3.8. Never run on the robot; the head arch is not printed yet.
 - **The robot's clock is set to UTC+8** and minutes slow: recordings and logs now use the time in Durham. Folders made before 31 Dec
   use the robot's date, so an afternoon can lie in "tomorrow".
 
@@ -158,7 +162,7 @@ assessment questions handed to staff; polite cut-in after 20 s of non-stop talk;
 90 s; the robot's own goodbye ends a chat; `--duplex` barge-in (off by default); both
 talk-spot answers logged (`python -m greeter.spot_compare`); `--roam` pauses inviting while
 a person walks the robot with the remote (read-only leg-speed and stick detection) and gives the
-operator remote buttons (invite ahead / end / pause); chest-camera facing rule (`GREETER_MOUNT=chest`);
+operator remote buttons (invite ahead / end / pause); facing rule judged from the picture itself, for chest and head;
 `--demo-video` (robot's view with skeletons, state, LED and subtitles, plus both voices); laptop
 speaker over TCP (`scripts/laptop_speaker.py`); USB speakers and mics at any rate or channel count.
 220 tests (6 Dec, Hamilton).

@@ -79,10 +79,6 @@ class SceneConfig:
     inherit_window_s: float = 8.0
     max_remembered: int = 10000
     invite: str = "anyone"  # "anyone": invite whoever is near and interested; "green": only people in green
-    # Where the webcam sits. "chest" (the 3D-printed chest bracket, the original setup): a standing
-    # visitor's face can be above the top of the picture close up, so with no face in view, facing
-    # is judged from the shoulders (front, not back) and the torso angle. "head": the face is needed.
-    mount: str = "chest"
     hip_shoulder_ratio: float = 0.70  # hip keypoint width / shoulder width, for distance with no shoulders in view
     # Walking with the remote (--roam): the camera moves with the robot, so people's speeds are
     # wrong while it walks and for a moment after; wait this long after it stops before noticing.
@@ -267,15 +263,14 @@ def torso_yaw_deg(keypoints: Optional[np.ndarray], keypoint_conf: Optional[np.nd
 def is_facing(keypoints: Optional[np.ndarray], keypoint_conf: Optional[np.ndarray], cfg: SceneConfig) -> Optional[bool]:
     """Nose and both eyes visible, head yaw and shoulder line within the limits, not their back.
 
-    With ``mount="chest"`` and no face in view, the shoulders and torso alone decide.
+    A face can be above the top of the picture (a camera on the chest and a tall visitor close up). Then the
+    shoulders and torso decide. This is read from the picture itself, so it holds wherever the camera sits.
     """
     if keypoints is None or keypoint_conf is None:
         return None
     yaw = head_yaw_deg(keypoints, keypoint_conf, cfg.keypoint_conf)
     if yaw is None:
-        if cfg.mount != "chest":
-            return False
-        # chest webcam: the face may be above the picture; judge from the shoulders and torso
+        # no face: is it above the picture, or turned away?
         if not _visible(keypoint_conf, (LEFT_SHOULDER, RIGHT_SHOULDER), cfg.keypoint_conf):
             return False  # nothing to judge by (an unknown would still count towards facing time)
         shoulder_y = float(min(keypoints[LEFT_SHOULDER, 1], keypoints[RIGHT_SHOULDER, 1]))
@@ -296,6 +291,18 @@ def is_facing(keypoints: Optional[np.ndarray], keypoint_conf: Optional[np.ndarra
     return True
 
 
+def view_advice(keypoints: Optional[np.ndarray], keypoint_conf: Optional[np.ndarray], frame_h: int, min_conf: float = 0.5) -> str:
+    """Does the camera look at the right height? For somebody 1.5 m away who faces it: "good", or which way to tilt it.
+
+    With the eyes between 20 and 65 % from the top at 1.5 m, a face is still in the picture at 1 m and the shoulders, which give
+    the distance, stay in it too. That is so for the chest (lens at about 1 m) and for the head (about 1.4 m).
+    """
+    if keypoints is None or not _visible(keypoint_conf, (LEFT_EYE, RIGHT_EYE), min_conf):
+        return "no-face"
+    eyes = float(keypoints[LEFT_EYE, 1] + keypoints[RIGHT_EYE, 1]) / 2.0 / max(1, frame_h)
+    return "tilt-up" if eyes < 0.20 else "tilt-down" if eyes > 0.65 else "good"
+
+
 def shoulder_px(keypoints: Optional[np.ndarray], keypoint_conf: Optional[np.ndarray], min_conf: float = 0.5) -> Optional[float]:
     if keypoints is None or not _visible(keypoint_conf, (LEFT_SHOULDER, RIGHT_SHOULDER), min_conf):
         return None
@@ -314,7 +321,7 @@ def estimate_distance(det: Detection, frame_h: int, cfg: SceneConfig) -> Optiona
         return focal * PERSON_HEIGHT_M / (y2 - y1)
     if det.keypoints is not None and _visible(det.keypoint_conf, (LEFT_HIP, RIGHT_HIP), cfg.keypoint_conf):
         hip = float(np.hypot(*(det.keypoints[LEFT_HIP] - det.keypoints[RIGHT_HIP])))
-        if hip > 2.0:  # shoulders out of view (close to a chest webcam): rougher, from the hips
+        if hip > 2.0:  # shoulders out of view (close to a webcam on the chest): rougher, from the hips
             return cfg.dist_k * cfg.hip_shoulder_ratio / hip
     return None
 

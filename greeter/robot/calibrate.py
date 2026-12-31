@@ -6,7 +6,9 @@ Stop the service first (``systemctl --user stop g1-greeter``): it holds the came
     python3 -m greeter.robot.calibrate --stand-at 1 2 3 # distance: stand on each floor mark in turn
 
 ``--stand-at`` measures the nearest person's shoulder width on each mark (8 s
-each, the countdown is printed) and stores ``GREETER_DIST_K`` in the env file.
+each, the countdown is printed) and stores it in the env file for the place the
+webcam is in now (``GREETER_DIST_K_CHEST`` or ``GREETER_DIST_K_HEAD``, see ``--mount``).
+"view" says whether the camera looks at the right height for somebody 1.5 m away.
 Accepts the same camera and scene flags as ``python -m greeter``.
 """
 
@@ -16,14 +18,14 @@ import argparse
 import statistics
 import time
 
-from greeter.cli import add_vision_args, scene_config
+from greeter.cli import add_vision_args, dist_k_name, scene_config
 from greeter.envfile import load_env_file, set_value
 from greeter.robot.camera import Camera, parse_source
 from greeter.robot.detector import PersonDetector
-from greeter.vision import Scene, shoulder_px
+from greeter.vision import Scene, shoulder_px, view_advice
 
 
-def describe(person, scene: Scene) -> str:
+def describe(person, scene: Scene, view: str = "?") -> str:
     notes = []
     if scene.noticeable(person):
         notes.append("NOTICEABLE")
@@ -35,7 +37,7 @@ def describe(person, scene: Scene) -> str:
     if person.group is not None:
         notes.append("group of %d" % person.group_size)
     facing = {True: "yes", False: "no", None: "n/a"}[person.facing]
-    return "  track %-4d green %4.0f%% (%s)  dist %s  facing %-3s %4.1fs  speed %.2f m/s  %s" % (
+    return "  track %-4d green %4.0f%% (%s)  dist %s  facing %-3s %4.1fs  speed %.2f m/s  view %-9s  %s" % (
         person.track_id,
         100 * person.green_ratio,
         "GREEN" if person.green else "no",
@@ -43,6 +45,7 @@ def describe(person, scene: Scene) -> str:
         facing,
         person.facing_for,
         person.speed,
+        view,
         ", ".join(notes),
     )
 
@@ -94,8 +97,9 @@ def main(argv=None) -> None:
     try:
         if args.stand_at:
             k = measure_marks(camera, detector, args.stand_at, args.per_mark)
-            path = set_value("GREETER_DIST_K", "%.0f" % k)
-            print("\nGREETER_DIST_K=%.0f saved to %s (restart the service to use it)" % (k, path))
+            name = dist_k_name(args.mount)
+            path = set_value(name, "%.0f" % k)
+            print("\n%s=%.0f saved to %s (restart the service to use it)" % (name, k, path))
             return
         scene = Scene(scene_config(args))
         cfg = scene.cfg
@@ -111,13 +115,15 @@ def main(argv=None) -> None:
                 continue
             last_seq = seq
             now = time.monotonic()
-            snap = scene.update(frame, detector.detect(frame), now)
+            detections = detector.detect(frame)
+            snap = scene.update(frame, detections, now)
             frames += 1
             if now - last_print >= 1.0:
                 flags = (" CROWD" if snap.crowd else "") + (" spot occupied" if snap.spot_occupied else "")
                 print("%5.1f s  %.0f fps  %d people%s" % (now - start, frames / (now - last_print), len(snap.people), flags))
+                views = {d.track_id: view_advice(d.keypoints, d.keypoint_conf, frame.shape[0], cfg.keypoint_conf) for d in detections}
                 for person in sorted(snap.people, key=lambda q: q.distance if q.distance is not None else 99):
-                    print(describe(person, scene))
+                    print(describe(person, scene, views.get(person.track_id, "?")))
                 last_print, frames = now, 0
     except KeyboardInterrupt:
         pass

@@ -9,7 +9,7 @@ Safety: somebody holds the remote all the time. Emergency: **L2 + B**. The progr
 
 - [ ] Robot charged (on 9 December it went down to 5%), remote with you, a spare battery if there is one.
 - [ ] USB speaker (the robot's own is faulty). Without one the laptop's speakers are used.
-- [ ] Network cable from the robot to the lab's Ubuntu laptop. Brio on the chest bracket, plugged in behind the robot's neck.
+- [ ] Network cable from the robot to the lab's Ubuntu laptop. Brio on the chest bracket or on the head, plugged in behind the robot's neck.
 - [ ] Unitree app: Device > Data > Audio > Voice assistant on **wake-up mode**, or the head light does not change colour.
 - [ ] At least two people to stand there and chat.
 
@@ -36,10 +36,11 @@ Without the menu: `bash scripts/robot-session.sh --cameras`, `--point` or `--aga
 
 | It asks | You do |
 |---|---|
+| Where is the webcam now? | `c` = chest, `h` = head, Enter = as last time. Nothing else has to be set |
 | The robot's password | Type it once (only here) |
 | Also save the camera's video? | n, unless the lab has approved it and people have been told |
 | Did you hear it? | y or n. If the USB speaker is silent it changes to the laptop |
-| Stand 1.5 m away | Press Enter, two big steps away, face the robot until the numbers stop |
+| Stand 1.5 m away | Press Enter, two big steps away, face the robot until the numbers stop. It then says whether the webcam looks at the right height or which way to tilt it |
 | Start now? | y |
 
 It asks more only when something is wrong; y is right each time: no internet on the robot (it uses the laptop's), the old voice in the

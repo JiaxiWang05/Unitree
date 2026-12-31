@@ -15,7 +15,13 @@ entry() { # the same small file starts the menu at login and from the list of pr
 }
 login_on() { entry "$AUTO"; entry "$ICON"; echo "Done: the menu opens when you log in, and 'G1 robot' is in the list of programs."; }
 show() { if command -v xdg-open >/dev/null; then xdg-open "$1" >/dev/null 2>&1; elif command -v open >/dev/null; then open "$1"; else echo "$1"; fi; }
-session() { bash "$REPO/scripts/robot-session.sh" "$@"; }
+webcam() { # where is the webcam? Enter keeps the last answer. The program needs nothing else to be set
+  local last a; last=$(cat "$STATE/webcam" 2>/dev/null); [[ $last == head ]] || last=chest
+  read -r -p "Where is the webcam now? c = chest, h = head, Enter = $last, as last time: " a
+  case $a in [cC]*) last=chest ;; [hH]*) last=head ;; esac
+  echo "$last" >"$STATE/webcam"; PLACE=--$last
+}
+session() { webcam; bash "$REPO/scripts/robot-session.sh" "$@" "$PLACE"; }
 
 if [[ ! -e $STATE/asked ]]; then
   touch "$STATE/asked"

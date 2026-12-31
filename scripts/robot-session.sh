@@ -8,9 +8,10 @@
 # --again: later the same day, or after a stop: no install and no self-test, straight to the information point.
 # --video: also save the webcam's video of every visit (faces: only with the lab's approval, and tell people).
 # --cameras: only both cameras, live, in the browser. No talking, no AI, no key.
+# --chest or --head: where the webcam is now. The robot remembers it; each place keeps its own distance calibration.
 # Or choose from a menu: bash start.sh
 #
-# Session 5 setup: Brio on the chest bracket (camera and mic); the robot's voice through a USB
+# Setup: Brio on the chest bracket or on the head (camera and mic); the robot's voice through a USB
 # speaker plugged into the robot, or else this laptop's speakers (the robot's own is faulty).
 # In order: network, deploy, speaker, robot settings, self-test, then on request: remote buttons
 # and walk detection (--roam, on the gantry), standing-visitor test, recorded detection trials
@@ -22,14 +23,15 @@
 # USB speaker (if any) plugged into the robot, laptop next to the robot with its volume up.
 set -uo pipefail
 
-POINT=0; AGAIN=0; VIDEO=0; CAMERAS=0; HOST=unitree@192.168.123.164
+POINT=0; AGAIN=0; VIDEO=0; CAMERAS=0; PLACE=""; HOST=unitree@192.168.123.164
 for a in "$@"; do
   case $a in
     --point) POINT=1 ;;
     --again) POINT=1; AGAIN=1 ;;
     --video) VIDEO=1 ;;
     --cameras) CAMERAS=1 ;;
-    -*) echo "unknown option: $a (known: --point, --again, --video, --cameras)"; exit 2 ;;
+    --chest|--head) PLACE=${a#--} ;;
+    -*) echo "unknown option: $a (known: --point, --again, --video, --cameras, --chest, --head)"; exit 2 ;;
     *) HOST=$a ;;
   esac
 done
@@ -86,6 +88,14 @@ echo "Log in to the robot (type its password if asked):"
 note "ssh: OK"
 # A greeter left running (closed terminal, or the service that starts at boot) holds the camera and the microphone.
 "${SSH[@]}" "$HOST" 'systemctl --user stop g1-greeter 2>/dev/null; pkill -INT -f "[-]m greeter" && sleep 3; true'
+setenv() { # setenv KEY VALUE: replace the line in the robot's settings file
+  "${SSH[@]}" "$HOST" "f=~/.config/g1-greeter/greeter.env; mkdir -p ~/.config/g1-greeter; touch \$f; sed -i '/^$1=/d' \$f; echo '$1=$2' >> \$f"
+}
+# Where the webcam is: as told, else as the robot remembers it, else the chest.
+WAS=$("${SSH[@]}" "$HOST" 'sed -n "s/^GREETER_MOUNT=//p" ~/.config/g1-greeter/greeter.env 2>/dev/null | tail -1' | tr -d '\r')
+[[ $WAS == head ]] || WAS=chest
+PLACE=${PLACE:-$WAS}; MOVED=0; [[ $PLACE != "$WAS" ]] && MOVED=1
+setenv GREETER_MOUNT "$PLACE" && note "webcam: on the $PLACE$([[ $MOVED == 1 ]] && echo ", moved from the $WAS")"
 if [[ $CAMERAS == 1 ]]; then
   if ! "${SSH[@]}" "$HOST" 'grep -q cameras-only ~/g1-greeter/greeter/cli.py 2>/dev/null'; then
     step "The robot has an older program: installing this one (the robot may need internet)"
@@ -146,9 +156,6 @@ fi # ---- end of steps 2 and 3
 
 LAPTOP_IP=$(ip -4 -o addr show dev "${DEV:-none}" 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1)
 LAPTOP_IP=${LAPTOP_IP:-192.168.123.99}
-setenv() { # setenv KEY VALUE: replace the line in the robot's settings file
-  "${SSH[@]}" "$HOST" "f=~/.config/g1-greeter/greeter.env; mkdir -p ~/.config/g1-greeter; touch \$f; sed -i '/^$1=/d' \$f; echo '$1=$2' >> \$f"
-}
 start_laptop_speaker() {
   if ss -ltn 2>/dev/null | grep -q ':5600 '; then
     note "laptop speaker: already running on port 5600"
@@ -182,13 +189,12 @@ else
   start_laptop_speaker
 fi
 
-step "5. Robot settings (Brio mic, chest camera)"
+step "5. Robot settings (Brio mic, voice)"
 if printf '%s\n' "$DEVICES" | grep -qi brio; then
   setenv GREETER_MIC_DEVICE BRIO && note "mic: Brio (GREETER_MIC_DEVICE=BRIO)"
 else
   note "mic: NO BRIO listed (is the Brio plugged into the robot? is libportaudio2 installed?)"
 fi
-setenv GREETER_MOUNT chest && note "camera: chest bracket (GREETER_MOUNT=chest)"
 # Before 29 December the voice was Kokoro. Those lines in the settings would keep the old, flat voice.
 OLD=$("${SSH[@]}" "$HOST" 'grep -E "^GREETER_OPENROUTER_(TTS|VOICE)=" ~/.config/g1-greeter/greeter.env 2>/dev/null' | tr -d '\r')
 if [[ $OLD == *kokoro* || ( $OLD == *VOICE=* && $OLD != *TTS=* && $OLD != *voice_* ) ]] && ask "The robot's settings still name the old flat voice. Use the new one?"; then
@@ -309,16 +315,27 @@ fi
 fi # ---- end of steps 7 to 9
 
 calibrate() { RUN '.venv/bin/python -m greeter.robot.calibrate --stand-at 1 2 3' && note "calibration: done" || note "calibration: FAILED"; }
-seen_at() { # how far away it thinks the nearest person is, in metres (median of 6 s); empty if it sees nobody
-  RUN '.venv/bin/python -m greeter.robot.calibrate --seconds 7' | tr -d '\r' | tee /dev/stderr \
-    | awk '/ fps /{n=1; next} n && /dist/{n=0; for (i = 1; i < NF; i++) if ($i == "dist" && $(i+1) ~ /^[0-9.]+$/) print $(i+1)}' \
-    | sort -n | awk '{a[NR] = $1} END {if (NR) print a[int((NR + 1) / 2)]}'
+look() { # AT = how far away it thinks the nearest person is, in metres (median of 6 s; empty: it sees nobody). VIEW = does the camera look at the right height
+  local near; near=$(RUN '.venv/bin/python -m greeter.robot.calibrate --seconds 7' | tr -d '\r' | tee /dev/stderr | awk '/ fps /{n=1; next} n && /dist/{n=0; print}')
+  AT=$(awk '{for (i = 1; i < NF; i++) if ($i == "dist" && $(i+1) ~ /^[0-9.]+$/) print $(i+1)}' <<<"$near" | sort -n | awk '{a[NR] = $1} END {if (NR) print a[int((NR + 1) / 2)]}')
+  VIEW=$(awk '{for (i = 1; i < NF; i++) if ($i == "view") print $(i+1)}' <<<"$near" | sort | uniq -c | sort -rn | awk 'NR == 1 {print $2}')
 }
-if [[ $POINT == 1 && $AGAIN == 0 ]]; then
+if [[ $POINT == 1 && ( $AGAIN == 0 || $MOVED == 1 ) ]]; then
   step "10. Does it judge distance correctly? (10 seconds)"
   echo "The light turns green only for somebody within 1.8 m, so a moved camera makes it miss people."
   read -r -p "Press Enter, then stand 1.5 m (two big steps) in front of the robot, facing it, nobody else in view, until numbers stop: " _ </dev/tty
-  sleep 4; AT=$(seen_at)
+  sleep 4; look
+  while [[ $VIEW == tilt-* || $VIEW == no-face ]]; do
+    case $VIEW in
+      tilt-up) W="it looks too low: tilt the webcam UP a little" ;;
+      tilt-down) W="it looks too high: tilt the webcam DOWN a little" ;;
+      *) W="it cannot see your face: tilt the webcam until your face is in the picture, and look at it" ;;
+    esac
+    note "view from the $PLACE: $W"
+    ask "Done? It looks again: stand at 1.5 m as before" || break
+    sleep 4; look
+  done
+  [[ $VIEW == good ]] && note "view from the $PLACE: good"
   if [[ -n $AT ]] && awk -v d="$AT" 'BEGIN {exit !(d >= 1.2 && d <= 1.8)}'; then
     note "distance: 1.5 m seen as $AT m (good)"
   else

@@ -187,7 +187,7 @@ In order, these:
 3. Run the self-test: key, internet, camera, YOLO speed, SDK, mic level, then a
    spoken line.
 4. Print live numbers each second: green, distance, facing, speed, groups.
-5. Calibrate distance on the floor marks; this saves `GREETER_DIST_K`.
+5. Calibrate distance on the floor marks; this is saved for the place the webcam is in (chest or head).
 6. Start the service again.
 
 **First day on the robot: voice reproduction checklist.** The audio plumbing
@@ -221,7 +221,8 @@ Keys are never kept in the code.
 | `OPENAI_API_KEY` | — | required |
 | `GEMINI_API_KEY` | — | optional hot standby (needs Python 3.10+, see below) |
 | `GREETER_OPENAI_VOICE` | `marin` | |
-| `GREETER_DIST_K` | `160` | shoulder px × metres; set by `calibrate --stand-at` |
+| `GREETER_MOUNT` | `chest` | where the webcam is: `chest` or `head`. `start.sh` asks; nothing else has to be set |
+| `GREETER_DIST_K_CHEST`, `GREETER_DIST_K_HEAD` | none | shoulder px × metres for each place; set by `calibrate --stand-at`. Until measured, `GREETER_DIST_K` (160) is used: it is the same lens |
 | `GREETER_MIN_GREEN` | `0.25` | green share of the torso |
 | `GREETER_CAMERA` | auto | `/dev/v4l/by-id/...-video-index0` |
 | `GREETER_VOLUME` | `80` | |
@@ -373,7 +374,7 @@ hello, quick answers, no number that is not in the facts, silence after goodbye)
   - On test colours this accepts green, olive, jade and forest, and rejects
     hi-vis, yellow, teal, khaki, washed-out sage, deep shadow, red, blue and
     grey.
-- **Distance:** distance = `GREETER_DIST_K` ÷ shoulder width in pixels.
+- **Distance:** distance = K ÷ shoulder width in pixels; K is measured once for the chest and once for the head.
   Calibrate it on 3 floor marks. Without shoulders it falls back to full-body
   height. Sideways position comes from the box centre, and speed is smoothed.
 - **Facing:** nose and both eyes visible, head yaw ≤ 30°, shoulder line within

@@ -108,7 +108,7 @@ def test_find_usb_camera_none(tmp_path):
 
 
 def test_cli_defaults_are_all_on_jetson_with_openai(monkeypatch):
-    for name in ("GREETER_BACKEND", "GREETER_CAMERA", "GREETER_TRACKER", "GREETER_DIST_K"):
+    for name in ("GREETER_BACKEND", "GREETER_CAMERA", "GREETER_TRACKER", "GREETER_DIST_K", "GREETER_DIST_K_CHEST"):
         monkeypatch.delenv(name, raising=False)
     args = cli.parse_args([])
     assert args.backend == "openai" and args.openai_model == "gpt-realtime-2.1"
