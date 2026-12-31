@@ -181,6 +181,10 @@ def test_a_whole_day_by_clicks(lab, page):
     page.do(do="stop")
     v = page.until(lambda v: v["job"]["code"] is not None)
     assert "Install the newest program" not in v["job"]["steps"] and v["job"]["steps"][:3] == v["job"]["plan"] and "GREETER_OPENROUTER_TTS" not in settings(lab)
+    page.do(do="start", what="point", full=True)  # set up again, stopped half way: the next start must not skip the rest
+    page.until(lambda v: v["job"]["asked"] and "Did you hear" in v["job"]["asked"]["text"])
+    page.do(do="stop")
+    page.until(lambda v: v["job"]["code"] is not None and v["first"], 15)
 
 
 @linux
@@ -234,7 +238,8 @@ while true; do printf '\\r 1.0 min | P1 -40 dB '; read -rsn1 -t 1 k && [[ $k == 
 
 def test_what_goes_wrong_is_marked(panel_code):
     for line in ("check: FAIL  camera       no frame in 3 s", "check: FAIL mic cannot open BRIO", "live check: FAIL  api key      OPENROUTER_API_KEY not set", "calibration: FAILED",
-                 "mic: NO BRIO listed", "distance: 1.5 m seen as nobody: not good", "cable: not seen in the port that is set up for the robot (enp3s0).", "recordings: copy FAILED (they stay on the robot)"):
+                 "mic: NO BRIO listed", "distance: 1.5 m seen as nobody: not good", "cable: not seen in the port that is set up for the robot (enp3s0).", "recordings: copy FAILED (they stay on the robot)",
+                 "robot internet: NONE. It cannot talk without it", "check-sound: not heard (laptop)", "A2: NOT invited", "C1: invited (should not)", "A5: NO goodbye"):
         assert panel_code.BAD.search(line), line
     for line in ("check: PASS  camera       Brio: 640x480", "deploy: OK", "distance: 1.5 m seen as 1.5 m (good)", "webcam: on the head"):
         assert not panel_code.BAD.search(line), line
@@ -339,6 +344,31 @@ def test_a_robot_that_is_off_is_explained(lab, page):
     assert v["job"]["code"] == 1 and "Check the robot is on" in v["job"]["reason"]
 
 
+def test_one_lost_answer_is_not_a_pulled_cable(lab, page):
+    program(lab / "bin/ping", "#!/bin/bash\n[[ -e $LAB/odd ]] && rm $LAB/odd && exit 0\ntouch $LAB/odd\nexit 1\n")  # every second one is lost
+    time.sleep(4)
+    page.until(lambda v: v["robot"])
+    end = time.monotonic() + 8
+    while time.monotonic() < end:
+        assert page.now["robot"]
+        time.sleep(0.05)
+
+
+def test_a_failed_update_says_the_reason(lab, page):
+    program(lab / "bin/git", "#!/bin/bash\n[[ $* == *pull* ]] && { echo 'fatal: could not read from remote repository.'; echo; echo 'and the repository exists.'; exit 1; }\nexit 0\n")
+    page.do(do="start", what="update")
+    j = page.until(lambda v: v["job"] and v["job"]["code"] is not None)["job"]
+    assert j["code"] and j["reason"] == "fatal: could not read from remote repository."
+
+
+def test_a_broken_file_of_another_program_only_loses_its_own_buttons(lab, page):
+    good = dict(title="Tools", items=[dict(title="Look", run=["true"])])
+    for name, text in (("a", "[1]"), ("b", "{"), ("c", '{"title": "x", "items": ["y"]}'), ("d", json.dumps(good)), ("e", json.dumps(good))):
+        (lab / "laptop" / name).mkdir()
+        (lab / "laptop" / name / "g1-panel.json").write_text(text)
+    assert [g["items"][0]["id"] for g in page.until(lambda v: len(v["more"]) > 1)["more"]] == ["d#0", "e#0"]
+
+
 @linux
 def test_a_crash_on_the_robot_is_not_a_normal_end(lab, page):
     (lab / "crash").touch()
@@ -383,6 +413,8 @@ def test_in_a_real_browser(lab, page, tmp_path, browser):
     tools = lab / "laptop/tools"
     tools.mkdir(parents=True)
     (tools / "g1-panel.json").write_text(json.dumps(dict(title="Tools", items=[dict(title="Small check", run=["bash", "a.sh"])])))
+    (lab / "laptop/tools2").mkdir()  # a second folder with the same title: another tab
+    (lab / "laptop/tools2/g1-panel.json").write_text(json.dumps(dict(title="Tools", items=[dict(title="Other check", run=["true"])])))
     (tools / "a.sh").write_text('for q in First Second; do read -r -p "$q one? [y/n] " a; done\n[[ -e again ]] && { echo "It works now"; exit 0; }\ntouch again; echo "It is broken"; exit 1\n')
     out = Path(os.environ.get("PANEL_SHOTS", str(tmp_path / "shots"))) / browser
     out.mkdir(parents=True, exist_ok=True)

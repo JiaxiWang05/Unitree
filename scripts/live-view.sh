@@ -8,7 +8,7 @@ set -euo pipefail
 HOST=${1:-192.168.123.164}; HOST=${HOST#*@}; URL="http://$HOST:${2:-8080}"
 echo "waiting for $URL (is the greeter running, and the cable in?) ..."
 for _ in $(seq 90); do
-  if curl -fs -m 2 -o /dev/null "$URL/"; then
+  if python3 -c 'import sys, urllib.request as u; u.build_opener(u.ProxyHandler({})).open(sys.argv[1], timeout=2)' "$URL/" 2>/dev/null; then
     echo "open: $URL"
     if command -v xdg-open >/dev/null; then xdg-open "$URL" >/dev/null 2>&1 || true
     elif command -v open >/dev/null; then open "$URL"; fi

@@ -1,7 +1,8 @@
 # Robot day: you talk to it, the rest runs by itself
 
 Nothing changed since 29 December has run on the robot yet; it has only been tested with stand-ins.
-Safety: somebody holds the remote all the time. Emergency: **L2 + B**. The program never moves the robot.
+Safety: somebody holds the remote all the time. Emergency: **L2 + B**. The robot then goes soft and falls:
+somebody stands next to it and holds it, or it hangs on the gantry. The program never moves the robot.
 
 **These tests only check that the program works well.**
 
@@ -11,6 +12,7 @@ Safety: somebody holds the remote all the time. Emergency: **L2 + B**. The progr
 - [ ] USB speaker (the robot's own is faulty). Without one the laptop's speakers are used.
 - [ ] Network cable from the robot to the lab's Ubuntu laptop. Brio on the chest bracket or on the head, plugged in behind the robot's neck.
 - [ ] Unitree app: Device > Data > Audio > Voice assistant on **wake-up mode**, or the head light does not change colour.
+      In the same app: Device > Service Status > **chat_go off**, or Unitree's own assistant can answer visitors.
 - [ ] At least two people to stand there and chat.
 
 ## 0. Once, on the next visit: one line, then connect the laptop to GitHub (5 minutes, before anything else)
@@ -49,7 +51,7 @@ Without the page: `bash start.sh --text` is the old menu in the terminal, `bash 
 
 | It asks | You do |
 |---|---|
-| The robot's password | Type it once (only here) |
+| The robot's password | Type it, at every start (only here) |
 | Did you hear it? | Yes or No. If the USB speaker is silent it changes to the laptop |
 | Stand 1.5 m away | Click Continue and do what the page says in big letters: two big steps away, look at the robot, about 20 seconds. It then says whether the webcam looks at the right height or which way to tilt it |
 
@@ -69,7 +71,8 @@ does not know today's programme.
 
 **Other people in the lab** can use it on this laptop at once: same icon, nothing to install, no account. They need the robot's password (ask the
 person who looks after the robot), the remote in somebody's hand (**L2 + B** = emergency), and the cable from the robot in this laptop.
-On another Ubuntu laptop the two lines of step 0 do the same, as long as the repository is public.
+On another Ubuntu laptop the two lines of step 0 do the same, as long as the repository is public. There, once: Settings > Network >
+Wired > IPv4 > **Manual**, address `192.168.123.99`, netmask `255.255.255.0`, no gateway.
 
 ## 2. The live page: what it sees, thinks and does, and why
 

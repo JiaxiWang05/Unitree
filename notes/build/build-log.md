@@ -390,3 +390,7 @@ A second reader went through everything since 9 December, without knowing what w
 - **Not tried on the lab laptop, with the robot, or with real cameras.**
 - The first day is now one line in the terminal (`docs/ROBOT-DAY.md`, step 0); everything after it is a button, also the GitHub key. On real Ubuntu that line runs word for word on a clean
   machine and on one with an old copy (job `first-day`).
+- Three readers (a newcomer, the study, the code) and two checkers went through it once more: 27 points, all real. The important ones: the page and the guide now say that after L2 + B the robot goes soft and falls, so
+  it sits or hangs on the gantry and somebody holds it first; a laptop that is new here is told its fixed address (192.168.123.99); a pulled cable says "The robot does not answer" in place of an empty page; a silent
+  laptop and a robot without internet get a second try; a set-up that was stopped half way is not taken for finished; the laptop's loudspeaker program listens only on the robot's cable; recordings of another program
+  in this folder are never copied to the robot.

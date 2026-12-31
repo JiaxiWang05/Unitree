@@ -80,7 +80,7 @@ elif a[1] == "greeter" and "--point" in a:
     stop = []
     signal.signal(signal.SIGINT, lambda *_: stop.append(1))
     if (pathlib.Path(os.environ["LAB"]) / "crash").exists():
-        raise RuntimeError("camera lost")
+        raise RuntimeError((pathlib.Path(os.environ["LAB"]) / "crash").read_text() or "camera lost")
     print("POINT IS OPEN", flush=True)
     while not stop:
         time.sleep(0.05)
@@ -160,6 +160,10 @@ def settings(lab):
 
 def test_one_command_from_the_cable_to_the_page_of_the_day(lab):
     (lab / "offline").touch()
+    other = lab / "Unitree/another-program/data"  # it has its own buttons on the page: what it recorded is not for the robot
+    other.mkdir(parents=True)
+    (other / "voices.wav").touch()
+    (other.parent / "g1-panel.json").write_text("{}")
     screen, code = run(lab, ["--point"], [
         ("no internet", "y"), ("Did you hear", "y"), ("Press Enter, then stand", ""), ("Start the information point now", "y")])
     assert code == 0, screen[-3000:]
@@ -173,6 +177,7 @@ def test_one_command_from_the_cable_to_the_page_of_the_day(lab):
     assert "What grades do I need?" in screen  # the list of things to say
     assert "connection lost" not in screen  # no recordings on the robot yet is not an error
     assert "7. Walking version" not in screen and "A1" not in screen
+    assert (lab / "robot/g1-greeter/greeter").is_dir() and not (lab / "robot/g1-greeter/another-program").exists()
     pages = list((lab / "Unitree/recordings").glob("*/DAY.md"))
     assert len(pages) == 1 and "How tall are you?" in pages[0].read_text()
     pack = list((lab / "laptop/g1-session-logs").glob("for-claude-*.tgz"))
@@ -190,6 +195,19 @@ def test_a_firewall_that_blocks_the_loudspeaker_is_opened_once(lab):
     screen, code = run(lab, ["--point"], [
         ("cannot reach the loudspeaker", "y"), ("Did you hear", "y"), ("Press Enter, then stand", ""), ("Start the information point now", "n")])
     assert code == 0 and "ufw allow from 192.168.123.0/24 to any port 5600" in (lab / "sudo.txt").read_text() and "firewall: open" in screen, screen[-3000:]
+
+
+def test_a_silent_laptop_and_a_robot_without_internet_get_a_second_try(lab):
+    (lab / "offline").touch()
+    program(lab / "bin/sudo", "#!/bin/bash\n[[ $1 == resolvectl ]] && { [[ -e $LAB/tried ]] && rm -f $LAB/offline; touch $LAB/tried; }\nexit 0\n")
+    program(lab / "bin/ss", "#!/bin/bash\nexit 0\n")  # the laptop speaker is not on yet
+    program(lab / "bin/python3", "#!/bin/bash\n[[ $* == *laptop_speaker* ]] && { echo \"$*\" >>$LAB/other.txt; echo robot connected; exec sleep 60; }\nexec %s \"$@\"\n" % sys.executable)
+    screen, code = run(lab, ["--point"], [
+        ("has no internet and cannot talk", "y"), ("still has no internet. Is this laptop in the Wi-Fi?", "y"), ("Did you hear", "n"), ("Turn up the volume of this laptop", "y"),
+        ("Heard it now", "y"), ("Press Enter, then stand", ""), ("Start the information point now", "n")])
+    assert code == 0 and "robot internet: OK, through this laptop" in screen and "check-sound: HEARD (laptop)" in screen, screen[-3000:]
+    assert "laptop_speaker.py --bind 192.168.123.99" in (lab / "other.txt").read_text()  # not for everybody in the Wi-Fi
+    assert "robot connected" not in screen  # it could come in the middle of a question
 
 
 def test_a_moved_camera_is_noticed(lab, monkeypatch):
@@ -253,6 +271,13 @@ def test_a_greeter_that_ends_by_itself_is_named(lab):
     shutil.copytree(REPO / "greeter", lab / "robot/g1-greeter/greeter", ignore=shutil.ignore_patterns("__pycache__"))
     screen, _ = run(lab, ["--again"], [("Start the information point now", "y")])
     assert "camera lost" in screen and "information point: FAILED, the program on the robot ended by itself (code 1)" in screen
+
+
+def test_a_webcam_without_a_cable_is_named(lab):
+    (lab / "crash").write_text("no USB camera found")
+    shutil.copytree(REPO / "greeter", lab / "robot/g1-greeter/greeter", ignore=shutil.ignore_patterns("__pycache__"))
+    screen, _ = run(lab, ["--again"], [("Start the information point now", "y")])
+    assert "information point: FAILED, the robot cannot use the webcam. Check its cable" in screen
 
 
 def test_an_unknown_option_is_named(lab):

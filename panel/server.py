@@ -21,7 +21,7 @@ STATE = Path.home() / ".config/g1-menu"
 SETTINGS = dict(webcam="chest", visitors=False, video=False, ready_day="", ready_with="", day="")
 TOKEN = secrets.token_urlsafe(24)   # the page carries it; other web pages in the same browser do not know it
 ANSI = re.compile(r"\x1b(\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[()][A-Z0-9]|[=>])")
-BAD = re.compile(r"\bFAIL(ED)?\b|\bNONE\b|NO BRIO|\bnot (heard|good|copied|seen)\b|SILENT|has a problem|no OPENROUTER|CONFLICT|tilt the webcam|cannot see")
+BAD = re.compile(r"\bFAIL(ED)?\b|\bNONE\b|NO BRIO|\b(not|NOT) (heard|good|copied|seen|invited)\b|\(should not|NO goodbye|SILENT|has a problem|no OPENROUTER|CONFLICT|tilt the webcam|cannot see")
 TITLES = [("1.", "Find the robot"), ("2.", "Prepare the microphone"), ("3.", "Install the newest program"), ("4.", "Connect the loudspeaker"), ("5.", "Write the settings"),
           ("6.", "Test the robot"), ("10.", "Check webcam and distance"), ("11.", "Check the talk"), ("13.", "Open the information point"), ("SUMMARY", "Finish")]
 MORE = [("7.", "Test walking and the remote"), ("8.", "Test with standing visitors"), ("9.", "Trials for the paper"), ("12.", "Record a demo video"), ("Both cameras", "Open the cameras"), ("The robot has an older", "Install the newest program")]
@@ -200,8 +200,9 @@ class Job:
 
     def view(self):
         last = next((l.strip()[:300] for l in [self.line] + self.lines[:-51:-1] if l.strip()), "")   # also a line that is written again and again: time, loudness
+        why = next((l for l in self.lines if re.match(r"(ssh|fatal|error): ", l)), last) if self.kind == "update" else last   # git says the reason first and general advice last
         said = [l.strip() for l in self.lines[-60:] if l.strip() and not l.startswith((">>> ", "==="))][-30:] if self.kind == "more" and self.code is not None else []   # of a small program the last lines are the result
-        return dict(title=self.title, kind=self.kind, page=self.page, said=said, plan=self.plan, steps=self.steps, notes=self.notes[-40:], asked=self.asked, now=self.now, open=self.open, ends=self.ends_all(), keys=self.keys, began=self.began, code=self.code, last=last, reason=last if self.code else "",
+        return dict(title=self.title, kind=self.kind, page=self.page, said=said, plan=self.plan, steps=self.steps, notes=self.notes[-40:], asked=self.asked, now=self.now, open=self.open, ends=self.ends_all(), keys=self.keys, began=self.began, code=self.code, last=last, reason=why if self.code else "",
                     patience=PATIENCE, stopping=self.stopping, number=self.number)
 
 
@@ -241,8 +242,7 @@ class Panel:
     def watch_robot(self):
         flag, turn = "-W" if sys.platform.startswith("linux") else "-t", 0
         while True:
-            try: robot = subprocess.run(["ping", "-c", "1", flag, "1", ROBOT], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=6).returncode == 0
-            except (OSError, subprocess.SubprocessError): robot = False
+            robot = ping(flag) or bool(self.robot) and ping(flag)   # one lost answer is not yet a pulled cable
             live = robot and reach(ROBOT, LIVE_PORT)
             net = reach("github.com", 443, 3) if turn % 8 == 0 or not self.internet else True
             if (robot, live, net) != (self.robot, self.live, self.internet):
@@ -275,6 +275,7 @@ class Panel:
             s, script = self.settings, str(REPO / "scripts/robot-session.sh"); place = "--" + s["webcam"]
             if what == "point":
                 again = self.set_up_today() and not more.get("full")
+                if not again: self.settings["ready_day"] = ""; self.save()   # stopped half way, it is not set up
                 cmd = ["bash", script, "--again" if again else "--point", place] + ["--best-voice"] * bool(s["visitors"]) + ["--video"] * bool(s["video"])
                 self.job = Job(self, "Information point", cmd, str(REPO), BY_ITSELF, plan=[t for k, t in TITLES[:-1] if not (again and k in ONLY_FIRST)])
             elif what == "cameras": self.job = Job(self, "Cameras only", ["bash", script, "--cameras", place], str(REPO), kind="cameras")
@@ -314,7 +315,7 @@ class Panel:
                 g = json.loads(Path(path).read_text()); home = Path(path).parent
                 items = [dict(i, id="%s#%d" % (home.name if home.parent == Path.home() else home.relative_to(REPO.parent), n), dir=str(home / i.get("dir", ".")), page=str(home / i["page"]) if i.get("page") else None) for n, i in enumerate(g["items"])]
                 out.append(dict(title=str(g["title"]), text=str(g.get("text", "")), items=[i for i in items if isinstance(i.get("run"), list) and os.path.isdir(i["dir"])]))
-            except (OSError, ValueError, KeyError, TypeError): pass   # a broken file only loses its own buttons
+            except (OSError, ValueError, KeyError, TypeError, AttributeError): pass   # a broken file only loses its own buttons
         return out
 
     def do(self, d):
@@ -351,6 +352,11 @@ class Panel:
 def linked():
     """Has this laptop its own key to the repository (scripts/link-github.sh)? None = not needed here."""
     return "g1-github" in run("git", "-C", str(REPO), "config", "core.sshCommand") if sys.platform.startswith("linux") else None
+
+
+def ping(flag):
+    try: return subprocess.run(["ping", "-c", "1", flag, "1", ROBOT], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=6).returncode == 0
+    except (OSError, subprocess.SubprocessError): return False
 
 
 def reach(host, port, limit=1.5):

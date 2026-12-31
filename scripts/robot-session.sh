@@ -77,11 +77,12 @@ git -C "$REPO" config core.sshCommand >/dev/null || note "REMINDER, once: connec
 step "1. Network"
 nmcli con up g1 >/dev/null 2>&1 && echo "nmcli: g1 up" || echo "nmcli: could not bring up 'g1' (fine if the cable link is already up)"
 # 'g1 up' only means the laptop side is configured. Warn if its port has no cable while another does.
-DEV=$(nmcli -g GENERAL.DEVICES con show g1 2>/dev/null | head -1)
+DEV=$(nmcli -g GENERAL.DEVICES con show g1 2>/dev/null | head -1); HINT=""
+nmcli con show g1 >/dev/null 2>&1 || HINT=" Is this laptop new here? Then open Settings, Network, Wired, IPv4, choose Manual: address 192.168.123.99, netmask 255.255.255.0, no gateway."
 if [[ -n $DEV && $(cat /sys/class/net/$DEV/carrier 2>/dev/null) != 1 ]]; then
-  note "cable: not seen in the port that is set up for the robot ($DEV). Is the robot on, and the cable in the right port?"
-  echo "Ports with a cable:"
-  for c in /sys/class/net/en*/carrier; do [[ $(cat "$c" 2>/dev/null) == 1 ]] && echo "  $(basename "$(dirname "$c")")"; done
+  echo "Ports with a cable (the robot's is $DEV):"
+  for c in /sys/class/net/en*/carrier; do [[ $(cat "$c" 2>/dev/null) == 1 ]] && echo "  $(basename "$(dirname "$c")")" && HINT=" If they are, put it into the other network port of this laptop."; done
+  note "cable: not seen in the port for the robot. Is the robot on, and the cable in at both ends?$HINT"
   echo "  Move the cable, or: sudo nmcli con mod g1 connection.interface-name <port> && nmcli con up g1"
 fi
 # The robot's computer takes 1-2 minutes to boot: keep trying for up to 3 minutes.
@@ -89,7 +90,7 @@ echo "Waiting for the robot at ${HOST#*@} (up to 3 min; it takes 1-2 min after s
 for i in $(seq 1 60); do
   ping -c 1 -W 2 "${HOST#*@}" >/dev/null && break
   if [[ $i == 60 ]]; then
-    echo "No answer from the robot. Check the robot is on and the cable is in at both ends$([[ -n $DEV && $(cat /sys/class/net/$DEV/carrier 2>/dev/null) != 1 ]] && echo ", on this laptop in the port $DEV"). Then try again."; exit 1
+    echo "No answer from the robot. Check the robot is on and the cable is in at both ends.$HINT Then try again."; exit 1
   fi
   sleep 1
 done
@@ -147,13 +148,13 @@ share_internet() { # the commands page, step 7; it lasts until one of the two ma
   echo "Robot password (sudo):"
   "${SSH[@]}" -t "$HOST" 'sudo ip route replace default via 192.168.123.99 dev eth0 && sudo resolvectl dns eth0 192.168.50.1 1.1.1.1'
 }
-if online; then
-  note "robot internet: OK"
-elif ask "The robot has no internet and cannot talk without it. Share this laptop's internet over the cable?" && share_internet && online; then
-  note "robot internet: OK, through this laptop (until one of the two restarts)"
-else
-  note "robot internet: NONE (commands page step 7). The AI chat will not work"
-fi
+NET=OK; WHY="The robot has no internet and cannot talk without it."
+until online; do
+  ask "$WHY Share this laptop's internet over the cable?" || { NET="NONE. It cannot talk without it"; break; }
+  share_internet && NET="OK, through this laptop (until one of the two restarts)"
+  WHY="The robot still has no internet. Is this laptop in the Wi-Fi?"
+done
+note "robot internet: $NET"
 
 if [[ $AGAIN == 0 ]]; then # ---- steps 2 and 3: only the first time in a day
 step "2. libportaudio2 on the robot (for the Brio mic; type the robot's sudo password)"
@@ -185,7 +186,7 @@ start_laptop_speaker() {
   if ss -ltn 2>/dev/null | grep -q ':5600 '; then
     note "laptop speaker: already running on port 5600"
   else
-    python3 "$REPO/scripts/laptop_speaker.py" &
+    python3 "$REPO/scripts/laptop_speaker.py" --bind "$LAPTOP_IP" >>"$LOG" 2>&1 & # only for the robot, not for the Wi-Fi. Its messages must not land in the middle of a question
     SPEAKER_PID=$!
     sleep 1
     kill -0 "$SPEAKER_PID" 2>/dev/null && note "laptop speaker: started (stops when this script ends)" || note "laptop speaker: FAILED to start"
@@ -245,6 +246,9 @@ elif [[ $SPEAKER_KIND == usb ]] && ask "Not heard on the USB speaker. Switch to 
   note "check-sound: USB speaker SILENT ($USB_OUT)"
   SPEAKER_KIND=laptop; start_laptop_speaker; selftest
   ask "Heard it from this laptop now?" && note "check-sound: HEARD (laptop)" || note "check-sound: not heard (laptop)"
+elif [[ $SPEAKER_KIND == laptop ]] && ask "Not heard. Turn up the volume of this laptop. Test again?"; then
+  selftest
+  ask "Heard it now?" && note "check-sound: HEARD (laptop)" || note "check-sound: not heard (laptop)"
 else
   note "check-sound: not heard ($SPEAKER_KIND)"
 fi
@@ -443,7 +447,11 @@ elif ask "Start the information point now?"; then
   live_page
   echo ">>> open: it talks now"
   RUN '.venv/bin/python -m greeter --backend openrouter --point'; rc=$?
-  [[ $rc == 0 || $rc == 130 ]] || note "information point: FAILED, the program on the robot ended by itself (code $rc). Start it again"
+  if [[ $rc != 0 && $rc != 130 ]]; then
+    sleep 1; WHY="the program on the robot ended by itself (code $rc). Start it again" # the log is written by another program
+    tail -n 30 "$LOG" | grep -qE 'Error: (no USB camera|cannot open camera|camera .* no frame)' && WHY="the robot cannot use the webcam. Check its cable behind the neck of the robot, then try again"
+    note "information point: FAILED, $WHY"
+  fi
   trap '' INT # a second Ctrl-C ends nothing of what follows: settings, copying, the page, the one file for Claude (no RUN: its terminal would pass Ctrl-C on)
   "${SSH[@]}" "$HOST" 'cd ~/g1-greeter && .venv/bin/python -m greeter.learn --offline' && note "settings looked at: OK" || note "settings looked at: FAILED (nothing changed)"
   kill "$COLLECT_PID" 2>/dev/null; wait "$COLLECT_PID" 2>/dev/null; COLLECT_PID=""
@@ -458,7 +466,7 @@ step "SUMMARY"
 "${SSH[@]}" "$HOST" 'echo "settings file now:"; grep -v -i "key" ~/.config/g1-greeter/greeter.env'
 printf '%s\n' "${SUMMARY[@]}"
 echo
-echo "Done. Before leaving: chat_go off in the app, L2 + B on the remote, switch the robot off and charge it."
+echo "Done. Before you leave: chat_go off in the Unitree app (Device > Service Status). Let the robot sit or hang on the gantry, and hold it. Then L2 + B on the remote: it goes soft and can fall. Switch it off and charge it."
 if [[ -n ${PAGE:-} ]]; then # one file to carry to the computer where Claude runs
   PACK="$LOGDIR/for-claude-$(date +%Y%m%d-%H%M).tgz"; sleep 1
   tar -czf "$PACK" -C "$(dirname "$LOG")" "$(basename "$LOG")" -C "$REPO/recordings" "$(basename "$(dirname "$PAGE")")" MISTAKES.md 2>/dev/null
