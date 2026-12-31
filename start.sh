@@ -25,7 +25,7 @@ if [[ ${1:-} != --text && ( -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} || $(uname) == D
 fi
 
 while true; do
-  if ping -c 1 -W 1 192.168.123.164 >/dev/null 2>&1; then robot="connected"; else robot="not found yet (switch it on, plug in the cable, wait 2 minutes)"; fi
+  if ping -c 1 -W 1 192.168.123.164 >/dev/null 2>&1; then robot="connected"; else robot="not found yet (switch it on, plug in the cable, wait 2 minutes; if it does not come, choose 2)"; fi
   cat <<X
 
   ================  G1 ROBOT  ================

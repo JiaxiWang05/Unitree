@@ -100,6 +100,8 @@ def program(path, text):
 def lab(tmp_path, monkeypatch):
     monkeypatch.setenv("LAB", str(tmp_path))
     monkeypatch.setenv("SEEN_AT", "1.5")
+    monkeypatch.setenv("G1_PORTS", str(tmp_path / "ports"))  # the network ports of this machine are not those of the laptop
+    (tmp_path / "ports").mkdir()
     for name in ("greeter", "scripts", "docs"):
         shutil.copytree(REPO / name, tmp_path / "Unitree" / name, ignore=shutil.ignore_patterns("__pycache__", "*.html", "*.stl"))
     program(tmp_path / "robot/g1-greeter/.venv/bin/python", ROBOT_PYTHON)
@@ -195,6 +197,88 @@ def test_a_firewall_that_blocks_the_loudspeaker_is_opened_once(lab):
     screen, code = run(lab, ["--point"], [
         ("cannot reach the loudspeaker", "y"), ("Did you hear", "y"), ("Press Enter, then stand", ""), ("Start the information point now", "n")])
     assert code == 0 and "ufw allow from 192.168.123.0/24 to any port 5600" in (lab / "sudo.txt").read_text() and "firewall: open" in screen, screen[-3000:]
+
+
+def other_port(lab, known, robot="side", more=()):
+    """The robot is behind the port `robot`. "wall" gives the laptop its internet, nothing is plugged into "usual", "wlan0" is the Wi-Fi."""
+    for name, carrier in (("side", "1"), ("wall", "1"), ("usual", "0"), ("wlan0", "1"), ("docker0", "1")) + tuple((name, "1") for name in more):
+        (lab / "ports" / name).mkdir()
+        (lab / "ports" / name / "carrier").write_text(carrier + "\n")
+        if name != "docker0":
+            (lab / "ports" / name / "device").mkdir()
+    (lab / "ports/wlan0/wireless").mkdir()
+    (lab / "at").write_text(robot)
+    if known:
+        (lab / "g1").write_text("usual")
+    program(lab / "bin/nmcli", """#!/bin/bash
+echo "nmcli $*" >>$LAB/nmcli.txt
+case "$*" in
+  "con show g1"|*"con up g1") [[ -e $LAB/g1 ]]; exit ;;
+  "-g connection.interface-name con show g1") cat $LAB/g1; exit ;;
+  "-e no -g 802-3-ethernet.mac-address con show g1") echo AA:BB:CC:DD:EE:FF; exit ;;
+esac
+[[ -n ${SUDO:-} ]] || { echo "Error: insufficient privileges" >&2; exit 4; }
+case "$*" in
+  "con mod g1 connection.interface-name "*" 802-3-ethernet.mac-address "*) echo -n $5 >$LAB/g1 ;;
+  "con add type ethernet con-name g1 ifname "*"192.168.123.99/24"*) echo -n $8 >$LAB/g1 ;;
+  "con delete g1") rm $LAB/g1 ;;
+  *) exit 2 ;;
+esac
+""")
+    program(lab / "bin/sudo", "#!/bin/bash\necho \"$*\" >>$LAB/sudo.txt\n[[ $1 == -n ]] && shift\nSUDO=1 exec \"$@\"\n")
+    program(lab / "bin/ping", "#!/bin/bash\n[[ -e $LAB/g1 && $(cat $LAB/g1) == $(cat $LAB/at) && $(cat $LAB/ports/$(cat $LAB/at)/carrier) == 1 ]]\n")
+    program(lab / "bin/sleep", "#!/bin/bash\nexec /bin/sleep ${NAP:-0}\n")
+    program(lab / "bin/ip", """#!/bin/bash
+if [[ $1 == route ]]; then echo 'default via 10.0.0.1 dev wall proto dhcp metric 100'; echo 'default via 10.1.0.1 dev wlan0 proto dhcp metric 600'
+else  # a port without a cable keeps its address too
+  { echo '1: lo    inet 127.0.0.1/8 scope host lo'; echo '2: wall    inet 10.0.0.7/24 brd 10.0.0.255 scope global wall'
+    [[ -e $LAB/g1 ]] && echo "3: $(cat $LAB/g1)    inet 192.168.123.99/24 brd 192.168.123.255 scope global x"; } | grep -E "^[0-9]+: ${6:-.*} "; fi
+""")
+
+
+CABLE = "There is a cable in a network port that is new here. Does it go to the robot? Yes keeps this port for the robot."
+
+
+@pytest.mark.parametrize("known", [True, False])
+def test_a_cable_in_another_port_or_a_new_laptop_is_set_up_after_one_question(lab, known):
+    other_port(lab, known)
+    screen, code = run(lab, ["--copy"], [(CABLE, "y")])
+    assert "cable: this port is set up for the robot now (side)" in screen and "ssh: OK" in screen, screen[-3000:]
+    assert (lab / "g1").read_text() == "side" and screen.count(CABLE) == 1 and "nmcli con " in (lab / "sudo.txt").read_text()
+    assert ("con add" in (lab / "nmcli.txt").read_text()) != known
+    screen, code = run(lab, ["--copy"], [])  # known from now on
+    assert CABLE not in screen and "ssh: OK" in screen
+
+
+def test_a_cable_that_is_not_the_robots_is_left_alone(lab):
+    other_port(lab, True)
+    screen, code = run(lab, ["--copy"], [(CABLE, "n")])
+    assert screen.count("Does it go to the robot") == 1 and "Does this one go" not in screen  # nor is it asked about the port with the internet
+    assert "No answer from the robot. Check the robot is on" in screen and "If you said No to the cable of the robot, say Yes next time" in screen
+    assert (lab / "g1").read_text() == "usual" and not (lab / "sudo.txt").exists()
+
+
+@pytest.mark.parametrize("known", [True, False])
+def test_a_wrong_yes_is_put_back(lab, known):
+    other_port(lab, known, robot="usual")
+    screen, code = run(lab, ["--copy"], [(CABLE, "y")])
+    assert "No answer from the robot" in screen and "say Yes next time" not in screen
+    assert (lab / "g1").read_text() == "usual" if known else not (lab / "g1").exists()
+    assert not known or "con mod g1 connection.interface-name usual 802-3-ethernet.mac-address AA:BB:CC:DD:EE:FF" in (lab / "nmcli.txt").read_text()
+
+
+def test_two_new_cables_are_two_different_questions(lab):
+    other_port(lab, False, robot="side", more=["first"])
+    screen, code = run(lab, ["--copy"], [(CABLE, "n"), ("There is another cable in this laptop. Does this one go to the robot?", "y")])
+    assert "ssh: OK" in screen and (lab / "g1").read_text() == "side"
+
+
+def test_a_port_that_cannot_be_set_up_ends_at_once(lab):
+    other_port(lab, True)
+    program(lab / "bin/sudo", "#!/bin/bash\nexit 1\n")
+    screen, code = run(lab, ["--copy"], [(CABLE, "y")])
+    assert "setting up the port side FAILED" in screen and "address 192.168.123.99, netmask 255.255.255.0" in screen and "No answer from the robot" not in screen
+    assert (lab / "g1").read_text() == "usual"
 
 
 def test_a_silent_laptop_and_a_robot_without_internet_get_a_second_try(lab):

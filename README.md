@@ -301,7 +301,7 @@ at every 0.1 s of a pause whether anybody is about to speak and answers when tha
 long turns) instead of after a fixed 0.8 s; `GREETER_WAIT=coin` draws one of the two for each turn, to compare them.
 `python -m greeter.coin recordings/<day> --csv moments.csv` lists the draws and what followed.
 
-**A control page in the lab.** `bash start.sh`, once on the lab's Ubuntu laptop, puts the icon **G1 robot** on the desktop. The icon opens a page
+**A control page in the lab.** `bash start.sh`, once on the lab's Ubuntu laptop, puts the icon **G1 robot** on the desktop. The cable of the robot can be in any network port: the page asks once, then sets it up. The icon opens a page
 on the laptop itself (`panel/`, only Python and a browser, no installation): is the robot there, where is the webcam, Start, only the
 cameras, results, update. It runs the same scripts as below and turns their questions into buttons; `bash start.sh --text` is the menu in the
 terminal. Other programs on the laptop can add buttons with a file `~/<folder>/g1-panel.json` (see `more()` in `panel/server.py`). **Live page:** both cameras, what the robot heard, what it is waiting

@@ -50,7 +50,7 @@ exec > >(trap '' INT; exec tee -a "$LOG") 2>&1 # Ctrl-C must not end the log
 SOCK="/tmp/g1-ssh-$$"
 SSH=(ssh -o ControlMaster=auto -o ControlPath="$SOCK" -o ControlPersist=30m -o ConnectTimeout=8)
 SPEAKER_PID=""; COLLECT_PID=""; AWAKE_PID=""; PAGE_PID=""
-trap 'for p in $SPEAKER_PID $COLLECT_PID $AWAKE_PID $PAGE_PID; do kill "$p" 2>/dev/null; done; "${SSH[@]}" -O exit "$HOST" >/dev/null 2>&1' EXIT
+trap '[[ -n ${HAD:-} ]] && put_back; for p in $SPEAKER_PID $COLLECT_PID $AWAKE_PID $PAGE_PID; do kill "$p" 2>/dev/null; done; "${SSH[@]}" -O exit "$HOST" >/dev/null 2>&1' EXIT
 # This laptop must not fall asleep: the connection, and maybe the voice, run through it.
 if command -v gnome-session-inhibit >/dev/null; then # Ubuntu's desktop asks only its own list before it dims, locks and sleeps
   gnome-session-inhibit --inhibit idle:suspend --reason "robot connected" --inhibit-only </dev/null >/dev/null 2>&1 & AWAKE_PID=$!
@@ -75,25 +75,58 @@ echo "Log: $LOG"
 git -C "$REPO" config core.sshCommand >/dev/null || note "REMINDER, once: connect this laptop to GitHub: bash scripts/link-github.sh (docs/ROBOT-DAY.md, step 0), then tell Claude"
 
 step "1. Network"
-nmcli con up g1 >/dev/null 2>&1 && echo "nmcli: g1 up" || echo "nmcli: could not bring up 'g1' (fine if the cable link is already up)"
-# 'g1 up' only means the laptop side is configured. Warn if its port has no cable while another does.
-DEV=$(nmcli -g GENERAL.DEVICES con show g1 2>/dev/null | head -1); HINT=""
-nmcli con show g1 >/dev/null 2>&1 || HINT=" Is this laptop new here? Then open Settings, Network, Wired, IPv4, choose Manual: address 192.168.123.99, netmask 255.255.255.0, no gateway."
-if [[ -n $DEV && $(cat /sys/class/net/$DEV/carrier 2>/dev/null) != 1 ]]; then
-  echo "Ports with a cable (the robot's is $DEV):"
-  for c in /sys/class/net/en*/carrier; do [[ $(cat "$c" 2>/dev/null) == 1 ]] && echo "  $(basename "$(dirname "$c")")" && HINT=" If they are, put it into the other network port of this laptop."; done
-  note "cable: not seen in the port for the robot. Is the robot on, and the cable in at both ends?$HINT"
-  echo "  Move the cable, or: sudo nmcli con mod g1 connection.interface-name <port> && nmcli con up g1"
-fi
+# The robot is always 192.168.123.164. This laptop needs the address 192.168.123.99 on the network port where the robot's cable
+# is; the connection "g1" of Ubuntu's NetworkManager keeps it. A cable in a port that is not known yet: one question, then it is set up.
+PORTS=${G1_PORTS:-/sys/class/net}; ASKED=" "; HINT=""; HAD=""; OLD_IF=""; OLD_MAC=""
+QUESTION="There is a cable in a network port that is new here. Does it go to the robot? Yes keeps this port for the robot."
+cables() { # the network ports of this laptop with a cable in; no Wi-Fi, nothing that Docker made
+  local p; for p in "$PORTS"/*; do [[ -e $p/device && ! -e $p/wireless && ! -e $p/phy80211 && $(cat "$p/carrier" 2>/dev/null) == 1 ]] && basename "$p"; done; true
+}
+robot_port() { # the port that is set up, only while a cable is in: an empty port can keep its address (Ubuntu 22.04)
+  local p; for p in $(cables); do ip -4 -o addr show dev "$p" 2>/dev/null | grep -q 'inet 192\.168\.123\.' && { echo "$p"; return; }; done
+}
+other_cable() { # a cable that may be the robot's: its port is not set up, does not give this laptop its internet, and was not asked about yet
+  local p; for p in $(cables); do
+    [[ $ASKED == *" $p "* || $p == "$(robot_port)" ]] && continue
+    ip route 2>/dev/null | grep -qE "^default .*dev $p( |$)" || { echo "$p"; return 0; }
+  done; return 1
+}
+NM() { nmcli "$@" || { echo "Laptop password (sudo):"; sudo nmcli "$@"; }; } # at the desktop Ubuntu allows it without a password
+set_up_port() { # there is only one "g1", bound to one port. HAD: was there a "g1" before? It is needed only until the robot has answered
+  if nmcli con show g1 >/dev/null 2>&1; then
+    [[ -n $HAD ]] || { OLD_IF=$(nmcli -g connection.interface-name con show g1); OLD_MAC=$(nmcli -e no -g 802-3-ethernet.mac-address con show g1); HAD=yes; }
+    NM con mod g1 connection.interface-name "$1" 802-3-ethernet.mac-address "" connection.autoconnect yes
+  else HAD=no; NM con add type ethernet con-name g1 ifname "$1" ipv4.method manual ipv4.addresses 192.168.123.99/24 ipv4.never-default yes ipv6.method link-local; fi && NM con up g1
+}
+put_back() { # no robot answered in the new port, or somebody clicked Stop: everything as it was. No question here: the window may be closed already
+  local a; if [[ $HAD == yes ]]; then a=(con mod g1 connection.interface-name "$OLD_IF" 802-3-ethernet.mac-address "$OLD_MAC"); else a=(con delete g1); fi
+  { nmcli "${a[@]}" || sudo -n nmcli "${a[@]}"; [[ $HAD == no ]] || nmcli -w 5 con up g1 || sudo -n nmcli -w 5 con up g1; } >/dev/null 2>&1; HAD=""
+}
+nmcli con up g1 >/dev/null 2>&1 && echo "nmcli: g1 up"
 # The robot's computer takes 1-2 minutes to boot: keep trying for up to 3 minutes.
 echo "Waiting for the robot at ${HOST#*@} (up to 3 min; it takes 1-2 min after switching on)..."
-for i in $(seq 1 60); do
-  ping -c 1 -W 2 "${HOST#*@}" >/dev/null && break
-  if [[ $i == 60 ]]; then
-    echo "No answer from the robot. Check the robot is on and the cable is in at both ends.$HINT Then try again."; exit 1
+for ((i = 1; ; i++)); do
+  ping -c 1 -W 2 "${HOST#*@}" >/dev/null 2>&1 && break
+  [[ $i == 1 && -z $(robot_port) ]] && ! other_cable >/dev/null && note "cable: the robot's cable is not seen. Is the robot on, and the cable in at both ends?"
+  # not in the first seconds: a cable that gives internet needs a moment until that shows. A port that is set up gets its 3 minutes first
+  if ((i >= 60)) || { ((i > 3)) && [[ -z $(robot_port) ]]; } && PORT=$(other_cable); then
+    WAS=$(robot_port)
+    echo "Port $PORT. Yes gives it the fixed address 192.168.123.99 (connection g1). No changes nothing."
+    ask "$QUESTION" && YES=1 || YES=0
+    ping -c 1 -W 2 "${HOST#*@}" >/dev/null 2>&1 && break # the robot was found while the question was open
+    [[ $YES == 1 && $(robot_port) != "$WAS" ]] && { i=0; continue; } # its own port has a cable now: the robot is starting
+    ASKED+="$PORT "; QUESTION="There is another cable in this laptop. Does this one go to the robot? Yes keeps its port for the robot."
+    [[ $YES == 1 ]] || { HINT=" If you said No to the cable of the robot, say Yes next time."; continue; }
+    if ! set_up_port "$PORT"; then
+      note "cable: setting up the port $PORT FAILED"
+      echo "The network port could not be set up. If a password is asked for, it is that of an administrator of this laptop. By hand: Settings, Network, Wired, IPv4, Manual, address 192.168.123.99, netmask 255.255.255.0, no gateway."; exit 1
+    fi
+    note "cable: this port is set up for the robot now ($PORT)"; HINT=""; i=0; continue
   fi
+  if ((i >= 60)); then echo "No answer from the robot. Check the robot is on and the cable is in at both ends.$HINT Then try again."; exit 1; fi
   sleep 1
 done
+DEV=$(robot_port); HAD=""
 echo "robot answers ping"
 echo "Log in to the robot (type its password if asked):"
 "${SSH[@]}" -fN "$HOST" || { echo "No connection. The password was not right, or the robot is still starting: wait a minute, then try again."; exit 1; }
@@ -180,7 +213,7 @@ case $rc in
 esac
 fi # ---- end of steps 2 and 3
 
-LAPTOP_IP=$(ip -4 -o addr show dev "${DEV:-none}" 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1)
+LAPTOP_IP=$(ip -4 -o addr show dev "${DEV:-none}" 2>/dev/null | awk '$4 ~ /^192\.168\.123\./ {print $4}' | cut -d/ -f1 | head -1)
 LAPTOP_IP=${LAPTOP_IP:-192.168.123.99}
 start_laptop_speaker() {
   if ss -ltn 2>/dev/null | grep -q ':5600 '; then

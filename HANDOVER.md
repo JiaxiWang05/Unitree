@@ -33,7 +33,7 @@ notes in `notes/`. Live checklist: [`docs/TODO.md`](docs/TODO.md).
   `Press Enter ...` or `x = this, y = that: `, and headings the form `step "N. ..."` (names in `TITLES`). Tests: `tests/test_panel.py`, real Chrome in
   `tests/browser/`, and `.github/workflows/ubuntu.yml` clicks the icon on real Ubuntu 22.04 and 24.04, in Chrome and Firefox. `>>> now: ...` in the script is shown very large (what the
   person must do), `>>> open: ...` means that it talks now: before it, Stop ends everything at once, after it Stop saves and copies first. `robot-session.sh --copy` only
-  copies the recordings. In browser tests click with the real mouse (`click()` in `panel.mjs`), never `element.click()`: it hid a dead Start button. 478 tests on Python 3.8.
+  copies the recordings. In browser tests click with the real mouse (`click()` in `panel.mjs`), never `element.click()`: it hid a dead Start button. Cable tests with the real NetworkManager: `tests/test_cable_real.py`, job `cable`.
   The job `first-day` there runs the lines of ROBOT-DAY step 0 word for word on clean
   machines. The tab of another program also appears when its folder lies inside this repository (`~/Unitree/<folder>/g1-panel.json`). **Never used on the lab laptop or with the robot.**
 - **Waiting for the user's next visit to the lab: the laptop needs its GitHub key** (ROBOT-DAY step 0: one line in the terminal, then the button "GitHub"). **Remind the user.** When they
@@ -188,7 +188,7 @@ speaker over TCP (`scripts/laptop_speaker.py`); USB speakers and mics at any rat
 220 tests (6 Dec, Hamilton).
 
 **First robot session (11 Nov 2026), from the session's notes:**
-- Lab setup: robot `G1_06864`; lab Ubuntu laptop `adaptive@adaptive-Recoil-18`, wired port `enp213s0` (NetworkManager connection `g1`, manual `192.168.123.99/24`, no gateway), Wi-Fi `wlp131s0f0`. Passwords are not kept in this repo.
+- Lab setup: robot `G1_06864`; lab Ubuntu laptop `adaptive@adaptive-Recoil-18`, wired port `enp213s0` (NetworkManager connection `g1`, manual `192.168.123.99/24`, no gateway; `robot-session.sh` step 1 moves `g1` to another port, or makes it on a new laptop, after one question), Wi-Fi `wlp131s0f0`. Passwords are not kept in this repo.
 - The robot was reached by cable from the lab Ubuntu laptop: laptop `192.168.123.99`, Jetson
   `192.168.123.164`, login `unitree`. A backup of the robot was made to `~/g1-backup` on the
   Ubuntu laptop.
@@ -245,7 +245,7 @@ or fitted.
 | **Speaker silent (open)** | Robot speaker output faulty: on 2 Dec the LED follows commands and all services are Functional, but the robot's own TtsMaker and our PlayStream (codes 0) are both silent, also after a power cycle | USB speaker on the robot (`GREETER_SPEAKER_DEVICE`, any rate/channels) or the laptop's speakers (`scripts/laptop_speaker.py`, `GREETER_SPEAKER_DEVICE=tcp:192.168.123.99:5600`). Repair report: `notes/build/speaker-fault-report.md` |
 | **Built-in mic sends zeros (open)** | Wake-up mode (remote L1 + L2) not confirmed; L1 + L2 toggles, so pressing it again turns it off | Use the Brio's mic instead: `GREETER_MIC_DEVICE=BRIO`, **working since 2 Dec** (see below) |
 | `FAIL mic cannot open BRIO: Device unavailable` (2 Dec, after a reboot) | The Brio's ALSA hw device records stereo only (`arecord -c 1`: "Channels count non available"); the mic was opened mono | `SoundDeviceAudio` now falls back to stereo and/or the mic's own rate and mixes to 16 kHz mono |
-| "Robot not reachable" at the start of a session | The robot's computer takes 1-2 min to boot after switching on | `robot-session.sh` now waits up to 3 min. `g1` stays on `enp213s0` |
+| "Robot not reachable" at the start of a session | The robot's computer takes 1-2 min to boot after switching on | `robot-session.sh` now waits up to 3 min. In November the cable was in `enp213s0`; for a cable in another port the script asks once and moves `g1` there (`nmcli -g connection.interface-name con show g1` shows the port). Do not move it by hand |
 | "deploy: FAILED" although the code was installed | `install.sh` exits 4 when its self-test lists to-dos (no key, robot mic) | `robot-session.sh` now reports exit 4 as "OK, install left to-dos" |
 
 **Using the Brio's microphone instead of the robot's (working since 2 Dec).** `GREETER_MIC_DEVICE=BRIO`

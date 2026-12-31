@@ -143,6 +143,7 @@ class Job:
             if self.kind == "tests": self.stopping = None   # only one step was stopped
             if any(m[1].startswith(k) for k, _ in MORE[:5]): self.open = True
             self.panel.reached(self, m[1])
+        elif re.match(r"Port \S+\. Yes gives |robot answers ping$", line): self.notes = [n for n in self.notes if not n[0].startswith("cable: ")]   # "not seen" is over
         elif line.startswith(">>> open: "): self.open = True
         elif re.match(r">>> (now: |stand on the )", line):   # the second one comes from greeter/robot/calibrate.py
             text = re.sub(r"\b(\d)\.0 m\b", r"\1 m", line[4:].replace("now: ", "", 1)); self.now = [text[0].upper() + text[1:], "Go there now" if text.lower().startswith("stand") else "Then click End this step"]
@@ -179,7 +180,7 @@ class Job:
         if kind == "password": return ["That password was not right. Try again"] if any(re.search("Permission denied|try again|incorrect", l) for l in new) else []
         if self.kind == "tests" and not (new and BAD.search(new[-1])): return [l for l in new[-6:] if re.match(r"[A-Z][a-z0-9]+[ ,]", l) and len(l) > 15 and "onnection to" not in l][-4:]
         if self.kind == "more": return [l for l in new[-6:] if not re.match(r"===|>>> |OK ", l)][-4:]
-        return [l[4:] for l in new if l.startswith(">>> ") and BAD.search(l)][-3:]
+        return [l[4:] for l in new if l.startswith(">>> ") and [l[4:300], "bad"] in self.notes][-3:]
 
     def answer(self, text):
         self.answered, self.asked, self.told, self.now = (self.number, len(self.line)), None, self.number + 1, None
@@ -210,7 +211,7 @@ class Panel:
     def __init__(self):
         self.lock, self.news = threading.RLock(), threading.Condition()
         self.turn, self.job, self.robot, self.live, self.internet, self.newer, self.ready = 0, None, None, False, None, None, False   # newer: how many versions, None = not known
-        self.version = self.now = version(); self.settings = dict(SETTINGS); self.before, self.linked, self.leaving = None, linked(), False
+        self.version = self.now = version(); self.settings = dict(SETTINGS); self.before, self.linked, self.leaving, self.cable = None, linked(), False, False
         STATE.mkdir(parents=True, exist_ok=True)
         try: self.settings.update({k: v for k, v in json.loads((STATE / "panel.json").read_text()).items() if k in SETTINGS})
         except (OSError, ValueError, AttributeError): pass
@@ -226,7 +227,7 @@ class Panel:
     def view(self):
         with self.lock:
             return dict(version=self.version, robot=self.robot, address="%s:%d" % (ROBOT, LIVE_PORT), live=self.live, internet=self.internet, newer=self.newer, settings=self.settings, login=(Path.home() / ".config/autostart/g1-robot.desktop").exists(),
-                        first=not self.set_up_today(), job=self.job.view() if self.job else None, more=self.more(), busy=self.busy(), days=days(), linked=self.linked)
+                        first=not self.set_up_today(), job=self.job.view() if self.job else None, more=self.more(), busy=self.busy(), days=days(), linked=self.linked, cable=self.cable)
 
     def new_day(self):
         """The best voice costs money and video needs a word to the people: both are chosen again every day."""
@@ -245,8 +246,9 @@ class Panel:
             robot = ping(flag) or bool(self.robot) and ping(flag)   # one lost answer is not yet a pulled cable
             live = robot and reach(ROBOT, LIVE_PORT)
             net = reach("github.com", 443, 3) if turn % 8 == 0 or not self.internet else True
-            if (robot, live, net) != (self.robot, self.live, self.internet):
-                self.robot, self.live, self.internet = robot, live, net; self.changed()
+            cable = not robot and other_cable()
+            if (robot, live, net, cable) != (self.robot, self.live, self.internet, self.cable):
+                self.robot, self.live, self.internet, self.cable = robot, live, net, cable; self.changed()
             if not self.busy():
                 with self.lock: self.new_day()
             turn += 1; time.sleep(2 if self.busy() else 4)
@@ -352,6 +354,17 @@ class Panel:
 def linked():
     """Has this laptop its own key to the repository (scripts/link-github.sh)? None = not needed here."""
     return "g1-github" in run("git", "-C", str(REPO), "config", "core.sshCommand") if sys.platform.startswith("linux") else None
+
+
+def other_cable():
+    """Is a cable in a network port that is not set up for the robot and gives no internet? Then Start asks whether it goes to the robot (robot-session.sh, step 1)."""
+    def there(p, name):
+        try: return (p / name).read_text().strip()
+        except OSError: return ""
+    ports = [p.name for p in Path(os.environ.get("G1_PORTS", "/sys/class/net")).glob("*") if (p / "device").exists() and not (p / "wireless").exists() and not (p / "phy80211").exists() and there(p, "carrier") == "1"]
+    addresses, ways = (run("ip", "-4", "-o", "addr"), run("ip", "route")) if ports else ("", "")
+    if any(re.search(r"^\d+: %s +inet 192\.168\.123\." % re.escape(p), addresses, re.M) for p in ports): return False   # this one is set up
+    return any(not re.search(r"^default .*dev %s( |$)" % re.escape(p), ways, re.M) for p in ports)
 
 
 def ping(flag):

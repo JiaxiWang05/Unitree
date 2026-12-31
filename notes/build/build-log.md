@@ -394,3 +394,6 @@ A second reader went through everything since 9 December, without knowing what w
   it sits or hangs on the gantry and somebody holds it first; a laptop that is new here is told its fixed address (192.168.123.99); a pulled cable says "The robot does not answer" in place of an empty page; a silent
   laptop and a robot without internet get a second try; a set-up that was stopped half way is not taken for finished; the laptop's loudspeaker program listens only on the robot's cable; recordings of another program
   in this folder are never copied to the robot.
+- The robot's cable may now go into any network port, also on a new laptop: `robot-session.sh` step 1 sees a cable in a port that is not set up, asks once "Does it go to the robot?" and then moves the connection `g1`
+  there or makes it. Never asked about: Wi-Fi, a port that gives the internet, an empty port. A wrong Yes is put back when no robot answers there, also after Stop. Tested with the real NetworkManager on Ubuntu 22.04 and 24.04 (`tests/test_cable_real.py`, job `cable`): new laptop, other port
+  and back, cable out and in, restart, "No". 22.04 showed a fault that stand-ins had not: an empty port can keep the robot's address.

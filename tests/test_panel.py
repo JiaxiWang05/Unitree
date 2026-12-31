@@ -4,6 +4,7 @@ import http.client
 import importlib.util
 import json
 import os
+import random
 import re
 import shutil
 import signal
@@ -18,7 +19,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tests.test_session import REPO, lab, program, settings  # noqa: F401  (lab is a fixture)
+from tests.test_session import REPO, lab, other_port, program, settings  # noqa: F401  (lab is a fixture)
 
 linux = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the script is for the Ubuntu laptop")
 
@@ -32,9 +33,14 @@ def panel_code():
 
 
 def free_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    """Not one that the system gives out: with many tests side by side another program could get it before the page has it."""
+    for port in random.sample(range(20000, 32000), 50):
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", port))
+                return port
+            except OSError:
+                pass
 
 
 class Page:
@@ -238,10 +244,10 @@ while true; do printf '\\r 1.0 min | P1 -40 dB '; read -rsn1 -t 1 k && [[ $k == 
 
 def test_what_goes_wrong_is_marked(panel_code):
     for line in ("check: FAIL  camera       no frame in 3 s", "check: FAIL mic cannot open BRIO", "live check: FAIL  api key      OPENROUTER_API_KEY not set", "calibration: FAILED",
-                 "mic: NO BRIO listed", "distance: 1.5 m seen as nobody: not good", "cable: not seen in the port that is set up for the robot (enp3s0).", "recordings: copy FAILED (they stay on the robot)",
+                 "mic: NO BRIO listed", "distance: 1.5 m seen as nobody: not good", "cable: the robot's cable is not seen. Is the robot on, and the cable in at both ends?", "cable: setting up the port enp3s0 FAILED", "recordings: copy FAILED (they stay on the robot)",
                  "robot internet: NONE. It cannot talk without it", "check-sound: not heard (laptop)", "A2: NOT invited", "C1: invited (should not)", "A5: NO goodbye"):
         assert panel_code.BAD.search(line), line
-    for line in ("check: PASS  camera       Brio: 640x480", "deploy: OK", "distance: 1.5 m seen as 1.5 m (good)", "webcam: on the head"):
+    for line in ("check: PASS  camera       Brio: 640x480", "deploy: OK", "distance: 1.5 m seen as 1.5 m (good)", "webcam: on the head", "cable: this port is set up for the robot now (enp3s0)"):
         assert not panel_code.BAD.search(line), line
 
 
@@ -352,6 +358,53 @@ def test_one_lost_answer_is_not_a_pulled_cable(lab, page):
     while time.monotonic() < end:
         assert page.now["robot"]
         time.sleep(0.05)
+
+
+def test_a_cable_in_an_unknown_port_is_seen(lab, page):
+    page.until(lambda v: v["robot"] and not v["cable"])
+    other_port(lab, True)
+    assert page.until(lambda v: v["robot"] is False and v["cable"])
+    (lab / "ports/side/carrier").write_text("0\n")  # only the one with the internet is left
+    page.until(lambda v: not v["cable"])
+    (lab / "ports/side/carrier").write_text("1\n")
+    page.until(lambda v: v["cable"])
+    (lab / "g1").write_text("side")
+    page.until(lambda v: v["robot"] and not v["cable"])
+
+
+@linux
+def test_stop_after_a_wrong_yes_puts_the_port_back(lab, page):
+    other_port(lab, True, robot="usual")
+    program(lab / "bin/sleep", "#!/bin/bash\nexec /bin/sleep 0.3\n")
+    page.until(lambda v: v["cable"])
+    page.do(do="start", what="point")
+    page.answer("Does it go to the robot", "Yes")
+    page.until(lambda v: any(n[0].startswith("cable: this port is set up") for n in v["job"]["notes"]) and (lab / "g1").read_text() == "side")
+    page.do(do="stop")
+    page.until(lambda v: v["job"]["code"] is not None, 15)
+    end = time.monotonic() + 5
+    while (lab / "g1").read_text() != "usual" and time.monotonic() < end:
+        time.sleep(0.1)
+    assert (lab / "g1").read_text() == "usual"
+
+
+@linux
+def test_a_robot_that_comes_while_the_question_is_open_keeps_its_port(lab, page):
+    other_port(lab, True, robot="usual")
+    (lab / "ports/side/carrier").write_text("0\n")
+    program(lab / "bin/sleep", "#!/bin/bash\nexec /bin/sleep 0.3\n")
+    page.until(lambda v: v["robot"] is False)
+    page.do(do="start", what="point")
+    page.until(lambda v: v["job"]["notes"] and v["job"]["notes"][-1][0].startswith("cable: the robot's cable is not seen"))
+    (lab / "ports/side/carrier").write_text("1\n")
+    q = page.until(lambda v: v["job"]["asked"], 30)["job"]
+    assert q["asked"]["before"] == [] and not any(n[0].startswith("cable:") for n in q["notes"])  # "not seen" is over
+    (lab / "ports/usual/carrier").write_text("1\n")  # switched on
+    page.do(do="answer", id=q["asked"]["id"], text="y\n")
+    page.until(lambda v: "ssh: OK" in [n[0] for n in v["job"]["notes"]], 30)
+    assert (lab / "g1").read_text() == "usual"
+    page.do(do="stop")
+    page.until(lambda v: v["job"]["code"] is not None, 15)
 
 
 def test_a_failed_update_says_the_reason(lab, page):

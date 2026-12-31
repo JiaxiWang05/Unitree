@@ -51,6 +51,26 @@ jobs:
         if: always()
         with: {name: "pictures-${{ matrix.os }}-${{ matrix.part }}", path: "shots/*/*.png", if-no-files-found: ignore}
 
+  # The robot's cable, in any port of the laptop, with the real NetworkManager of Ubuntu. The cables are made ones, the robot is only an address.
+  cable:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+        test: [any_port, wrong_yes, no_changes] # side by side
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: NetworkManager, as a desktop Ubuntu has it, but it must not touch the network of this machine
+        run: |
+          sudo mkdir -p /etc/NetworkManager/conf.d
+          printf '[keyfile]\nunmanaged-devices=*,except:interface-name:cable*\n' | sudo tee /etc/NetworkManager/conf.d/10-globally-managed-devices.conf
+          sudo apt-get update -q && sudo apt-get install -yq network-manager iputils-ping python3-venv >/dev/null
+          sudo systemctl restart NetworkManager && nmcli --version && nmcli dev
+          /usr/bin/python3 -m venv ~/t && ~/t/bin/pip install -q pytest
+      - run: G1_REAL_NETWORK=1 ~/t/bin/python -m pytest -p no:cacheprovider -o addopts= -v -k ${{ matrix.test }} tests/test_cable_real.py
+
   # The commands of the guide, word for word, on a clean machine and on one that has an old copy, as the lab laptop has.
   first-day:
     if: github.ref == 'refs/heads/open-day-experience' # the guide gets this branch

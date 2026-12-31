@@ -52,10 +52,11 @@ Without the page: `bash start.sh --text` is the old menu in the terminal, `bash 
 | It asks | You do |
 |---|---|
 | The robot's password | Type it, at every start (only here) |
+| Does the cable go to the robot? (only a new port) | **Yes** only for the cable of the robot, **No** for any other. Wrong answer: **Stop**, **Home**, **Start** |
 | Did you hear it? | Yes or No. If the USB speaker is silent it changes to the laptop |
 | Stand 1.5 m away | Click Continue and do what the page says in big letters: two big steps away, look at the robot, about 20 seconds. It then says whether the webcam looks at the right height or which way to tilt it |
 
-It asks more only when something is wrong; y is right each time: no internet on the robot (it uses the laptop's), distance not right (measure again, one minute).
+It asks more only when something is wrong. Yes is right for these: no internet on the robot (it uses the laptop's), distance not right (measure again, one minute).
 
 By itself: waits for the robot, stops a program left running, installs the new one, finds the speaker, checks itself, prepares 43 sentences,
 reads today's programme, copies the recordings to the laptop every minute.
@@ -71,8 +72,12 @@ does not know today's programme.
 
 **Other people in the lab** can use it on this laptop at once: same icon, nothing to install, no account. They need the robot's password (ask the
 person who looks after the robot), the remote in somebody's hand (**L2 + B** = emergency), and the cable from the robot in this laptop.
-On another Ubuntu laptop the two lines of step 0 do the same, as long as the repository is public. There, once: Settings > Network >
-Wired > IPv4 > **Manual**, address `192.168.123.99`, netmask `255.255.255.0`, no gateway.
+On another Ubuntu laptop the two lines of step 0 do the same, as long as the repository is public. A new Ubuntu has no git: first `sudo apt update && sudo apt install -y git`.
+
+**The cable** can go into any network port of the laptop. A port that is used for the first time: click **Start**, it asks once "Does it go to the robot?".
+**Yes** sets the port up (address 192.168.123.99) and from then on the page finds the robot by itself; if no robot answers there, everything is put back.
+It never asks about a port that gives this laptop its internet. A port of the robot gives no internet from the wall any more; to change that,
+`nmcli con delete g1` in a terminal and restart the laptop.
 
 ## 2. The live page: what it sees, thinks and does, and why
 
