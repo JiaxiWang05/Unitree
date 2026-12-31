@@ -45,7 +45,7 @@ opens by itself (the button "At login" switches that off). If Ubuntu does not st
 2. Click the place of the webcam on the picture: head or chest. Nothing else has to be set.
 3. **Only the cameras** first: both real cameras, live. Is everybody in the picture, from head to hips? Then **Stop**, **Home**.
 4. **Start**. The first start of a day sets everything up, later starts go straight to talking; the page knows which.
-5. The live page comes by itself when the robot runs. **Stop** ends it and copies the recordings. **See the results** shows the day.
+5. The live page comes by itself when the robot runs. **Stop** ends it and copies the recordings; before it talks, Stop just ends the set-up. **See the results** shows the day.
 
 The cameras are plugged into the robot, so the robot must be on (it takes 1 to 2 minutes) and the cable in.
 **Real visitors today** and **Save a video of every visit** are off again every morning.
@@ -55,7 +55,7 @@ Without the page: `bash start.sh --text` is the old menu in the terminal, `bash 
 |---|---|
 | The robot's password | Type it once (only here) |
 | Did you hear it? | Yes or No. If the USB speaker is silent it changes to the laptop |
-| Stand 1.5 m away | Click Continue, two big steps away, face the robot until the numbers stop. It then says whether the webcam looks at the right height or which way to tilt it |
+| Stand 1.5 m away | Click Continue and do what the page says in big letters: two big steps away, look at the robot, about 20 seconds. It then says whether the webcam looks at the right height or which way to tilt it |
 
 It asks more only when something is wrong; y is right each time: no internet on the robot (it uses the laptop's), distance not right (measure again, one minute).
 

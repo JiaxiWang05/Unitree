@@ -8,6 +8,7 @@
 # --again: later the same day, or after a stop: no install and no self-test, straight to the information point.
 # --video: also save the webcam's video of every visit (faces: only with the lab's approval, and tell people).
 # --best-voice: for visitors. Without it the cheap voice speaks (Kokoro, about a thirteenth of the price), which is enough for tests.
+# --copy: only copy the recordings that are still on the robot.
 # --cameras: only both cameras, live, in the browser. No talking, no AI, no key.
 # --chest or --head: where the webcam is now. The robot remembers it; each place keeps its own distance calibration.
 # Or choose from a menu: bash start.sh
@@ -25,16 +26,17 @@
 # USB speaker (if any) plugged into the robot, laptop next to the robot with its volume up.
 set -uo pipefail
 
-POINT=0; AGAIN=0; VIDEO=0; CAMERAS=0; BEST=0; PLACE=""; HOST=unitree@192.168.123.164
+POINT=0; AGAIN=0; VIDEO=0; CAMERAS=0; COPY=0; BEST=0; PLACE=""; HOST=unitree@192.168.123.164
 for a in "$@"; do
   case $a in
     --point) POINT=1 ;;
     --again) POINT=1; AGAIN=1 ;;
     --video) VIDEO=1 ;;
     --cameras) CAMERAS=1 ;;
+    --copy) COPY=1 ;;
     --best-voice) BEST=1 ;;
     --chest|--head) PLACE=${a#--} ;;
-    -*) echo "unknown option: $a (known: --point, --again, --video, --best-voice, --cameras, --chest, --head)"; exit 2 ;;
+    -*) echo "unknown option: $a (known: --point, --again, --video, --best-voice, --cameras, --copy, --chest, --head)"; exit 2 ;;
     *) HOST=$a ;;
   esac
 done
@@ -50,8 +52,11 @@ SSH=(ssh -o ControlMaster=auto -o ControlPath="$SOCK" -o ControlPersist=30m -o C
 SPEAKER_PID=""; COLLECT_PID=""; AWAKE_PID=""; PAGE_PID=""
 trap 'for p in $SPEAKER_PID $COLLECT_PID $AWAKE_PID $PAGE_PID; do kill "$p" 2>/dev/null; done; "${SSH[@]}" -O exit "$HOST" >/dev/null 2>&1' EXIT
 # This laptop must not fall asleep: the connection, and maybe the voice, run through it.
+if command -v gnome-session-inhibit >/dev/null; then # Ubuntu's desktop asks only its own list before it dims, locks and sleeps
+  gnome-session-inhibit --inhibit idle:suspend --reason "robot connected" --inhibit-only </dev/null >/dev/null 2>&1 & AWAKE_PID=$!
+fi
 if command -v systemd-inhibit >/dev/null; then
-  systemd-inhibit --what=idle:sleep --who="G1 session" --why="robot connected" sleep 12h >/dev/null 2>&1 & AWAKE_PID=$!
+  systemd-inhibit --what=idle:sleep --who="G1 session" --why="robot connected" sleep 12h >/dev/null 2>&1 & AWAKE_PID="$AWAKE_PID $!"
 fi
 RUN() { "${SSH[@]}" -t "$HOST" "cd ~/g1-greeter && $*"; }
 
@@ -59,6 +64,7 @@ live_page() { bash "$REPO/scripts/live-view.sh" "$HOST" & PAGE_PID=$!; } # opens
 
 declare -a SUMMARY
 note() { SUMMARY+=("$1"); echo ">>> $1"; }
+now() { echo ">>> now: $1"; } # what the person has to do at this moment: large on the control page (panel/)
 step() { echo; echo "================ $* ================"; }
 ask() { # ask "question" -> 0 for yes
   local a; read -r -p "$1 [y/n] " a </dev/tty; [[ $a == [yY]* ]]
@@ -73,7 +79,8 @@ nmcli con up g1 >/dev/null 2>&1 && echo "nmcli: g1 up" || echo "nmcli: could not
 # 'g1 up' only means the laptop side is configured. Warn if its port has no cable while another does.
 DEV=$(nmcli -g GENERAL.DEVICES con show g1 2>/dev/null | head -1)
 if [[ -n $DEV && $(cat /sys/class/net/$DEV/carrier 2>/dev/null) != 1 ]]; then
-  echo "WARNING: 'g1' is on $DEV, which has no cable. Ports with a cable:"
+  note "cable: not seen in the port that is set up for the robot ($DEV). Is the robot on, and the cable in the right port?"
+  echo "Ports with a cable:"
   for c in /sys/class/net/en*/carrier; do [[ $(cat "$c" 2>/dev/null) == 1 ]] && echo "  $(basename "$(dirname "$c")")"; done
   echo "  Move the cable, or: sudo nmcli con mod g1 connection.interface-name <port> && nmcli con up g1"
 fi
@@ -82,14 +89,19 @@ echo "Waiting for the robot at ${HOST#*@} (up to 3 min; it takes 1-2 min after s
 for i in $(seq 1 60); do
   ping -c 1 -W 2 "${HOST#*@}" >/dev/null && break
   if [[ $i == 60 ]]; then
-    echo "Robot not reachable on ${HOST#*@}. Check the robot is on, the cable at both ends, and the warning above; then run again."; exit 1
+    echo "No answer from the robot. Check the robot is on and the cable is in at both ends$([[ -n $DEV && $(cat /sys/class/net/$DEV/carrier 2>/dev/null) != 1 ]] && echo ", on this laptop in the port $DEV"). Then try again."; exit 1
   fi
   sleep 1
 done
 echo "robot answers ping"
 echo "Log in to the robot (type its password if asked):"
-"${SSH[@]}" -fN "$HOST" || { echo "ssh failed"; exit 1; }
+"${SSH[@]}" -fN "$HOST" || { echo "No connection. The password was not right, or the robot is still starting: wait a minute, then try again."; exit 1; }
 note "ssh: OK"
+if [[ $COPY == 1 ]]; then
+  step "Copy the recordings"
+  python3 "$REPO/scripts/collect.py" --socket "$SOCK" --host "$HOST" && note "recordings: copied to $REPO/recordings" || { note "recordings: copy FAILED (they stay on the robot)"; exit 1; }
+  exit 0
+fi
 # A greeter left running (closed terminal, or the service that starts at boot) holds the camera and the microphone.
 "${SSH[@]}" "$HOST" 'systemctl --user stop g1-greeter 2>/dev/null; pkill -INT -f "[-]m greeter" && sleep 3; true'
 setenv() { # setenv KEY VALUE: replace the line in the robot's settings file
@@ -217,8 +229,13 @@ step "6. Self-test (no key): --check --check-sound --scripted"
 selftest() {
   CHECK=$(RUN '.venv/bin/python -m greeter --check --check-sound --scripted' | tee /dev/stderr)
   while read -r l; do note "check: $l"; done < <(printf '%s\n' "$CHECK" | tr -d '\r' | grep -E '^(PASS|FAIL|WARN|SKIP|INFO) ')
-  if printf '%s' "$CHECK" | grep -q 'FAIL  speaker' && [[ $SPEAKER_KIND == laptop ]]; then
-    echo "The robot can't reach this laptop's speaker. Open the firewall: sudo ufw allow from 192.168.123.0/24 to any port 5600"
+  if printf '%s' "$CHECK" | grep -q 'FAIL  speaker' && [[ $SPEAKER_KIND == laptop && ${FIREWALL:-} != opened ]]; then
+    echo "The robot can't reach this laptop's speaker: sudo ufw allow from 192.168.123.0/24 to any port 5600"
+    if command -v ufw >/dev/null && ask "The robot cannot reach the loudspeaker of this laptop, probably because of the firewall. Open it for the robot (password of this laptop) and test again?"; then
+      FIREWALL=opened
+      sudo ufw allow from 192.168.123.0/24 to any port 5600 && note "firewall: open for the robot's voice"
+      selftest
+    fi
   fi
 }
 selftest
@@ -243,6 +260,8 @@ grep_since() { # grep_since START_LINE PATTERN: matches in this session's log af
 
 calibrate() { RUN '.venv/bin/python -m greeter.robot.calibrate --stand-at 1 2 3' && note "calibration: done" || note "calibration: FAILED"; }
 look() { # AT = how far away it thinks the nearest person is, in metres (median of 6 s; empty: it sees nobody). VIEW = does the camera look at the right height
+  now "Stand 1.5 m (two big steps) in front of the robot and look at it"
+  sleep 4
   local near; near=$(RUN '.venv/bin/python -m greeter.robot.calibrate --seconds 7' | tr -d '\r' | tee /dev/stderr | awk '/ fps /{n=1; next} n && /dist/{n=0; print}')
   AT=$(awk '{for (i = 1; i < NF; i++) if ($i == "dist" && $(i+1) ~ /^[0-9.]+$/) print $(i+1)}' <<<"$near" | sort -n | awk '{a[NR] = $1} END {if (NR) print a[int((NR + 1) / 2)]}')
   VIEW=$(awk '{for (i = 1; i < NF; i++) if ($i == "view") print $(i+1)}' <<<"$near" | sort | uniq -c | sort -rn | awk 'NR == 1 {print $2}')
@@ -251,18 +270,17 @@ look() { # AT = how far away it thinks the nearest person is, in metres (median 
 if [[ $AGAIN == 0 || $MOVED == 1 ]]; then
   step "10. Does it judge distance correctly? (10 seconds)"
   echo "The light turns green only for somebody within 1.8 m, so a moved camera makes it miss people."
-  read -r -p "Press Enter, then stand 1.5 m (two big steps) in front of the robot, facing it, nobody else in view, until numbers stop: " _ </dev/tty
-  sleep 4; look
+  read -r -p "Press Enter, then stand 1.5 m (two big steps) in front of the robot and look at it, nobody else in view, for about 20 seconds: " _ </dev/tty
+  look
   while [[ $VIEW == tilt-* || $VIEW == no-face ]]; do
     case $VIEW in
       tilt-up) W="it looks too low: tilt the webcam UP a little" ;;
       tilt-down) W="it looks too high: tilt the webcam DOWN a little" ;;
       *) W="it cannot see your face: tilt the webcam until your face is in the picture, and look at it" ;;
     esac
-    echo "y = tilted, it looks again. n = leave it as it is and go on."
     note "view from the $PLACE: $W"
-    ask "Done? It looks again: stand at 1.5 m as before" || break
-    sleep 4; look
+    read -r -p "Tilt the webcam, then stand at 1.5 m again. Enter = look again, s = leave it like this: " a </dev/tty; [[ $a == [sSnN]* ]] && break
+    look
   done
   [[ $VIEW == good ]] && note "view from the $PLACE: good"
   if [[ -n $AT ]] && awk -v d="$AT" 'BEGIN {exit !(d >= 1.2 && d <= 1.8)}'; then
@@ -278,7 +296,7 @@ if [[ $POINT == 0 ]]; then # ---- steps 7 to 9: --point leaves them out
 step "7. Walking version on the gantry: remote buttons and walk detection (--roam)"
 echo "Robot ON THE GANTRY. This checks that the SELECT chords do nothing to the robot itself and"
 echo "that the greeter sees them, then that stepping is detected. L2 + B at any time to damp."
-if ask "Run it now (about 3 minutes)?"; then
+if ask "Is the robot on the gantry? Run the walking test now (about 3 minutes)?"; then
   echo "When it is running: 1) press SELECT+UP, SELECT+DOWN, SELECT+LEFT, SELECT+LEFT, a few seconds apart,"
   echo "watching the robot; 2) push a stick briefly (in standing mode, or let it step in place on the"
   echo "gantry if that is how you normally test walking); 3) stand still 5 s. Then Ctrl-C."
@@ -335,7 +353,7 @@ if ask "Run the trials now?"; then
       echo "Wait until the robot's light is white (idle), walker out of view."
       read -r -p "Enter = walker STARTS " _ </dev/tty; t0=$(rnow)
       read -r -p "Enter = trial OVER " _ </dev/tty; t1=$(rnow)
-      read -r -p "Did it invite (y/n)? Optional note after a space: " ans rest </dev/tty
+      read -r -p "Did it invite you? [y/n] " ans rest </dev/tty
       inv=0; [[ $ans == [yY]* ]] && inv=1
       echo "$k,$short,$WHO,$t0,$t1,$inv,\"${rest//\"/}\"" >>"$CSV"
       echo "Leave its view and wait about 10 s (cooldown) before the next trial."
@@ -423,6 +441,7 @@ elif ask "Start the information point now?"; then
   setenv GREETER_LIVE_VIEW 8080
   setenv GREETER_RECORD_VIDEO "$VIDEO"; [[ $VIDEO == 1 ]] && note "video of every visit: ON (people must know)"
   live_page
+  echo ">>> open: it talks now"
   RUN '.venv/bin/python -m greeter --backend openrouter --point'; rc=$?
   [[ $rc == 0 || $rc == 130 ]] || note "information point: FAILED, the program on the robot ended by itself (code $rc). Start it again"
   trap '' INT # a second Ctrl-C ends nothing of what follows: settings, copying, the page, the one file for Claude (no RUN: its terminal would pass Ctrl-C on)

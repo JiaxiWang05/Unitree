@@ -5,7 +5,7 @@ const asks=async t=>{await b.until(`!document.querySelector("#ask").hidden&&docu
 await b.until('!document.querySelector("#home").hidden&&document.querySelector("#p-robot").innerText=="Robot connected"');
 await b.js('document.querySelector(".spot[data-place=head]").dispatchEvent(new MouseEvent("click",{bubbles:true}))');await b.until('document.body.dataset.cam=="head"&&document.querySelector(".spot.on").innerText.includes("The webcam is here")');await b.until("document.fonts.check('16px Archivo')&&[...document.querySelectorAll('#pic img')].every(i=>i.naturalWidth>800)");await new Promise(r=>setTimeout(r,1500));await b.shot(out+"/1-home.png");
 await click("Start");await asks("Did you hear");await b.shot(out+"/2-question.png");await click("Yes");await asks("stand 1.5 m");await click("Continue");
-await asks("tilt the webcam UP");await b.shot(out+"/3-tilt.png");await click("Yes");
+await asks("tilt the webcam UP");await b.shot(out+"/3-tilt.png");await click("Look again");
 await b.until('!document.querySelector("#show").hidden',40);await new Promise(r=>setTimeout(r,1500));await b.shot(out+"/4-live.png");await click("Stop");
 await b.until('!document.querySelector("#end").hidden',60);await b.shot(out+"/5-end.png");const end=await b.js('document.querySelector("#end").innerText');await click("See the results");await b.until('!document.querySelector("#doc").hidden');await b.shot(out+"/6-results.png");
 const text=await b.js('document.querySelector("#doc article").innerText');await b.js('document.querySelector("#doc .close").click()');await click("Home");await b.until('document.querySelector("#startwhy").textContent.includes("already today")');

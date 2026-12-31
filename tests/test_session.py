@@ -23,6 +23,14 @@ SSH = r"""#!/bin/bash
 quiet=0
 while [[ $1 == -* ]]; do case $1 in -o|-S) shift 2 ;; -O) exit 0 ;; -fN) quiet=1; shift ;; *) shift ;; esac; done
 shift
+if [[ $quiet == 1 && -e $LAB/password ]]; then  # asks on the terminal itself and complains on the other channel, as OpenSSH does
+  for _ in 1 2 3; do
+    stty -echo </dev/tty; printf "unitree@robot's password: " >/dev/tty; read -r p </dev/tty; stty echo </dev/tty; echo >/dev/tty
+    [[ $p == right ]] && exit 0
+    echo "Permission denied, please try again." >&2
+  done
+  exit 255
+fi
 [[ $quiet == 1 || $# == 0 ]] && exit 0
 echo "$*" >>"$LAB/ssh.txt"
 export HOME=$LAB/robot
@@ -46,8 +54,19 @@ elif a[1] == "greeter.robot.calibrate" and "--stand-at" not in a:
     for t in range(1, 7):
         print("  %%d.0 s  30 fps  2 people\n  track 1    green    0%%%% (no)  dist %%s m  facing yes  2.0s  speed 0.00 m/s  view %%-9s  " %% (t, os.environ["SEEN_AT"], views[0]))
         print("  track 2    green    0%%%% (no)  dist   ?    facing n/a  0.0s  speed 0.00 m/s  view no-face    ")
+elif a[1] == "greeter.robot.calibrate":
+    for mark in (1, 2, 3):
+        print("\n>>> stand on the %%.1f m mark, facing the robot\n    starting in 3" %% mark, flush=True)
+        time.sleep(0.7)
+        print("    shoulders 120 px at %%.1f m -> k = 350" %% mark, flush=True)
+    print("ok", *a)
 elif a[1] == "greeter" and "--check" in a:
-    print("PASS  camera       Brio: 640x480\nPASS  mic          ok\nPASS  api key      set")
+    lab = pathlib.Path(os.environ["LAB"])
+    print("PASS  camera       Brio: 640x480\nPASS  mic          ok\nPASS  api key      set", flush=True)
+    if (lab / "blocked").exists():
+        print("FAIL  speaker      laptop at 192.168.123.99:5600 not reachable")
+    if (lab / "slow").exists() and "--scripted" not in a:
+        time.sleep(4)
 elif a[1] == "greeter" and "--point" in a:
     from datetime import datetime, timedelta
     sys.path.insert(0, os.getcwd())
@@ -93,8 +112,8 @@ def lab(tmp_path, monkeypatch):
     program(stubs / "nmcli", "#!/bin/bash\n[[ $1 == -g ]] && echo lo\nexit 0\n")
     program(stubs / "ip", "#!/bin/bash\n[[ $1 == route ]] && echo 'default via 10.0.0.1 dev wlan0' || echo '2: lo inet 192.168.123.99/24 brd'\n")
     program(stubs / "ss", "#!/bin/bash\necho 'LISTEN 0 1 0.0.0.0:5600 '\n")  # the laptop speaker is already on
-    program(stubs / "sudo", "#!/bin/bash\necho \"$*\" >>$LAB/sudo.txt\n[[ $1 == resolvectl ]] && rm -f $LAB/offline\nexit 0\n")
-    for name in ("systemctl", "pkill", "systemd-inhibit", "git"):
+    program(stubs / "sudo", "#!/bin/bash\necho \"$*\" >>$LAB/sudo.txt\n[[ $1 == resolvectl ]] && rm -f $LAB/offline\n[[ $1 == ufw ]] && rm -f $LAB/blocked\nexit 0\n")
+    for name in ("systemctl", "pkill", "systemd-inhibit", "gnome-session-inhibit", "ufw", "git"):
         program(stubs / name, "#!/bin/bash\necho \"%s $*\" >>$LAB/other.txt\nexit 0\n" % name)
     monkeypatch.setenv("PATH", "%s:%s" % (stubs, os.environ["PATH"]))
     monkeypatch.setenv("HOME", str(tmp_path / "laptop"))
@@ -163,6 +182,13 @@ def test_one_command_from_the_cable_to_the_page_of_the_day(lab):
     assert "MISTAKES.md" in names and "settings looked at: OK" in screen
     assert screen.index("point closed") < screen.index("ok -m greeter.learn --offline") < screen.index("notebook of mistakes:")
     assert "pkill -INT -f [-]m greeter" in (lab / "other.txt").read_text()
+
+
+def test_a_firewall_that_blocks_the_loudspeaker_is_opened_once(lab):
+    (lab / "blocked").touch()
+    screen, code = run(lab, ["--point"], [
+        ("cannot reach the loudspeaker", "y"), ("Did you hear", "y"), ("Press Enter, then stand", ""), ("Start the information point now", "n")])
+    assert code == 0 and "ufw allow from 192.168.123.0/24 to any port 5600" in (lab / "sudo.txt").read_text() and "firewall: open" in screen, screen[-3000:]
 
 
 def test_a_moved_camera_is_noticed(lab, monkeypatch):

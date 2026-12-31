@@ -8,7 +8,7 @@ Needs only the Python that comes with Ubuntu (3.8 or newer).
   python3 panel/server.py            start it (bash start.sh does this and opens the browser)
 
 Other programs on this laptop can add their own buttons: a file g1-panel.json in a folder of the home folder, see more()."""
-import codecs, fcntl, glob, hmac, json, os, pty, re, secrets, select, shutil, signal, socket, struct, subprocess, sys, termios, threading, time
+import codecs, fcntl, glob, hmac, json, os, pty, re, secrets, select, shutil, signal, socket, struct, subprocess, sys, termios, textwrap, threading, time
 from urllib.parse import parse_qs, urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -21,9 +21,10 @@ STATE = Path.home() / ".config/g1-menu"
 SETTINGS = dict(webcam="chest", visitors=False, video=False, ready_day="", ready_with="", day="")
 TOKEN = secrets.token_urlsafe(24)   # the page carries it; other web pages in the same browser do not know it
 ANSI = re.compile(r"\x1b(\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[()][A-Z0-9]|[=>])")
-BAD = re.compile(r"FAILED|\bNONE\b|NO BRIO|\bnot (heard|good|copied|seen)\b|SILENT|has a problem|no OPENROUTER|CONFLICT|tilt the webcam|cannot see")
+BAD = re.compile(r"\bFAIL(ED)?\b|\bNONE\b|NO BRIO|\bnot (heard|good|copied|seen)\b|SILENT|has a problem|no OPENROUTER|CONFLICT|tilt the webcam|cannot see")
 TITLES = [("1.", "Find the robot"), ("2.", "Prepare the microphone"), ("3.", "Install the newest program"), ("4.", "Connect the loudspeaker"), ("5.", "Write the settings"),
           ("6.", "Test the robot"), ("10.", "Check webcam and distance"), ("11.", "Check the talk"), ("13.", "Open the information point"), ("SUMMARY", "Finish")]
+MORE = [("7.", "Test walking and the remote"), ("8.", "Test with standing visitors"), ("9.", "Trials for the paper"), ("12.", "Record a demo video"), ("Both cameras", "Open the cameras"), ("The robot has an older", "Install the newest program")]
 ONLY_FIRST = ("2.", "3.", "5.", "6.", "10.", "11.")   # the later starts of a day leave these out
 FILES = {"/icon.png": "image/png", "/archivo.woff2": "font/woff2", "/chest-full.webp": "image/webp", "/chest-rim.webp": "image/webp", "/head-full.webp": "image/webp", "/head-rim.webp": "image/webp"}
 PATIENCE = 90   # seconds after Stop before the page offers to close the program by force: it copies the recordings first
@@ -74,9 +75,11 @@ class Job:
     def __init__(self, panel, title, cmd, cwd, answers=(), keys=(), stop="\x03", kind="session", plan=(), page=None):
         self.panel, self.title, self.kind, self.keys, self.stop_key, self.answers, self.page = panel, title, kind, list(keys), stop, list(answers), page
         self.lines, self.line, self.steps, self.notes, self.asked, self.number, self.plan = [], "", [], [], None, 0, list(plan)
+        self.open, self.now, self.killed = False, None, False   # open: it talks (or shows the cameras) now, so Stop lets it save first. now: what the person has to do at this moment, in big letters
         self.began, self.heard, self.code, self.stopping, self.answered, self.told = time.time(), time.monotonic(), None, None, -1, 0
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
+            for s in (signal.SIGINT, signal.SIGQUIT, signal.SIGHUP): signal.signal(s, signal.SIG_DFL)   # the icon starts this page with these switched off; then Stop would do nothing
             os.chdir(cwd)
             os.environ.update(G1_PANEL="1", TERM="dumb")
             try:
@@ -133,55 +136,77 @@ class Job:
         self.lines.append(line); self.number += 1; del self.lines[:-3000]
         m = re.match(r"=+ (.+?) =+$", line)
         if m:
-            name = next((t for k, t in TITLES if m[1].startswith(k) and self.kind != "more"), None) or re.sub(r"^\d+\. ", "", m[1])
-            self.steps.append(name[:60])
+            name = next((t for k, t in TITLES + MORE if m[1].startswith(k) and self.kind != "more"), None) or textwrap.shorten(re.sub(r"^\d+\. ", "", m[1]), 60, placeholder=" ...")
+            self.steps.append(name); self.now = None
+            if self.kind == "tests": self.stopping = None   # only one step was stopped
+            if any(m[1].startswith(k) for k, _ in MORE[:5]): self.open = True
             self.panel.reached(self, m[1])
+        elif line.startswith(">>> open: "): self.open = True
+        elif re.match(r">>> (now: |stand on the )", line):   # the second one comes from greeter/robot/calibrate.py
+            text = re.sub(r"\b(\d)\.0 m\b", r"\1 m", line[4:].replace("now: ", "", 1)); self.now = [text[0].upper() + text[1:], "Go there now"]
+        elif self.now and re.match(r" +starting in \d$", line): self.now[1] = "%s. Then stay there for 8 seconds" % line.strip().capitalize()
+        elif self.now and re.match(r" *[\d.]+ s +\d+ fps", line): self.now[1] = "It is looking at you: %.0f of 7 seconds" % float(line.split()[0])
         elif line.startswith(">>> "):
+            self.now = None
             self.notes.append([line[4:300], "bad" if BAD.search(line) else "skip" if "skipped" in line else "ok"])
             self.panel.noted(self, line[4:])
 
     def look(self):
         """Is it waiting for an answer?"""
+        if self.killed: return
         quiet, secret = time.monotonic() - self.heard, self.secret()
-        q = question(self.line, quiet, secret) if self.line.strip() and quiet > .12 and self.answered != (self.number, len(self.line)) else None
-        if q:
+        text = self.line
+        if secret and not text.strip() and quiet > .3:   # after a wrong password the message of ssh ends the line behind the question
+            text = next((l for l in reversed(self.lines[-6:]) if re.search("password|passphrase", l, re.I)), "password:")
+        q = question(text, quiet, secret) if text.strip() and quiet > .12 and self.answered != (self.number, len(self.line)) else None
+        if q and not self.stopping:
             for words, answer in self.answers:
                 if words in q["text"]:
                     self.lines.append("(answered by itself: %s)" % answer); self.number += 1
                     return self.answer(answer + "\n")
-        if q: q = dict(q, id="%d-%d" % (self.number, len(self.line)), before=self.before())
+        if q:
+            q = dict(q, id="%d-%d" % (self.number, len(self.line)), before=self.before(q["kind"]))
+            if self.kind == "tests" and q["text"] == "What next?" and q["before"]: q["text"] = q["before"].pop()
         if q != self.asked:
             if q: self.stopping = None   # it goes on: the stop only ended one step
             self.asked = q; self.panel.changed()
 
-    def before(self):
+    def before(self, kind):
         """The lines just before a question often say what to do. Of the robot's script only a note that something is wrong: the rest is too technical."""
-        new = [l.strip() for l in self.lines[-min(self.number - self.told, 6):] if l.strip()] if self.number > self.told else []
-        if self.kind == "more": return [l for l in new if not re.match(r"===|>>> |OK ", l)][-4:]
-        return [new[-1][4:]] if new and new[-1].startswith(">>> ") and BAD.search(new[-1]) else []
+        new = [l.strip() for l in self.lines[-min(self.number - self.told, 16):] if l.strip()] if self.number > self.told else []
+        if kind == "password": return ["That password was not right. Try again"] if any(re.search("Permission denied|try again|incorrect", l) for l in new) else []
+        if self.kind == "tests" and not (new and BAD.search(new[-1])): return [l for l in new[-6:] if re.match(r"[A-Z][a-z0-9]+[ ,]", l) and len(l) > 15 and "onnection to" not in l][-4:]
+        if self.kind == "more": return [l for l in new[-6:] if not re.match(r"===|>>> |OK ", l)][-4:]
+        return [l[4:] for l in new if l.startswith(">>> ") and BAD.search(l)][-3:]
 
     def answer(self, text):
-        self.answered, self.asked, self.told = (self.number, len(self.line)), None, self.number + 1
+        self.answered, self.asked, self.told, self.now = (self.number, len(self.line)), None, self.number + 1, None
         os.write(self.fd, text.encode()); self.panel.changed()
 
+    def ends_all(self):
+        """Does Stop end the whole program now? Yes at a question and as long as it does not talk: there is nothing to save yet."""
+        return bool(self.asked) or not self.open and self.kind != "more"
+
     def stop(self):
-        if self.stopping is None or self.asked:
-            key = "\x03" if self.asked else self.stop_key; self.stopping = time.time(); self.answer(key)
-        elif time.time() - self.stopping > PATIENCE: os.killpg(self.pid, signal.SIGHUP)   # like closing the terminal window
-        elif self.stop_key != "\x03": self.answer("\x03")
+        first, self.stopping = not self.stopping, self.stopping or time.time()
+        if self.ends_all() or time.time() - self.stopping > PATIENCE:
+            self.asked, self.killed = None, True   # like closing the terminal window; the script then closes the connection
+            try: os.killpg(self.pid, signal.SIGHUP)
+            except ProcessLookupError: pass   # it has just ended
+        else: self.answer(self.stop_key if first else "\x03")   # a second Ctrl-C does no harm: the script does not let it end the copying
         self.panel.changed()
 
     def view(self):
         last = next((l.strip()[:300] for l in [self.line] + self.lines[:-51:-1] if l.strip()), "")   # also a line that is written again and again: time, loudness
         said = [l.strip() for l in self.lines[-60:] if l.strip() and not l.startswith((">>> ", "==="))][-30:] if self.kind == "more" and self.code is not None else []   # of a small program the last lines are the result
-        return dict(title=self.title, kind=self.kind, page=self.page, said=said, plan=self.plan, steps=self.steps, notes=self.notes[-40:], asked=self.asked, keys=self.keys, began=self.began, code=self.code, last=last, reason=last if self.code else "",
+        return dict(title=self.title, kind=self.kind, page=self.page, said=said, plan=self.plan, steps=self.steps, notes=self.notes[-40:], asked=self.asked, now=self.now, open=self.open, ends=self.ends_all(), keys=self.keys, began=self.began, code=self.code, last=last, reason=last if self.code else "",
                     patience=PATIENCE, stopping=self.stopping, number=self.number)
 
 
 class Panel:
     def __init__(self):
         self.lock, self.news = threading.RLock(), threading.Condition()
-        self.turn, self.job, self.robot, self.live, self.internet, self.newer, self.ready = 0, None, None, False, None, 0, False
+        self.turn, self.job, self.robot, self.live, self.internet, self.newer, self.ready = 0, None, None, False, None, None, False   # newer: how many versions, None = not known
         self.version = self.now = version(); self.settings = dict(SETTINGS); self.before, self.linked = None, linked()
         STATE.mkdir(parents=True, exist_ok=True)
         try: self.settings.update({k: v for k, v in json.loads((STATE / "panel.json").read_text()).items() if k in SETTINGS})
@@ -217,7 +242,7 @@ class Panel:
             try: robot = subprocess.run(["ping", "-c", "1", flag, "1", ROBOT], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=6).returncode == 0
             except (OSError, subprocess.SubprocessError): robot = False
             live = robot and reach(ROBOT, LIVE_PORT)
-            net = reach("github.com", 443, 3) if turn % 8 == 0 else self.internet
+            net = reach("github.com", 443, 3) if turn % 8 == 0 or not self.internet else True
             if (robot, live, net) != (self.robot, self.live, self.internet):
                 self.robot, self.live, self.internet = robot, live, net; self.changed()
             if not self.busy():
@@ -225,12 +250,17 @@ class Panel:
             turn += 1; time.sleep(2 if self.busy() else 4)
 
     def watch_updates(self):
+        wait = 30
         while True:
             if not self.busy():
-                run("git", "-C", str(REPO), "fetch", "-q", timeout=60, env=dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_SSH_COMMAND="ssh -o BatchMode=yes"))
-                n = run("git", "-C", str(REPO), "rev-list", "--count", "HEAD..@{u}"); n = int(n) if n.isdigit() else 0
+                env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+                if not linked(): env["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes"   # it would win over the laptop's own key
+                try: got = subprocess.run(["git", "-C", str(REPO), "fetch", "-q"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60, env=env).returncode == 0
+                except (OSError, subprocess.SubprocessError): got = False
+                n = run("git", "-C", str(REPO), "rev-list", "--count", "HEAD..@{u}") if got else ""; n = int(n) if n.isdigit() else None
                 if n != self.newer: self.newer = n; self.changed()
-            time.sleep(1800)
+                wait = 1800 if n is not None else min(wait * 2, 1800)   # at login the Wi-Fi is often not there yet
+            time.sleep(wait)
 
     # ---------- doing
     def set_up_today(self): return self.settings["ready_day"] == time.strftime("%Y-%m-%d") and self.settings["ready_with"] == self.now
@@ -245,6 +275,7 @@ class Panel:
                 cmd = ["bash", script, "--again" if again else "--point", place] + ["--best-voice"] * bool(s["visitors"]) + ["--video"] * bool(s["video"])
                 self.job = Job(self, "Information point", cmd, str(REPO), BY_ITSELF, plan=[t for k, t in TITLES[:-1] if not (again and k in ONLY_FIRST)])
             elif what == "cameras": self.job = Job(self, "Cameras only", ["bash", script, "--cameras", place], str(REPO), kind="cameras")
+            elif what == "copy": self.job = Job(self, "Copy the recordings", ["bash", script, "--copy"], str(REPO), kind="copy")
             elif what == "tests": self.job = Job(self, "All tests", ["bash", script, place], str(REPO), kind="tests")
             elif what == "github": self.job = Job(self, "Connect to GitHub", ["bash", str(REPO / "scripts/link-github.sh")], str(REPO), kind="more")
             elif what == "update": self.job = Job(self, "Update", ["git", "pull", "--ff-only"], str(REPO), kind="update")

@@ -95,7 +95,7 @@ class Page:
 def page(lab, monkeypatch, request):
     """The control page of a laptop whose robot is a folder. The live page is a stand-in that answers while the greeter runs."""
     shutil.copytree(REPO / "panel", lab / "Unitree/panel", ignore=shutil.ignore_patterns("__pycache__"))
-    program(lab / "bin/git", "#!/bin/bash\n[[ $* == *log* ]] && cat $LAB/version\n[[ $* == *pull* ]] && echo Already up to date.\nexit 0\n")
+    program(lab / "bin/git", "#!/bin/bash\n[[ $* == *log* ]] && cat $LAB/version\n[[ $* == *rev-list* ]] && echo 0\n[[ $* == *pull* ]] && echo Already up to date.\nexit 0\n")
     (lab / "version").write_text("abc1234\n")
 
     class Live(BaseHTTPRequestHandler):
@@ -115,11 +115,11 @@ def page(lab, monkeypatch, request):
     monkeypatch.setenv("G1_PANEL_PORT", str(port))
     monkeypatch.setenv("G1_ROBOT", "127.0.0.1")
     monkeypatch.setenv("G1_LIVE_PORT", str(live.server_port))
-    server = subprocess.Popen([sys.executable, str(lab / "Unitree/panel/server.py")], stdout=subprocess.PIPE, universal_newlines=True)
-    assert "control page" in server.stdout.readline()
-    yield Page(port)
-    server.send_signal(signal.SIGTERM)
-    server.wait(5)
+    # started as the icon does it: a program in the background of a script does not hear Ctrl-C, and what it starts must hear it all the same
+    subprocess.run(["bash", str(lab / "Unitree/panel/open.sh"), "--quiet"], check=True, timeout=100, stdout=subprocess.DEVNULL)
+    page = Page(port)
+    yield page
+    os.kill(json.loads(page.get("/ping")[1])["pid"], signal.SIGTERM)
     live.shutdown()
 
 
@@ -159,7 +159,7 @@ def test_a_whole_day_by_clicks(lab, page):
     assert page.do(do="start", what="point") is None and "already" in page.do(do="start", what="cameras")
     page.answer("Did you hear", "Yes")
     page.answer("stand 1.5 m", "Continue")
-    assert page.answer("It looks again", "Yes")["before"] == ["view from the head: it looks too low: tilt the webcam UP a little"]
+    assert page.answer("Tilt the webcam", "Look again")["before"] == ["view from the head: it looks too low: tilt the webcam UP a little"]
     page.until(lambda v: v["job"]["steps"][-1] == "Open the information point" and v["live"])
     page.until(lambda v: v["job"] and "POINT IS OPEN" in page.lines)
     assert page.do(do="stop") is None
@@ -226,6 +226,90 @@ while true; do printf '\\r 1.0 min | P1 -40 dB '; read -rsn1 -t 1 k && [[ $k == 
     page.do(do="start", what=second)
     j = page.until(lambda v: v["job"]["code"] == 0 and v["job"]["title"] == "Check")["job"]
     assert j["said"] == ["OK    sound: 4 inputs", "MISSING camera: none"]
+
+
+def test_what_goes_wrong_is_marked(panel_code):
+    for line in ("check: FAIL  camera       no frame in 3 s", "check: FAIL mic cannot open BRIO", "live check: FAIL  api key      OPENROUTER_API_KEY not set", "calibration: FAILED",
+                 "mic: NO BRIO listed", "distance: 1.5 m seen as nobody: not good", "cable: not seen in the port that is set up for the robot (enp3s0).", "recordings: copy FAILED (they stay on the robot)"):
+        assert panel_code.BAD.search(line), line
+    for line in ("check: PASS  camera       Brio: 640x480", "deploy: OK", "distance: 1.5 m seen as 1.5 m (good)", "webcam: on the head"):
+        assert not panel_code.BAD.search(line), line
+
+
+@linux
+def test_stop_during_the_set_up_never_opens_the_point(lab, page):
+    (lab / "slow").touch()
+    page.until(lambda v: v["robot"])
+    page.do(do="start", what="point")
+    page.answer("Did you hear", "Yes")
+    page.answer("stand 1.5 m", "Continue")
+    assert page.until(lambda v: v["job"]["steps"][-1] == "Check the talk")["job"]["ends"]
+    page.do(do="stop")
+    j = page.until(lambda v: v["job"]["code"] is not None, 15)["job"]
+    time.sleep(1)
+    assert j["stopping"] and "Open the information point" not in j["steps"] and "POINT IS OPEN" not in page.lines and page.now["first"]
+
+
+@linux
+def test_a_wrong_password_is_named_and_asked_again(lab, page):
+    (lab / "password").touch()
+    page.until(lambda v: v["robot"])
+    page.do(do="start", what="point")
+    for word, before in (("wrong1", []), ("wrong2", ["That password was not right. Try again"]), ("right", ["That password was not right. Try again"])):
+        q = page.until(lambda v: v["job"]["asked"] and v["job"]["asked"]["kind"] == "password" and v["job"]["asked"]["before"] == before, 30)["job"]["asked"]
+        assert "the robot" in q["text"]
+        page.do(do="answer", id=q["id"], text=word + "\n")
+        page.until(lambda v: not v["job"]["asked"] or v["job"]["asked"]["id"] != q["id"], 10)
+    page.until(lambda v: "Prepare the microphone" in v["job"]["steps"])
+    assert not any("wrong1" in line or "right" == line for line in page.lines)
+    page.do(do="stop")
+    page.until(lambda v: v["job"]["code"] is not None, 15)
+
+
+@linux
+def test_it_says_where_to_stand(lab, page):
+    page.until(lambda v: v["robot"])
+    page.do(do="start", what="point")
+    page.answer("Did you hear", "Yes")
+    page.answer("stand 1.5 m", "Continue")
+    page.until(lambda v: v["job"]["now"] and v["job"]["now"][0].startswith("Stand 1.5 m (two big steps)"))
+    page.until(lambda v: v["job"]["open"] and "POINT IS OPEN" in page.lines)
+    assert page.now["job"]["now"] is None and not page.now["job"]["ends"]
+    page.do(do="stop")
+    page.until(lambda v: v["job"]["code"] == 0)
+    page.do(do="start", what="copy")
+    j = page.until(lambda v: v["job"]["kind"] == "copy" and v["job"]["code"] is not None)["job"]
+    assert j["code"] == 0 and any(n[0].startswith("recordings: copied") for n in j["notes"])
+
+
+def test_the_marks_on_the_floor_are_shown_large(panel_code):
+    class Quiet:
+        changed = reached = noted = staticmethod(lambda *a: None)
+    job = panel_code.Job.__new__(panel_code.Job)
+    job.panel, job.kind, job.lines, job.line, job.steps, job.notes, job.number, job.now, job.open = Quiet, "session", [], "", [], [], 0, None, False
+    job.take("\r\n>>> stand on the 2.0 m mark, facing the robot\r\n")
+    assert job.now == ["Stand on the 2 m mark, facing the robot", "Go there now"]
+    job.take("    starting in 2\r\n")
+    assert job.now[1] == "Starting in 2. Then stay there for 8 seconds"
+    job.take(">>> now: Look at it\r\n  3.0 s  30 fps  2 people\r\n")
+    assert job.now == ["Look at it", "It is looking at you: 3 of 7 seconds"]
+    job.take(">>> distance: 1.5 m seen as 1.5 m (good)\r\n")
+    assert job.now is None and job.notes == [["distance: 1.5 m seen as 1.5 m (good)", "ok"]]
+
+
+@linux
+def test_stop_at_a_question_ends_the_program(lab, page):
+    page.until(lambda v: v["robot"] and v["newer"] == 0)
+    page.do(do="start", what="point")
+    page.until(lambda v: v["job"]["asked"] and "Did you hear" in v["job"]["asked"]["text"])
+    pid = subprocess.run(["pgrep", "-f", str(lab / "Unitree/scripts/robot-session.sh")], stdout=subprocess.PIPE, universal_newlines=True).stdout.split()
+    page.do(do="stop")
+    j = page.until(lambda v: v["job"]["code"] is not None, 15)["job"]
+    assert pid and j["stopping"] and not any(os.path.exists("/proc/" + p) for p in pid)
+    assert page.do(do="again") is None
+    page.until(lambda v: v["job"]["asked"], 60)
+    page.do(do="stop")
+    page.until(lambda v: v["job"]["code"] is not None, 15)
 
 
 @linux
