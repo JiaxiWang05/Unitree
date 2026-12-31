@@ -351,7 +351,7 @@ picture. The two are independent: no matching between webcam tracks and depth.
   `GREETER_DEPTH_HEIGHT`, but the floor fit normally makes that unnecessary.
 - `--check` prints the fitted pitch and height and whether the spot is empty.
 
-**Human part:** mark the spot on the floor with tape or a mat, about 1 m in
+**calibration:** mark the spot on the floor with tape or a mat, about 1 m in
 front of the robot.
 
 **Test it without the robot:** a synthetic D435i ray-casts people, passers-by
