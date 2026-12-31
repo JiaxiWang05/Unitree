@@ -139,14 +139,14 @@ def settings(lab):
 def test_one_command_from_the_cable_to_the_page_of_the_day(lab):
     (lab / "offline").touch()
     screen, code = run(lab, ["--point"], [
-        ("no internet", "y"), ("old flat voice", "y"), ("Did you hear", "y"), ("Press Enter, then stand", ""), ("Start the information point now", "y")])
+        ("no internet", "y"), ("Did you hear", "y"), ("Press Enter, then stand", ""), ("Start the information point now", "y")])
     assert code == 0, screen[-3000:]
     assert "robot internet: OK, through this laptop" in screen and "ip route replace default" in (lab / "sudo.txt").read_text()
     text = settings(lab)
     for line in ("GREETER_SPEAKER_DEVICE=tcp:192.168.123.99:5600", "GREETER_MIC_DEVICE=BRIO", "GREETER_MOUNT=chest", "GREETER_BACKEND=openrouter",
                  "GREETER_DIST_K=350", "OPENROUTER_API_KEY=not-a-key"):
         assert line in text
-    assert "bf_emma" not in text and "not-a-key" not in screen
+    assert "GREETER_OPENROUTER_TTS=hexgrad/kokoro-82m" in text and "not-a-key" not in screen
     assert "1.5 m seen as 1.5 m (good)" in screen
     assert "What grades do I need?" in screen  # the list of things to say
     assert "connection lost" not in screen  # no recordings on the robot yet is not an error
@@ -158,15 +158,16 @@ def test_one_command_from_the_cable_to_the_page_of_the_day(lab):
     with tarfile.open(pack[0]) as tar:
         names = tar.getnames()
     assert any(n.endswith("events.jsonl") for n in names) and any(re.match(r"session-.*\.log$", n) for n in names)
+    assert "MISTAKES.md" in names and "settings looked at: OK" in screen
+    assert screen.index("point closed") < screen.index("ok -m greeter.learn --offline") < screen.index("notebook of mistakes:")
     assert "pkill -INT -f [-]m greeter" in (lab / "other.txt").read_text()
 
 
 def test_a_moved_camera_is_noticed(lab, monkeypatch):
     monkeypatch.setenv("SEEN_AT", "3.4")
     screen, code = run(lab, ["--point"], [
-        ("old flat voice", "n"), ("Did you hear", "y"), ("Press Enter, then stand", ""), ("Measure it again now", "y"), ("Start the information point now", "n")])
+        ("Did you hear", "y"), ("Press Enter, then stand", ""), ("Measure it again now", "y"), ("Start the information point now", "n")])
     assert code == 0 and "1.5 m seen as 3.4 m: not good" in screen and "calibration: done" in screen
-    assert "bf_emma" in settings(lab)  # asked, not decided for them
 
 
 def test_the_second_run_goes_straight_to_the_point(lab):
@@ -181,8 +182,8 @@ def test_the_second_run_goes_straight_to_the_point(lab):
 
 def test_video_is_saved_only_when_asked_for_this_time(lab):
     shutil.copytree(REPO / "greeter", lab / "robot/g1-greeter/greeter", ignore=shutil.ignore_patterns("__pycache__"))
-    run(lab, ["--again", "--video"], [("Start the information point now", "y")])
-    assert "GREETER_RECORD_VIDEO=1" in settings(lab)
+    run(lab, ["--again", "--video", "--best-voice"], [("Start the information point now", "y")])
+    assert "GREETER_RECORD_VIDEO=1" in settings(lab) and "GREETER_OPENROUTER_" not in settings(lab)  # the best voice is the default
     shutil.rmtree(lab / "robot/g1-greeter/recordings")
     run(lab, ["--again"], [("Start the information point now", "y")])
     assert "GREETER_RECORD_VIDEO=0" in settings(lab) and "GREETER_RECORD_VIDEO=1" not in settings(lab)

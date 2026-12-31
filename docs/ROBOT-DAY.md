@@ -37,6 +37,7 @@ Without the menu: `bash scripts/robot-session.sh --cameras`, `--point` or `--aga
 | It asks | You do |
 |---|---|
 | Where is the webcam now? | `c` = chest, `h` = head, Enter = as last time. Nothing else has to be set |
+| Real visitors today? | n for tests (cheap voice), y for visitors (best voice) |
 | The robot's password | Type it once (only here) |
 | Also save the camera's video? | n, unless the lab has approved it and people have been told |
 | Did you hear it? | y or n. If the USB speaker is silent it changes to the laptop |
@@ -112,6 +113,8 @@ Stop with Ctrl-C. The last line names **one file**: `~/g1-session-logs/for-claud
 from the screen, and the day's page `DAY.md` (each check PASS or LOOK, and what visitors asked). Bring it to the Mac on a USB stick;
 Claude analyses it and makes the changes. Folders and logs use UK time (the robot's own clock is UTC+8 and minutes slow).
 
+What went wrong, over all days, is in `recordings/MISTAKES.md`. On the Mac `python3 -m greeter.learn recordings` turns it into rules and asks you only y or n.
+
 It holds what other people said, and their faces if video was on: **never put it into git, this repository is public** (`recordings/` is ignored).
 
 A Mac can also be connected to the robot directly: set its network port by hand to `192.168.123.98`, mask `255.255.255.0`, then
@@ -129,6 +132,7 @@ python3 scripts/collect.py --watch 60
 | It stays silent when it should answer | `GREETER_PASS=0` |
 | It joins in when it should not | `GREETER_JOIN=0` (never uninvited), or `GREETER_JOIN_WAIT_S=4` (gives people longer) |
 | It keeps waiting and does not answer | Too noisy: microphone nearer to people, or `GREETER_OPENROUTER_SPEECH_DBFS=-32` |
+| It got worse after learning a rule | `GREETER_LESSONS=0`, or delete the line in `greeter/lessons.md` |
 | It forgets the talk after 4 minutes | `GREETER_MAX_VISIT=900`, for a long test by one person |
 | It hears its own voice | `GREETER_ECHO_GUARD_S=1.0` |
 | Somebody stands there and the light is not green | `GREETER_POINT_DIST=2.2`, or measure the distance again |

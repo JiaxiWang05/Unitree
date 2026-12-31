@@ -18,7 +18,7 @@ import asyncio
 import os
 import statistics
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 from greeter.backends import openrouter as orb
 from greeter.backends.scripted import _EnergyEars
@@ -57,10 +57,24 @@ def collect(path: Path, limit: int, speech_dbfs: float) -> List[Tuple[str, bytes
     return out[::step][:limit] if limit else out  # spread over the day, not all from one visitor
 
 
-async def ask(model: str, turn: bytes, jpeg: Optional[bytes], client=None, prompt: Optional[str] = None, group: bool = False) -> dict:
+class Mute:
+    """Only the words of an answer are wanted: no speech is made or paid for."""
+
+    def __init__(self, client) -> None:
+        self.stream_chat = client.stream_chat
+
+    def speech_stream(self, model: str, text: str, voice: str):
+        yield b"\x00\x00" * 8000, 16000
+
+
+async def ask(model: str, turn: bytes, jpeg: Optional[bytes], client=None, prompt: Optional[str] = None, group: bool = False,
+              before: Sequence[dict] = (), mute: bool = False) -> dict:
+    """``before``: the messages of the talk so far."""
     from greeter.dialogue.prompts import system_prompt
 
-    backend = orb.OpenRouterBackend(model=model, client=client, system_prompt=prompt or system_prompt())
+    voice = {"client": Mute(client), "tts_model": "mute"} if mute else {"client": client}
+    backend = orb.OpenRouterBackend(model=model, system_prompt=prompt or system_prompt(), **voice)
+    backend.history += before
     r = {"heard": "", "reply": "", "first": None, "cost": 0.0, "error": None, "aside": False, "join": ""}
     backend.set_others(group)
     backend.set_join(group)

@@ -21,6 +21,10 @@ notes in `notes/`. Live checklist: [`docs/TODO.md`](docs/TODO.md).
   `scripts/robot-session.sh --chest` / `--head` do the same. The lens is the same in both places, so the picture needs no setting; each
   place keeps its own distance number (`GREETER_DIST_K_CHEST`, `GREETER_DIST_K_HEAD`), measured once in step 10, which also says
   "tilt the webcam up" or "down" from the picture. 413 tests on Python 3.10, 407 on 3.8. Never run on the robot; the head arch is not printed yet.
+- **31 Dec: it keeps a notebook of mistakes and learns from it.** After a session two waiting times are adjusted by themselves; on the Mac
+  `python3 -m greeter.learn recordings` lets Claude (the user's login, not OpenRouter) propose rules, tries them on the recorded turns and asks y or n.
+  Rules: `greeter/lessons.md`. Off with `GREETER_LESSONS=0`. **OpenRouter is paid by the lab: spend as little as possible.** Tests use the cheap voice;
+  `--best-voice` for visitors. 449 tests on Python 3.10, 443 on 3.8. Never run on the robot or with real recordings.
 - **The robot's clock is set to UTC+8** and minutes slow: recordings and logs now use the time in Durham. Folders made before 31 Dec
   use the robot's date, so an afternoon can lie in "tomorrow".
 

@@ -9,6 +9,8 @@ Two switches change the wording (``--invite`` and ``--roam`` on the command line
   taped talk spot to point to and the robot is not standing still all day.
 """
 
+import os
+import re
 from pathlib import Path
 from typing import Iterable, Optional
 
@@ -26,6 +28,23 @@ def load_facts(paths: Iterable[Path] = (FACTS, LOCAL_FACTS)) -> str:
             continue
         lines += [line.strip() for line in text.splitlines() if line.strip().startswith("- ")]
     return "\n".join(lines)
+
+
+LESSONS = FACTS.with_name("lessons.md")   # rules learned from mistakes, each approved by a person (greeter.learn)
+LESSON = re.compile(r"- (.+?)(?:\s*\[([\d-]+), ([^\]]+)\])?\s*$")   # the rule, the day it was approved, the mistake it is for
+MAX_LESSONS = 8
+
+
+def load_lessons(path: Optional[Path] = None) -> str:
+    if os.environ.get("GREETER_LESSONS") == "0":
+        return ""
+    try:
+        text = Path(path or LESSONS).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return ""
+    found = [LESSON.match(line.strip()) for line in text.splitlines()]
+    return "\n".join(["- " + m.group(1) for m in found if m][:MAX_LESSONS])
+
 
 INVITE_MODES = ("anyone", "green", "nobody")
 
@@ -63,8 +82,11 @@ What people here often want to know (all answers are in the checked facts):
 """
 
 
-def system_prompt(invite: str = "anyone", roam: bool = False, facts: Optional[str] = None, programme: Optional[str] = None) -> str:
-    """``programme``: today's events (None: read from the team's table, see greeter.today)."""
+def system_prompt(invite: str = "anyone", roam: bool = False, facts: Optional[str] = None, programme: Optional[str] = None,
+                  lessons: Optional[str] = None) -> str:
+    """``programme``: today's events (None: read from the team's table, see greeter.today). ``lessons``: None = lessons.md."""
+    if lessons is None:
+        lessons = load_lessons()
     if facts is None:
         facts = load_facts()
     if programme is None:
@@ -160,13 +182,14 @@ Questions about Durham:
 - Be honest about what you can't do.
 - If someone joins, welcome them in a few words and carry on so that they can follow.
 
-Keep each chat to a minute or so. When the chat has run its course, or when
+%(lessons)sKeep each chat to a minute or so. When the chat has run its course, or when
 you are asked to wrap up, end with a short, warm goodbye.
 """ % {"look": look, "body": body, "team": team, "point": POINT_RULES % {"team": team} if invite == "nobody" else "",
        "programme": ("Today's programme, checked by the team (it wins over the rules above; say only what is in it):\n%s\n\n" % programme
                      if programme else ""),
        "facts": "Checked facts you may state (these win over the rules above; for anything else about Durham or the\n"
                 "event, send them to the team):\n%s\n\n" % facts if facts else "",
+       "lessons": "Learned from your mistakes on earlier days (the checked facts and the rules above still win):\n%s\n\n" % lessons if lessons else "",
        "asked": ASKED if "Computer Science" in facts else ""}
 
 

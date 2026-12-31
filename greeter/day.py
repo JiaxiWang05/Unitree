@@ -41,6 +41,7 @@ TOPICS = (
     ("the robot", r"\b(?:you|your|yourself|robot)\b"),
 )
 OWN_LINES = set(LINES.values()) | set(READY.values())  # checked when they were written
+SUM = re.compile(r"\bplus\b|\bminus\b|\btimes\b|\bdivided\b|\bmultipl|\badd\b|\bsum\b|[+*\u00d7\u00f7]", re.I)
 PROMISE = re.compile(r"\byou(?:'ll| will)(?: \w+)? (?:get in|be accepted|get an offer)\b|\beasy to get in\b", re.I)
 
 
@@ -65,6 +66,14 @@ def numbers(text: str) -> Set[float]:
         elif w in WORDS:
             found.add(float(WORDS[w]))
     return found
+
+
+def given(text: str) -> Set[float]:
+    """The numbers in a visitor's words, and the results if they set a sum ("17 plus 5")."""
+    own = numbers(text)
+    if SUM.search(text):
+        own |= {r for a in own for b in own for r in (a + b, a - b, a * b, a / b if b else a)}
+    return own
 
 
 def _not_ready_made(text: str) -> str:
@@ -108,11 +117,12 @@ def checks(day: Path, facts: Optional[str] = None) -> List[Check]:
                       "median %.1f s, longest %.1f s, %d times" % (statistics.median(greened), max(greened), len(greened))))
 
     delays, slow, pushy, after_bye, odd, promised, asides, dropped, silent, talked = [], [], [], [], [], [], [], 0, 0, 0
-    joined, offers = [], 0
+    joined, broke, offers = [], [], 0
     for v in visits(day):
         ev, name = v["events"], v["name"]
         said = [e["data"] or "" for e in ev if e["kind"] in ("robot", "robot_clip")]
         heard = [e["data"] or "" for e in ev if e["kind"] == "visitor"]
+        broke += ["%s: %s" % (name, e["data"]) for e in ev if e["kind"] == "failed"]
         d = [e["data"] for e in ev if e["kind"] == "reply_delay_s"]
         delays += d
         if any(x > SLOW_S for x in d):
@@ -126,7 +136,7 @@ def checks(day: Path, facts: Optional[str] = None) -> List[Check]:
         bye = next((i for i, e in enumerate(ev) if e["kind"] == "visitor" and is_goodbye(e["data"] or "")), None)
         if bye is not None and sum(e["kind"] in ("robot", "robot_clip") for e in ev[bye:]) > 1 and not any(e["kind"] == "visitor" for e in ev[bye + 1:]):
             after_bye.append(name)
-        own = known | numbers(" ".join(heard))
+        own = known.union(*map(given, heard))
         odd += ["%s: \"%s\"" % (name, t) for t in said if any(n > 3 and n not in own for n in numbers(_not_ready_made(t)))]
         promised += ["%s: \"%s\"" % (name, t) for t in said if PROMISE.search(t)]
         asides += ["%s: \"%s\"" % (name, e["data"]) for e in ev if e["kind"] == "aside"]
@@ -140,6 +150,7 @@ def checks(day: Path, facts: Optional[str] = None) -> List[Check]:
     rows += [
         Check("Answered quickly", "no data", "") if not delays else
         Check("Answered quickly", "PASS" if m <= REPLY_S and not slow else "LOOK", "median %.1f s, %d replies, over %.0f s in: %s" % (m, len(delays), SLOW_S, ", ".join(slow[:8]) or "none")),
+        _row("Nothing broke", broke, silent + talked, "no failure in the logs"),
         _row("Did not push people who stayed silent", pushy, silent, "%d silent visits" % silent),
         _row("Stopped after goodbye", after_bye, talked, "no extra lines"),
         _row("Said only numbers it has been given", odd, talked, "all numbers are in the facts, the programme or the visitor's words"),
@@ -169,7 +180,8 @@ def report(day: Path) -> str:
     day = Path(day)
     vs = visits(day)
     talked = sum(any(e["kind"] == "visitor" for e in v["events"]) for v in vs)
-    lines = ["# %s: checks from the recordings" % day.name, "", "%d visits, %d with somebody speaking." % (len(vs), talked), "",
+    paid = [r["data"].get("cost_usd") or 0.0 for f in day.glob("*/events.jsonl") for r in _lines(f) if r.get("kind") == "usage" and isinstance(r.get("data"), dict)]
+    lines = ["# %s: checks from the recordings" % day.name, "", "%d visits, %d with somebody speaking.%s" % (len(vs), talked, " OpenRouter: $%.2f." % sum(paid) if paid else ""), "",
              "| Check | Result | Detail |", "|---|---|---|"]
     lines += ["| %s | %s | %s |" % tuple(str(x).replace("|", "/").replace("\n", " ") for x in c) for c in checks(day)]
     lines += ["", "## What people asked about", "", "By keywords, one visit can count for several topics. Real visitors only if today was open to them.", "",

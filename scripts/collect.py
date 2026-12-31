@@ -10,7 +10,8 @@ then, or let Claude do it:
     python3 scripts/collect.py              once: copy what is new, write recordings/<day>/DAY.md
     python3 scripts/collect.py --watch 60   again every 60 s, one line for every visit that has ended
 
-It copies recordings/, and today.csv and facts.md from ~/.config/g1-greeter. It never copies the settings file, which holds the key.
+It copies recordings/, and today.csv, facts.md and the settings the robot changed (learned.jsonl) from ~/.config/g1-greeter. At the end it writes
+recordings/MISTAKES.md, the notebook of all days (greeter/mistakes.py). It never copies the settings file, which holds the key.
 Files already here with the same size are skipped, so stopping and starting again costs nothing. recordings/ is ignored by git.
 """
 
@@ -30,8 +31,9 @@ sys.path.insert(0, str(REPO))
 
 LIST = "cd ~/g1-greeter/recordings 2>/dev/null || exit 0; find . -type f -printf '%s %P\\n'"
 TAKE = "cd ~/g1-greeter/recordings && tar -cf - --null -T -"
+KEPT = ("today.csv", "facts.md", "learned.jsonl")   # as named in EXTRA
 UK = "TZ=GMT0BST,M3.5.0/1,M10.5.0"  # the robot is set to UTC+8; the recordings use the day in Durham (greeter/clock.py)
-EXTRA = UK + " date +%F; cd ~/.config/g1-greeter 2>/dev/null && for f in today.csv facts.md; do [ -f $f ] && echo \"== $f\" && cat $f && echo; done; true"
+EXTRA = UK + " date +%F; cd ~/.config/g1-greeter 2>/dev/null && for f in today.csv facts.md learned.jsonl; do [ -f $f ] && echo \"== $f\" && cat $f && echo; done; true"
 
 
 def shell(args) -> list:
@@ -87,7 +89,7 @@ def fetch(args, to: Path) -> list:
     if (to / day).is_dir():  # what the robot was told that day belongs to its recordings
         for piece in rest.split("== ")[1:]:
             name, _, text = piece.partition("\n")
-            if name in ("today.csv", "facts.md"):
+            if name in KEPT:
                 (to / day / name).write_text(text)
     return names
 
@@ -144,6 +146,11 @@ def main(argv=None) -> int:
         if not args.watch:
             if not names:
                 print("nothing new")
+            if any(args.to.glob("*/trace.jsonl")):
+                from greeter.mistakes import page as notebook
+
+                (args.to / "MISTAKES.md").write_text(notebook(args.to), encoding="utf-8")
+                print("notebook of mistakes: %s" % (args.to / "MISTAKES.md"))
             return 0
         time.sleep(args.watch)
 

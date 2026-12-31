@@ -53,7 +53,9 @@ X
     2|3)
       [[ $c == 2 ]] && how=--point || how=--again
       read -r -p "Also save the camera's video of every visit? Only with the lab's approval, and tell people. [y/n] " v
-      if [[ $v == [yY]* ]]; then session "$how" --video; else session "$how"; fi ;;
+      read -r -p "Real visitors today? y = the best voice, n = the cheap voice for tests: [y/n] " b
+      extra=(); [[ $v == [yY]* ]] && extra+=(--video); [[ $b == [yY]* ]] && extra+=(--best-voice)
+      session "$how" "${extra[@]}" ;;
     4) bash "$REPO/scripts/live-view.sh" ;;
     5)
       mkdir -p "$REPO/recordings"

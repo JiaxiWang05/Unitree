@@ -428,6 +428,8 @@ class GreeterApp:
             if isinstance(exc, ProviderDown):
                 self._provider_down(str(exc))
             log.error("could not start %s session: %s", backend.name, exc)
+            if self.backend is backend:
+                self.recorder.event("failed", "no session with %s: %s" % (backend.name, exc))
             await backend.close()
             if self.backend is backend:
                 await self._apply(self.dialogue.on_session_error(self.clock()))
@@ -500,9 +502,11 @@ class GreeterApp:
                 self.recorder.event("usage", ev.data)
                 log.debug("spend: $%.3f total, $%.2f in the last hour", METER.total_usd, METER.last_hour_usd())
             elif kind == "provider_down":
+                self.recorder.event("failed", ev.data.get("why") if isinstance(ev.data, dict) else ev.data)
                 self._provider_down(ev.data)
                 await self._apply(self.dialogue.on_session_error(now))
             elif kind == "error":
+                self.recorder.event("failed", ev.data)
                 await self._apply(self.dialogue.on_session_error(now))
 
     def _flush_transcript(self) -> None:

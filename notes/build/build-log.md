@@ -319,3 +319,18 @@ A second reader went through everything since 9 December, without knowing what w
    a third. Now the newest tab is live, the older ones say so, and a click there takes it back.
 
 - Tests: 401 on Python 3.10, 395 on 3.8, fake client; the tabs in real Chrome with a stand-in server. **Still not on the robot or with the real model.**
+
+## 2026-12-31 10:34: a notebook of mistakes, and learning from it at little cost
+
+- Goal (user): when it fails, collect the mistakes, analyse them and improve, with as little human work as possible; spend as little of the lab's OpenRouter credit as possible.
+- `greeter/mistakes.py`: finds mistakes from what visitors do ("no, I meant", "what?", the same question again), broken rules and failures. `collect.py` writes `recordings/MISTAKES.md`.
+  A wrong answer nobody objected to is not found.
+- `greeter/learn.py --offline`, on the robot after every session: two waiting times, small steps, fixed limits, no model.
+- `greeter/learn.py`, on the Mac: Claude (the user's own login, `claude -p`) writes at most 3 rules; the robot's own model hears the recorded turns again with and without each;
+  only rules that help and spoil nothing are shown, y or n. Approved rules go to `greeter/lessons.md` and reach the robot with the program.
+- First version called Claude through OpenRouter; taken out the same day, because the lab pays for that.
+- Failed answers are now written into the visit's log (before, they were lost), and every event has its place in `mic.wav`. The day's page shows the OpenRouter cost.
+- `robot-session.sh`: the cheap voice (Kokoro) is now the default for tests; `--best-voice` (Voxtral) for visitors.
+- Files: the above, `prompts.py`, `bench.py`, `day.py`, `review.py`, `recorder.py`, `app.py`, `openrouter.py`, `start.sh`, tests.
+- Tests: 449 on Python 3.10, 443 on 3.8, no failures, fake client. One real call to Claude through the login worked. **Not tried on the robot, nor with real recordings.**
+- Next: a way to bring recordings from the lab laptop to the Mac by itself (user decides where they are kept).

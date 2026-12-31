@@ -7,6 +7,7 @@
 # recordings, checks and the day's page are collected here by themselves (docs/ROBOT-DAY.md).
 # --again: later the same day, or after a stop: no install and no self-test, straight to the information point.
 # --video: also save the webcam's video of every visit (faces: only with the lab's approval, and tell people).
+# --best-voice: for visitors. Without it the cheap voice speaks (Kokoro, about a thirteenth of the price), which is enough for tests.
 # --cameras: only both cameras, live, in the browser. No talking, no AI, no key.
 # --chest or --head: where the webcam is now. The robot remembers it; each place keeps its own distance calibration.
 # Or choose from a menu: bash start.sh
@@ -23,15 +24,16 @@
 # USB speaker (if any) plugged into the robot, laptop next to the robot with its volume up.
 set -uo pipefail
 
-POINT=0; AGAIN=0; VIDEO=0; CAMERAS=0; PLACE=""; HOST=unitree@192.168.123.164
+POINT=0; AGAIN=0; VIDEO=0; CAMERAS=0; BEST=0; PLACE=""; HOST=unitree@192.168.123.164
 for a in "$@"; do
   case $a in
     --point) POINT=1 ;;
     --again) POINT=1; AGAIN=1 ;;
     --video) VIDEO=1 ;;
     --cameras) CAMERAS=1 ;;
+    --best-voice) BEST=1 ;;
     --chest|--head) PLACE=${a#--} ;;
-    -*) echo "unknown option: $a (known: --point, --again, --video, --cameras, --chest, --head)"; exit 2 ;;
+    -*) echo "unknown option: $a (known: --point, --again, --video, --best-voice, --cameras, --chest, --head)"; exit 2 ;;
     *) HOST=$a ;;
   esac
 done
@@ -109,6 +111,11 @@ if [[ $CAMERAS == 1 ]]; then
   live_page
   RUN '.venv/bin/python -m greeter --cameras-only --live-view 8080'
   exit 0
+fi
+if [[ $BEST == 1 ]]; then # the lab pays for OpenRouter: tests use the cheap voice
+  "${SSH[@]}" "$HOST" "sed -i -E '/^GREETER_OPENROUTER_(TTS|VOICE)=/d' ~/.config/g1-greeter/greeter.env" && note "voice: the best one, for visitors"
+else
+  setenv GREETER_OPENROUTER_TTS hexgrad/kokoro-82m; setenv GREETER_OPENROUTER_VOICE bf_emma && note "voice: the cheap one, for tests (--best-voice for visitors)"
 fi
 online() { "${SSH[@]}" "$HOST" 'curl -sI --max-time 8 https://openrouter.ai | head -1' | grep -q HTTP; }
 share_internet() { # the commands page, step 7; it lasts until one of the two machines restarts
@@ -194,11 +201,6 @@ if printf '%s\n' "$DEVICES" | grep -qi brio; then
   setenv GREETER_MIC_DEVICE BRIO && note "mic: Brio (GREETER_MIC_DEVICE=BRIO)"
 else
   note "mic: NO BRIO listed (is the Brio plugged into the robot? is libportaudio2 installed?)"
-fi
-# Before 29 December the voice was Kokoro. Those lines in the settings would keep the old, flat voice.
-OLD=$("${SSH[@]}" "$HOST" 'grep -E "^GREETER_OPENROUTER_(TTS|VOICE)=" ~/.config/g1-greeter/greeter.env 2>/dev/null' | tr -d '\r')
-if [[ $OLD == *kokoro* || ( $OLD == *VOICE=* && $OLD != *TTS=* && $OLD != *voice_* ) ]] && ask "The robot's settings still name the old flat voice. Use the new one?"; then
-  "${SSH[@]}" "$HOST" "sed -i -E '/^GREETER_OPENROUTER_(TTS|VOICE)=/d' ~/.config/g1-greeter/greeter.env" && note "voice: the new one (old lines taken out)"
 fi
 setenv GREETER_LIVE_VIEW 8080 && note "live view: open http://${HOST#*@}:8080 in Firefox while the greeter runs"
 echo ">>> While any test below runs, watch what the robot sees and does: Firefox -> http://${HOST#*@}:8080"
@@ -416,6 +418,7 @@ elif ask "Start the information point now?"; then
   setenv GREETER_RECORD_VIDEO "$VIDEO"; [[ $VIDEO == 1 ]] && note "video of every visit: ON (people must know)"
   live_page
   RUN '.venv/bin/python -m greeter --backend openrouter --point'
+  RUN '.venv/bin/python -m greeter.learn --offline' && note "settings looked at: OK" || note "settings looked at: FAILED (nothing changed)"
   trap '' INT # nor the copying, the page and the one file for Claude
   kill "$COLLECT_PID" 2>/dev/null; wait "$COLLECT_PID" 2>/dev/null; COLLECT_PID=""
   (trap '' INT; exec python3 "$REPO/scripts/collect.py" --socket "$SOCK" --host "$HOST") && note "recordings: copied to $REPO/recordings" || note "recordings: copy FAILED (they stay on the robot)"
@@ -432,7 +435,7 @@ echo
 echo "Done. Before leaving: chat_go off in the app, L2 + B on the remote, switch the robot off and charge it."
 if [[ -n ${PAGE:-} ]]; then # one file to carry to the computer where Claude runs
   PACK="$LOGDIR/for-claude-$(date +%Y%m%d-%H%M).tgz"; sleep 1
-  tar -czf "$PACK" -C "$(dirname "$LOG")" "$(basename "$LOG")" -C "$REPO/recordings" "$(basename "$(dirname "$PAGE")")" 2>/dev/null
+  tar -czf "$PACK" -C "$(dirname "$LOG")" "$(basename "$LOG")" -C "$REPO/recordings" "$(basename "$(dirname "$PAGE")")" MISTAKES.md 2>/dev/null
   [[ -s $PACK ]] && echo "For Claude, one file: $PACK ($(du -h "$PACK" | cut -f1)). It holds voices: USB stick or scp, never GitHub."
 else
   echo "Send Claude: $LOG and any $LOGDIR/trials-*.csv"

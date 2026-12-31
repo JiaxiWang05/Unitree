@@ -28,7 +28,7 @@ def visits(day: Path) -> List[dict]:
     out = []
     for f in sorted(day.glob("*/events.jsonl")):
         events = [r for r in _lines(f) if r.get("kind") in ("robot", "robot_clip", "visitor", "thought", "unfinished", "aside", "join", "offer", "offer_dropped",
-                                                          "went_on", "reply_delay_s")]
+                                                          "went_on", "failed", "reply_delay_s")]
         if not events:
             continue
         last = events[-1].get("wall") or 0.0
@@ -57,6 +57,8 @@ def visits(day: Path) -> List[dict]:
             flags.append("helped uninvited, check it was right and welcome (%d)" % ev.count("join"))
         if left_alone:
             flags.append("left a question unanswered, check it was not for the robot (%d)" % left_alone)
+        if "failed" in ev:
+            flags.append("it broke (%d)" % ev.count("failed"))
         if any(STOCK.search(t) for t in robot):
             flags.append("stock phrase")
         if any(said[t] > 1 for t in robot):
@@ -74,7 +76,7 @@ def page(day: Path) -> str:
     lines += ["- %s: %d" % (k, n) for k, n in count.most_common()]
     names = {"robot": "Robot", "robot_clip": "Robot (recorded)", "visitor": "Visitor", "thought": "  thinking", "unfinished": "  waited after",
              "aside": "  (to each other)", "join": "  (to each other, and it helps)", "offer": "  (knows the answer, leaves it to them first)",
-             "offer_dropped": "  (somebody spoke first, it keeps quiet)", "went_on": "  (they went on, answer dropped)"}
+             "offer_dropped": "  (somebody spoke first, it keeps quiet)", "went_on": "  (they went on, answer dropped)", "failed": "  (IT BROKE)"}
     for v in vs:
         lines += ["", "## %s" % v["name"], "Ended: %s. %s" % (v["end"] or "unknown", "; ".join(v["flags"]) or "no problems found"), ""]
         for e in v["events"]:

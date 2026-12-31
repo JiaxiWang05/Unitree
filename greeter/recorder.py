@@ -7,7 +7,7 @@ Layout under ``base`` (default ``~/g1-greeter/recordings``), days and times as o
       103512-track7/              one folder per visit
         mic.wav  robot.wav        16 kHz mono: what the robot heard / said
         frame-000-notice.jpg ...  frames shown to the model
-        events.jsonl              states, transcripts, usage
+        events.jsonl              transcripts, thoughts, failures, usage; "at" = seconds into mic.wav
 
 Stops writing when free disk space drops below ``min_free_gb``.
 """
@@ -36,6 +36,7 @@ class Recorder:
         self._mic: Optional[wave.Wave_write] = None
         self._robot: Optional[wave.Wave_write] = None
         self._frames = 0
+        self._mic_bytes = 0
         self._ok_until = 0.0
         self._space_ok = True
 
@@ -72,6 +73,7 @@ class Recorder:
         self.visit = self._day() / ("%s-%s" % (clock.uk_now().strftime("%H%M%S"), label))
         self.visit.mkdir(parents=True, exist_ok=True)
         self._mic, self._robot, self._frames = self._wav("mic.wav"), self._wav("robot.wav"), 0
+        self._mic_bytes = 0
         log.info("recording visit to %s", self.visit)
 
     def _wav(self, name: str) -> wave.Wave_write:
@@ -84,6 +86,7 @@ class Recorder:
     def mic(self, pcm: bytes) -> None:
         if self._mic is not None:
             self._mic.writeframes(pcm)
+            self._mic_bytes += len(pcm)
 
     def robot(self, pcm: bytes) -> None:
         if self._robot is not None:
@@ -96,7 +99,7 @@ class Recorder:
 
     def event(self, kind: str, data: Any = None) -> None:
         if self.visit is not None:
-            self._jsonl(self.visit / "events.jsonl", {"kind": kind, "data": data})
+            self._jsonl(self.visit / "events.jsonl", {"kind": kind, "data": data, "at": round(self._mic_bytes / (2.0 * AUDIO_RATE), 2)})
 
     def end_visit(self) -> None:
         for w in (self._mic, self._robot):

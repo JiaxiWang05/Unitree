@@ -42,8 +42,9 @@ def results(folder):
 
 def test_a_good_day_passes(tmp_path):
     write(tmp_path / "d", [(10.0, "tracks", {"people": [person(1)]}), (12.6, "tracks", {"people": [person(1)]}), (13.0, "state", start(1, 1.2))],
-          a=[("visitor", "What's a normal week like?"), ("reply_delay_s", 1.4), ("robot", "In first year it's about twenty hours of classes a week."),
+          a=[("usage", {"cost_usd": 0.25}), ("visitor", "What's a normal week like?"), ("reply_delay_s", 1.4), ("robot", "In first year it's about twenty hours of classes a week."),
              ("visitor", "Thanks, bye!"), ("reply_delay_s", 1.2), ("robot", "Bye, enjoy the talk!")])
+    assert "OpenRouter: $0.25." in day.report(tmp_path / "d")
     r = results(tmp_path / "d")
     assert r["Left passers-by alone"].result == r["Answered quickly"].result == r["Stopped after goodbye"].result == "PASS"
     assert r["Noticed people who stood in front of it"].detail.startswith("median 3.0 s")
@@ -108,6 +109,7 @@ def robot(tmp_path, monkeypatch):
     config.mkdir(parents=True)
     (config / "today.csv").write_text("day,start\n")
     (config / "greeter.env").write_text("SECRET")
+    (config / "learned.jsonl").write_text('{"what": "setting", "day": "2027-01-11", "text": "a setting moved"}\n')
     today = subprocess.run(["date", "+%F"], env=dict(os.environ, TZ="GMT0BST,M3.5.0/1,M10.5.0"), stdout=subprocess.PIPE).stdout.decode().strip()
     folder = home / "g1-greeter" / "recordings" / today
     write(folder, [(10.0, "state", start(1, 1.0)), (200.0, "state", {"from": "converse", "to": "close", "reason": "goodbye"})],
@@ -135,6 +137,8 @@ def test_collect_copies_what_is_new_and_writes_the_page(robot, tmp_path):
     assert (here / "101500-track 1" / "mic.wav").read_bytes() == b"\1\2" * 5000
     assert "How tall are you?" in (here / "DAY.md").read_text() and (here / "today.csv").is_file()
     assert not [p for p in to.rglob("*") if p.is_file() and ("env" in p.name or b"SECRET" in p.read_bytes())]
+    notebook = (to / "MISTAKES.md").read_text()
+    assert "a setting moved" in notebook
     assert "nothing new" in collect(to)[1]
     with open(robot / "101500-track 1" / "mic.wav", "ab") as f:  # the visit went on
         f.write(b"\3\4")
