@@ -13,31 +13,27 @@ Safety: somebody holds the remote all the time. Emergency: **L2 + B**. The progr
 - [ ] Unitree app: Device > Data > Audio > Voice assistant on **wake-up mode**, or the head light does not change colour.
 - [ ] At least two people to stand there and chat.
 
-## 0. Once, on the next visit: connect the laptop to GitHub (2 minutes, before anything else)
+## 0. Once, on the next visit: one line, then connect the laptop to GitHub (5 minutes, before anything else)
 
-The robot is not needed for this. On the lab's Ubuntu laptop, with internet:
+The robot is not needed for this. On the lab's Ubuntu laptop, with internet, open a terminal (Ctrl + Alt + T) and paste:
 
 ```
-cd ~/Unitree && git fetch && git switch open-day-experience && git pull && bash scripts/link-github.sh
+[ -d ~/Unitree ] || git clone https://github.com/JiaxiWang05/Unitree ~/Unitree
+cd ~/Unitree && git fetch && git switch open-day-experience && git pull && bash start.sh
 ```
 
-- [ ] A GitHub page opens. Paste the key line from the screen, tick **Allow write access**, save, press Enter.
-- [ ] The screen says `Done`.
-- [ ] Tell Claude on the Mac: "好了". Claude then makes the repository private and moves the research repository in. **Not before**: without the key
-      the laptop could no longer get the program.
+The control page opens. This was the last time that a terminal is needed.
+
+- [ ] On the page, bottom left: click **GitHub, Connect once**. Copy the key, open GitHub, paste it, tick **Allow write access**, save, click **It is saved**.
+- [ ] The page says that this laptop can get the program and save its recordings.
+- [ ] Tell Claude on the Mac: "the laptop is connected". Claude then makes the repository private and moves the research repository in. **Not before**: without the key
+      the laptop could no longer get the program. After that click **Update** once: the tab **Study** appears.
 
 From then on every session sends its recordings by itself, and the Mac has the same files. Until then they stay on the laptop.
 
-## 1. On the lab's Ubuntu laptop: one icon
+## 1. Every day: one icon
 
-The very first time, in a terminal (step 0 has done the first part already):
-
-```
-cd ~/Unitree && git pull && bash start.sh
-```
-
-This puts the icon **G1 robot** on the desktop and opens the control page. From then on: click the icon, or just log in, the page
-opens by itself (the button "At login" switches that off). If Ubuntu does not start it, right-click the icon once: **Allow Launching**.
+Click the icon **G1 robot** on the desktop, or just log in: the page opens by itself (the button "At login" switches that off). If Ubuntu does not start it, right-click the icon once: **Allow Launching**.
 
 ![The control page](img/control-page.webp)
 
@@ -70,6 +66,10 @@ reads today's programme, copies the recordings to the laptop every minute.
 
 Programme: fill in `docs/today-template.csv` and save it on the robot as `~/.config/g1-greeter/today.csv`. Without it the robot says it
 does not know today's programme.
+
+**Other people in the lab** can use it on this laptop at once: same icon, nothing to install, no account. They need the robot's password (ask the
+person who looks after the robot), the remote in somebody's hand (**L2 + B** = emergency), and the cable from the robot in this laptop.
+On another Ubuntu laptop the two lines of step 0 do the same, as long as the repository is public.
 
 ## 2. The live page: what it sees, thinks and does, and why
 

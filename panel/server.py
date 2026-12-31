@@ -309,10 +309,10 @@ class Panel:
         """Buttons of other programs on this laptop: ~/<folder>/g1-panel.json =
         {"title": "...", "items": [{"title": "...", "text": "...", "run": ["bash", "x.sh"], "dir": "a/b", "keys": [["a", "what it means"]], "stop": "q", "page": "x.md"}]}"""
         out = []
-        for path in sorted(glob.glob(str(Path.home() / "*/g1-panel.json"))):
+        for path in sorted(glob.glob(str(Path.home() / "*/g1-panel.json")) + glob.glob(str(REPO / "*/g1-panel.json"))):   # beside this repository, or a folder in it
             try:
                 g = json.loads(Path(path).read_text()); home = Path(path).parent
-                items = [dict(i, id="%s#%d" % (home.name, n), dir=str(home / i.get("dir", ".")), page=str(home / i["page"]) if i.get("page") else None) for n, i in enumerate(g["items"])]
+                items = [dict(i, id="%s#%d" % (home.name if home.parent == Path.home() else home.relative_to(REPO.parent), n), dir=str(home / i.get("dir", ".")), page=str(home / i["page"]) if i.get("page") else None) for n, i in enumerate(g["items"])]
                 out.append(dict(title=str(g["title"]), text=str(g.get("text", "")), items=[i for i in items if isinstance(i.get("run"), list) and os.path.isdir(i["dir"])]))
             except (OSError, ValueError, KeyError, TypeError): pass   # a broken file only loses its own buttons
         return out

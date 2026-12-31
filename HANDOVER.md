@@ -34,9 +34,10 @@ notes in `notes/`. Live checklist: [`docs/TODO.md`](docs/TODO.md).
   `tests/browser/`, and `.github/workflows/ubuntu.yml` clicks the icon on real Ubuntu 22.04 and 24.04, in Chrome and Firefox. `>>> now: ...` in the script is shown very large (what the
   person must do), `>>> open: ...` means that it talks now: before it, Stop ends everything at once, after it Stop saves and copies first. `robot-session.sh --copy` only
   copies the recordings. In browser tests click with the real mouse (`click()` in `panel.mjs`), never `element.click()`: it hid a dead Start button. 473 tests on Python 3.8.
-  **Never used on the lab laptop or with the robot.**
-- **Waiting for the user's next visit to the lab: the laptop needs its GitHub key** (`bash scripts/link-github.sh`, ROBOT-DAY step 0). **Remind the user.** When they
-  say "好了": (1) copy the pages in `docs/` that the personal website uses into the website's own repository under `Unitree/` (same addresses; from a fresh
+  The job `first-day` there runs the lines of ROBOT-DAY step 0 word for word on clean
+  machines. The tab of another program also appears when its folder lies inside this repository (`~/Unitree/<folder>/g1-panel.json`). **Never used on the lab laptop or with the robot.**
+- **Waiting for the user's next visit to the lab: the laptop needs its GitHub key** (ROBOT-DAY step 0: one line in the terminal, then the button "GitHub"). **Remind the user.** When they
+  say that the laptop is connected ("好了"): (1) copy the pages in `docs/` that the personal website uses into the website's own repository under `Unitree/` (same addresses; from a fresh
   clone, never from the local folder), (2) make this repository private, (3) bring in `g1-ghost-greeting` with its history and archive the old one; ask first
   about the two paper repositories (Overleaf). Recordings then go by themselves to the branch `logs` (`scripts/logs.py`). Never make it public again.
 - **The robot's clock is set to UTC+8** and minutes slow: recordings and logs now use the time in Durham. Folders made before 31 Dec

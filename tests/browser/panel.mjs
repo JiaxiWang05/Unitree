@@ -7,7 +7,7 @@ const covered='[...document.querySelectorAll("button")].filter(e=>e.offsetParent
 const click=async(t,n)=>{await b.until("!!"+seen(t),30);await wait(700);const p=await b.js(`(()=>{const e=${seen(t)};e.scrollIntoView({block:"nearest"});const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`),c=await b.js(covered);need(!c.length,"something lies on: "+c);await b.mouse(...p,n)};
 const asks=async t=>{await b.until(`!document.querySelector("#ask").hidden&&document.querySelector("#ask").innerText.includes(${JSON.stringify(t)})`,40)};
 await b.until('!document.querySelector("#home").hidden&&document.querySelector("#p-robot").innerText=="Robot connected"');
-await b.js('document.querySelector(".spot[data-place=head]").dispatchEvent(new MouseEvent("click",{bubbles:true}))');await b.until('document.body.dataset.cam=="head"&&document.querySelector(".spot.on").innerText.includes("The webcam is here")');await b.until("document.fonts.check('16px Archivo')&&[...document.querySelectorAll('#pic img')].every(i=>i.naturalWidth>800)");await wait(1500);
+await click("Head");await b.until('document.body.dataset.cam=="head"&&document.querySelector(".spot.on").innerText.includes("The webcam is here")');await b.until("document.fonts.check('16px Archivo')&&[...document.querySelectorAll('#pic img')].every(i=>i.naturalWidth>800)");await wait(1500);
 for(const [w,h] of [[1366,768],[1920,1080],[1440,900]]){await b.resize(w,h);await wait(400);const c=await b.js(covered);need(!c.length,`${w} x ${h}: something lies on ${c}`)}
 await b.shot(out+"/1-home.png");
 await click("Start");await asks("Did you hear");await b.shot(out+"/2-question.png");await click("Yes");await asks("stand 1.5 m");await click("Continue");

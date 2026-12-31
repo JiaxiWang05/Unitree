@@ -388,3 +388,5 @@ A second reader went through everything since 9 December, without knowing what w
 - New script lines that the page reads: `>>> now: ...` (what the person must do), `>>> open: ...` (it talks now).
 - Tests also run in Firefox (`tests/browser/firefox.mjs`), the browser of the lab laptop, on real Ubuntu 22.04 and 24.04.
 - **Not tried on the lab laptop, with the robot, or with real cameras.**
+- The first day is now one line in the terminal (`docs/ROBOT-DAY.md`, step 0); everything after it is a button, also the GitHub key. On real Ubuntu that line runs word for word on a clean
+  machine and on one with an old copy (job `first-day`).

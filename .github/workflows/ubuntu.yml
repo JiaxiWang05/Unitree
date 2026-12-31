@@ -3,7 +3,7 @@ name: Ubuntu
 on:
   push:
     branches: [open-day-experience, main]
-    paths: ["panel/**", "scripts/**", "start.sh", "greeter/**", "tests/**", ".github/workflows/ubuntu.yml"]
+    paths: ["docs/ROBOT-DAY.md", "panel/**", "scripts/**", "start.sh", "greeter/**", "tests/**", ".github/workflows/ubuntu.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -50,3 +50,32 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: "pictures-${{ matrix.os }}-${{ matrix.part }}", path: "shots/*/*.png", if-no-files-found: ignore}
+
+  # The commands of the guide, word for word, on a clean machine and on one that has an old copy, as the lab laptop has.
+  first-day:
+    if: github.ref == 'refs/heads/open-day-experience' # the guide gets this branch
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+        has: [nothing, an old copy]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: What a desktop Ubuntu has and this machine lacks
+        run: sudo apt-get update -q && sudo apt-get install -yq desktop-file-utils xdg-user-dirs xvfb dbus-x11 >/dev/null && mkdir -p ~/Desktop
+      - name: An old copy
+        if: matrix.has == 'an old copy'
+        run: git clone -q https://github.com/JiaxiWang05/Unitree ~/Unitree && git -C ~/Unitree reset -q --hard HEAD~20 && git -C ~/Unitree log -1 --format='%h %ad %s'
+      - name: Step 0 of docs/ROBOT-DAY.md
+        run: |
+          sed -n '/^## 0\./,/^## 1\./p' docs/ROBOT-DAY.md | sed -n '/^```/,/^```/p' | grep -v '^```' > step0.sh
+          cat step0.sh; [ "$(wc -l < step0.sh)" -ge 2 ]
+          xvfb-run -a dbus-run-session -- bash -c '
+            bash step0.sh && sleep 4
+            ls ~/Desktop/g1-robot.desktop ~/.config/autostart/g1-robot.desktop
+            curl -sf http://127.0.0.1:8790/ping; echo
+            git -C ~/Unitree log -1 --format="page of version %h (%s)"
+            pgrep -af "[a]pp=http://127.0.0.1:8790" | head -1 | cut -c1-120; pgrep -f "[a]pp=http://127.0.0.1:8790" >/dev/null'
+          echo "::notice::Not tried here, it needs the lab: the robot, its password, the cable, the GitHub key, the cameras and the loudspeaker."
