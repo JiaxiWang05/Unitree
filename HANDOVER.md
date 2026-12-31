@@ -164,9 +164,9 @@ robot.** No face recognition.
 | Pages (GitHub Pages from `docs/`) | [Open Day scene](https://jiaxiwang05.github.io/Unitree/g1-open-day-scene.html), [animation only](https://jiaxiwang05.github.io/Unitree/g1-open-day-animation.html), [lab day guide (Chinese)](https://jiaxiwang05.github.io/Unitree/g1-lab-day.html), [mic and camera guide](https://jiaxiwang05.github.io/Unitree/mic-camera-guide.html), [head arch install animation (Chinese)](https://jiaxiwang05.github.io/Unitree/head-arch-install.html). Sources and rebuild: `docs/src/` |
 | The three camera mounts compared, with 3D viewers | [camera-mounts.html](https://jiaxiwang05.github.io/Unitree/camera-mounts.html) (`docs/camera-mounts.html`, simplified models in `docs/stl/`) |
 | Chest bracket for the Brio | `hardware/brio_chest_mount/` (test print done in PLA) |
-| Head arch for the Brio (v2) | `hardware/helmet_ring_mount/`: trial feet `trial_feet_plate.stl` (PLA, fit check), then `helmet_crown.stl` + `helmet_foot_left.stl` + `helmet_foot_right.stl` (PETG). Parts and assembly in its README |
+| Head arch for the Brio (v3, 31 Dec) | `hardware/helmet_ring_mount/`: **files from before 31 Dec 2026 do not fit (legs 44 mm too short)**. Trial feet `trial_feet_plate.stl` (PLA, fit check), then `helmet_crown.stl` + `helmet_foot_left.stl` + `helmet_foot_right.stl` (PETG). Ring screws are M5 × 20 socket cap, no thumb screws. Parts and assembly in its README |
 | Brio bracket inside the head (trial, v2 of 12 Nov) | `hardware/head_brio_mount/`: Unitree's renewed-head (88 mm) stereo mount with its tray swapped for a crossbar, two side plates and a level Brio seat above the depth camera's window. Placed in the public head model (position worked out by fitting Unitree's own mount, about 1 mm) it clears the head and blocks none of the depth camera's talk-spot sight lines; Unitree's own tray blocks all of them. Not printed or fitted. Backup to the arch |
-| One-download bundle | [Release v0.6](https://github.com/JiaxiWang05/Unitree/releases/tag/v0.6), `g1-greeter.zip` (made before the v2 arch and the robot-session fixes; prefer `git clone`) |
+| One-download bundle | [Release v0.6](https://github.com/JiaxiWang05/Unitree/releases/tag/v0.6), `g1-greeter.zip` (made before the robot-session fixes, and its arch files do not fit; prefer `git clone`) |
 | History and research notes | `notes/` (build log, head-mount notes, paper plan files) |
 
 ## Status
@@ -221,7 +221,7 @@ The distance calibration that day is wrong (someone else in view): redo it. Deta
 [`docs/TODO.md`](docs/TODO.md), "Done on 2 December".
 
 **Hardware:** the Logitech Brio 4K for Business (960-001746) has arrived and works on the robot
-(`/dev/v4l/by-id/usb-046d_Logitech_BRIO_BC9F0E13-video-index0`). The head arch v2 is ready to print but not printed
+(`/dev/v4l/by-id/usb-046d_Logitech_BRIO_BC9F0E13-video-index0`). The head arch v3 is ready to print (trial feet first) but not printed
 or fitted.
 
 ## Problems met on the robot, and what fixed them
@@ -266,7 +266,7 @@ The Brio has no speaker.
    (`notes/research/opener-randomisation.patch`).
 6. **Walking version** on the robot: gantry checks (in the script), then off the gantry with a spotter,
    then the risk assessment before walking among visitors.
-7. Head camera later: print the trial feet (PLA), fit them on the shoulder rings, then the arch (PETG);
+7. Head camera later: print the trial feet (PLA, version 3 files only), fit them on the shoulder rings, then the arch (PETG);
    recalibrate after any camera move (`python -m greeter.robot.calibrate --stand-at 1 2 3`).
 8. Before `--duplex`: echo test. Also still to test on the robot: 20 s talker, two people at once,
    fees question, 90 s chat.

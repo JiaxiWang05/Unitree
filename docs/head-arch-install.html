@@ -8,7 +8,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans
 .wrap{max-width:640px;width:100%;padding:16px;box-sizing:border-box}
 h1{font-size:20px;margin:0 0 8px}
 svg{width:100%;height:auto;display:block}
-.cap{min-height:4.5em;font-size:17px;margin:10px 0}
+.cap{min-height:6em;font-size:17px;margin:10px 0}
 .cap b{color:var(--accent)}
 .bar{display:flex;gap:8px;align-items:center}
 button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid var(--muted);background:transparent;color:var(--ink);cursor:pointer}
@@ -17,49 +17,50 @@ button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid var(--mu
 .note{color:var(--muted);font-size:14px;margin-top:10px}
 </style></head><body><div class="wrap">
 <h1>How to fit the head arch (seen from behind the robot)</h1>
-<svg viewBox="0 0 400 340" aria-label="Fitting animation">
+<svg viewBox="0 0 400 356" aria-label="Fitting animation">
   <!-- robot -->
-  <rect x="40" y="250" width="320" height="100" rx="30" fill="var(--robot)"/>
-  <rect x="178" y="205" width="44" height="50" fill="var(--robot2)"/>
+  <rect x="40" y="266" width="320" height="100" rx="30" fill="var(--robot)"/>
+  <path d="M176 200 V226 C174 250 160 260 142 268 H258 C240 260 226 250 224 226 V200 z" fill="var(--robot2)"/>
   <ellipse cx="200" cy="150" rx="62" ry="72" fill="var(--robot)"/>
   <ellipse cx="200" cy="105" rx="64" ry="34" fill="var(--robot2)"/>
   <!-- rings -->
-  <g id="rings"><path d="M118 252 v-12 a10 10 0 0 1 20 0 v12 z M262 252 v-12 a10 10 0 0 1 20 0 v12 z" fill="none" stroke="var(--steel)" stroke-width="5"/></g>
-  <circle id="hl1" cx="128" cy="240" r="20" fill="none" stroke="#e0a030" stroke-width="3" class="mv" opacity="0"/>
-  <circle id="hl2" cx="272" cy="240" r="20" fill="none" stroke="#e0a030" stroke-width="3" class="mv" opacity="0"/>
+  <g id="rings"><path d="M118 268 v-12 a10 10 0 0 1 20 0 v12 z M262 268 v-12 a10 10 0 0 1 20 0 v12 z" fill="none" stroke="var(--steel)" stroke-width="5"/></g>
+  <circle id="hl1" cx="128" cy="256" r="20" fill="none" stroke="#e0a030" stroke-width="3" class="mv" opacity="0"/>
+  <circle id="hl2" cx="272" cy="256" r="20" fill="none" stroke="#e0a030" stroke-width="3" class="mv" opacity="0"/>
   <!-- feet -->
   <g id="feet" class="mv" opacity="0" style="transform:translateY(-120px)">
-    <path d="M110 254 v-22 a18 18 0 0 1 36 0 v22 z" fill="var(--part)"/><rect x="122" y="196" width="12" height="22" rx="3" fill="var(--part)"/>
-    <path d="M254 254 v-22 a18 18 0 0 1 36 0 v22 z" fill="var(--part)"/><rect x="266" y="196" width="12" height="22" rx="3" fill="var(--part)"/>
-    <text x="128" y="247" font-size="12" text-anchor="middle" fill="#fff">L</text><text x="272" y="247" font-size="12" text-anchor="middle" fill="#fff">R</text>
+    <path d="M110 273 v-25 a18 18 0 0 1 36 0 v14 z" fill="var(--part)"/><rect x="122" y="212" width="12" height="22" rx="3" fill="var(--part)"/>
+    <path d="M254 262 v-14 a18 18 0 0 1 36 0 v25 z" fill="var(--part)"/><rect x="266" y="212" width="12" height="22" rx="3" fill="var(--part)"/>
+    <text x="128" y="261" font-size="12" text-anchor="middle" fill="#fff">L</text><text x="272" y="261" font-size="12" text-anchor="middle" fill="#fff">R</text>
   </g>
-  <!-- thumb screws -->
-  <g id="screws" class="mv" opacity="0" style="transform:translateX(0)">
-    <g id="sL" class="mv" style="transform:translateX(-40px)"><rect x="92" y="236" width="18" height="8" fill="var(--steel)"/><rect x="84" y="230" width="8" height="20" rx="2" fill="var(--steel)"/></g>
-    <g id="sR" class="mv" style="transform:translateX(40px)"><rect x="290" y="236" width="18" height="8" fill="var(--steel)"/><rect x="308" y="230" width="8" height="20" rx="2" fill="var(--steel)"/></g>
+  <!-- M5 socket screws -->
+  <g id="screws" class="mv" opacity="0" style="transform:translateY(-120px)">
+    <g id="sL" class="mv" style="transform:translateX(-40px)"><rect x="98" y="251" width="14" height="6" fill="var(--steel)"/><rect x="93" y="249" width="6" height="10" rx="1.5" fill="var(--steel)"/></g>
+    <g id="sR" class="mv" style="transform:translateX(40px)"><rect x="288" y="251" width="14" height="6" fill="var(--steel)"/><rect x="301" y="249" width="6" height="10" rx="1.5" fill="var(--steel)"/></g>
   </g>
   <!-- crown + camera -->
   <g id="crown" class="mv" opacity="0" style="transform:translateY(-140px)">
-    <path d="M122 218 V140 C122 80 160 66 200 66 C240 66 278 80 278 140 V218 h12 V140 C290 70 245 54 200 54 C155 54 110 70 110 140 V218 z" fill="var(--part)"/>
+    <path d="M122 234 V140 C122 80 160 66 200 66 C240 66 278 80 278 140 V234 h12 V140 C290 70 245 54 200 54 C155 54 110 70 110 140 V234 z" fill="var(--part)"/>
     <rect x="182" y="66" width="36" height="12" rx="3" fill="var(--part)"/>
     <rect x="186" y="77" width="28" height="4" fill="#e0a030"/>
     <g id="cam"><rect x="150" y="28" width="100" height="26" rx="5" fill="#222"/><circle cx="200" cy="41" r="6" fill="#555"/></g>
   </g>
   <!-- M3 screws at the leg joints -->
-  <g id="m3" class="mv" opacity="0"><circle cx="128" cy="204" r="3" fill="var(--steel)"/><circle cx="128" cy="214" r="3" fill="var(--steel)"/><circle cx="272" cy="204" r="3" fill="var(--steel)"/><circle cx="272" cy="214" r="3" fill="var(--steel)"/></g>
+  <g id="m3" class="mv" opacity="0"><circle cx="128" cy="219" r="3" fill="var(--steel)"/><circle cx="128" cy="229" r="3" fill="var(--steel)"/><circle cx="272" cy="219" r="3" fill="var(--steel)"/><circle cx="272" cy="229" r="3" fill="var(--steel)"/></g>
   <!-- cable -->
-  <path id="cable" d="M200 54 C170 58 128 70 120 120 V215 C118 240 150 250 200 260" fill="none" stroke="#111" stroke-width="3.5" stroke-dasharray="420" stroke-dashoffset="420" style="transition:stroke-dashoffset 1.6s ease"/>
+  <path id="cable" d="M200 54 C170 58 128 70 120 120 V226 C122 244 160 252 200 262" fill="none" stroke="#111" stroke-width="3.5" stroke-dasharray="420" stroke-dashoffset="420" style="transition:stroke-dashoffset 1.6s ease"/>
   <text id="ok" x="200" y="330" font-size="15" text-anchor="middle" fill="var(--accent)" class="mv" opacity="0">✓ Done: foam rests on the head, screws hold it</text>
 </svg>
 <div class="cap" id="cap"></div>
 <div class="bar"><button id="prev">Back</button><button id="play">Pause</button><button id="next">Next</button><div class="dots" id="dots"></div></div>
-<p class="note">The robot sits or lies down, switched off. <b>Do not hang it by the lifting rings</b>. To remove: undo the two thumb screws and lift the whole arch up.</p>
+<p class="note">The robot sits or lies down, switched off. <b>Do not hang it by the lifting rings</b>. To remove: undo the two M5 screws at the rings and lift the whole arch up.</p>
+<p class="note"><b>Files from before 31 December 2026 do not fit</b>: their legs are 44 mm too short. Print files and sizes: <a href="camera-mounts.html#arch" style="color:var(--accent)">camera mounts</a>.</p>
 </div>
 <script>
 const S=[
  ['<b>Step 1</b>: Find the two <b>steel lifting rings</b> on the shoulders, one on each side of the neck (yellow circles).'],
- ['<b>Step 2</b>: Put the foot marked <b>L</b> over the ring on the robot\'s left shoulder, and <b>R</b> on the right shoulder. Slide it straight down until its hole lines up with the hole in the ring.'],
- ['<b>Step 3</b>: Put an M5 nylon nut in the hexagonal slot on the neck side. From the <b>outer side of the shoulder</b>, screw in the M5 thumb screw by hand until it is snug. Do not force it.'],
+ ['<b>Step 2</b>: Push an M5 nylon nut into the hexagonal pocket <b>inside the slot</b> of each foot. From the outer side, turn in the M5×20 socket screw until it holds the nut but does not stick into the slot.'],
+ ['<b>Step 3</b>: Put the foot marked <b>L</b> over the ring on the robot\'s left shoulder, and <b>R</b> on the right. Slide it straight down until the holes line up. Turn the screw on with a 4 mm hex key until its head just touches.'],
  ['<b>Step 4</b>: Take the clip off the Brio, put the camera on top of the arch and fix it from below with the ¼" screw, 3 turns. Stick the <b>yellow foam</b> under the head block.'],
  ['<b>Step 5</b>: Lower the arch over the head. The two legs go behind the two feet, and the foam rests on top of the head.'],
  ['<b>Step 6</b>: At each joint, push 2 M3×12 screws in from behind into the nuts and tighten them gently with a 2.5 mm hex key.'],
@@ -70,9 +71,9 @@ const dots=$('dots');S.forEach(()=>dots.appendChild(document.createElement('i'))
 function set(el,o,t){el=$(el);el.style.opacity=o;if(t!==undefined)el.style.transform=t;}
 function show(i){k=(i+S.length)%S.length;$('cap').innerHTML=S[k][0];[...dots.children].forEach((d,j)=>d.className=j===k?'on':'');
  set('hl1',k===0?1:0);set('hl2',k===0?1:0);
- set('feet',k>=1?1:0,k>=1?'translateY(0)':'translateY(-120px)');
- set('screws',k>=2?1:0);set('sL',1,k>=2?'translateX(0)':'translateX(-40px)');set('sR',1,k>=2?'translateX(0)':'translateX(40px)');
- set('crown',k>=3?1:0,k>=4?'translateY(0)':'translateY(-140px)');
+ set('feet',k>=1?1:0,k>=2?'translateY(0)':'translateY(-120px)');
+ set('screws',k>=1?1:0,k>=2?'translateY(0)':'translateY(-120px)');set('sL',1,k>=2?'translateX(0)':k>=1?'translateX(-8px)':'translateX(-40px)');set('sR',1,k>=2?'translateX(0)':k>=1?'translateX(8px)':'translateX(40px)');
+ set('crown',k>=3?1:0,k>=4?'translateY(0)':k===3?'translateY(-24px)':'translateY(-140px)');
  set('m3',k>=5?1:0);$('cable').style.strokeDashoffset=k>=6?0:420;set('ok',k>=7?1:0);}
 function auto(){clearInterval(timer);if(playing)timer=setInterval(()=>show(k+1),3200);}
 $('next').onclick=()=>{show(k+1);auto()};$('prev').onclick=()=>{show(k-1);auto()};

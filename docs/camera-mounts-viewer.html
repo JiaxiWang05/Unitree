@@ -34,9 +34,9 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
   var T={load:'Loading…',fail:'The model did not load. Please refresh.',reset:'Reset',more:'Details',drag:'Drag to turn, scroll to zoom.'};
   var M=[
    {key:'arch',name:'1 Head arch',parts:'robot_upper.stl:robot,arch_crown.stl:part,arch_foot_left.stl:part,arch_foot_right.stl:part,arch_brio.stl:cam',c:[10,0,400],r:215,az:150,el:12,
-    cap:'<b>Chosen.</b> Hangs on the shoulder lifting rings, lens about 1.37 m up. Clear of the built-in depth camera; shades about 10° of the head lidar on each side.'},
-   {key:'chest',name:'2 Chest bracket',parts:'robot_upper.stl:robot,chest_mount.stl:part,chest_brio.stl:cam',c:[40,0,250],r:240,az:35,el:14,
-    cap:'<b>Fallback.</b> Bolts to the two chest M6 holes, lens about 0.98 m up. Blocks neither the depth camera nor the lidar; sits low.'},
+    cap:'<b>Chosen, version 3.</b> Hangs on the shoulder lifting rings, lens about 1.37 m up. Clear of the built-in depth camera; shades about 10° of the head lidar on each side.'},
+   {key:'chest',name:'2 Chest bracket',parts:'robot_upper.stl:robot,chest_mount.stl:part,chest_brio.stl:cam',c:[44,0,218],r:272,az:35,el:14,
+    cap:'<b>Fallback.</b> Bolts to the two chest M6 holes, lens about 0.94 m up. Blocks neither the depth camera nor the lidar; sits low.'},
    {key:'head',name:'3 Inside the head',parts:'robot_upper.stl:robot,head_mount.stl:part,head_brio.stl:cam',c:[45,0,425],r:120,az:38,el:10,
     cap:'<b>Trial part, not fitted.</b> Screws on where the Unitree stereo mount goes and passes round the depth camera window; lens about 1.29 m up. In the public model it blocks neither the depth camera nor the lidar; its position there is worked out, not measured.'}];
   var box=document.getElementById('view'),loadEl=document.getElementById('load'),cap=document.getElementById('cap');

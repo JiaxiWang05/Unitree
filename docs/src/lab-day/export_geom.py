@@ -46,7 +46,8 @@ keep = np.where((c[:, 2] > 30) & (c[:, 2] < 360) & (c[:, 0] > -10) & (np.abs(c[:
 chest = torso.submesh([keep], append=True)
 chest = chest.simplify_quadric_decimation(face_count=14000)
 put("chest", chest)
-head = trimesh.load(MESH + "/head_link.STL"); head.apply_scale(1000); head.apply_translation([3.9635, 0, -44.0])
+# everything here is in the frame of the torso's STL file; the URDF moves both files by the same (4, 0, -44) mm, so the head stays as it is
+head = trimesh.load(MESH + "/head_link.STL"); head.apply_scale(1000)
 head = head.simplify_quadric_decimation(face_count=7000)
 put("head", head)
 

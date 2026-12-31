@@ -211,10 +211,13 @@ Until the arch is printed, the camera can sit on top of the head, held with Blu 
 
 [`hardware/helmet_ring_mount`](../hardware/helmet_ring_mount/README.md), [install animation](https://jiaxiwang05.github.io/Unitree/head-arch-install.html).
 
+**Print version 3 only. Files from before 31 December 2026 do not fit:** their legs are 44 mm too short. The right trial plate is 35 × 92 mm in the slicer (old: 35 × 63 mm).
+
 - [ ] Print `trial_feet_plate.stl` in PLA and fit the two feet on the shoulder rings. Are the rings fixed, or do they swivel or wobble?
+- [ ] Measure from the top of a ring to the top of the head: 175 mm in Unitree's model. If it is more than 2 mm off, do not print the arch yet.
 - [ ] If the feet fit: print `helmet_crown.stl`, `helmet_foot_left.stl` and `helmet_foot_right.stl` in PETG.
-- [ ] Buy the screws, nuts and foam in the arch's parts list. Non-Amazon suppliers: [procurement guide](https://jiaxiwang05.github.io/Unitree/mic-camera-guide.html#shops).
-- [ ] Thumb screw head: Accu lists the M5 × 25 DIN 464 head as 20 × 11.5 mm, but `check_helmet_arch.py` models 16 × 9 mm. Re-run the check with the real size (set `THUMB_HEAD_D`, `THUMB_HEAD_H`) or hold a screw against the trial feet before buying.
+- [ ] Buy the screws, nuts and foam in the arch's parts list. The ring screws are now two M5 × 20 socket cap screws (ISO 4762), not the thumb screws in the procurement guide. Non-Amazon suppliers: [procurement guide](https://jiaxiwang05.github.io/Unitree/mic-camera-guide.html#shops).
+- [x] Thumb screw head, checked on 31 December: the real 20 × 11.5 mm head leaves less than 1 mm to the turning shoulder in the model. Version 3 uses flat socket cap screws instead (6.9 mm free).
 - [ ] The arch sits on the rings the gantry hooks use: take it off before hanging the robot, or fit it only when the robot stands or sits.
 - [ ] After fitting: `--check` (camera and depth lines), then `calibrate --stand-at 1 2 3`.
 - [ ] Known cost: each leg shades about 10° of the head lidar to the left and right. Test before any use of the lidar for walking or mapping.
