@@ -70,7 +70,8 @@ def add_vision_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--mount", choices=MOUNTS, default=env("GREETER_MOUNT", "chest"),
                    help="where the webcam is now; each place keeps its own distance calibration, nothing else has to be set")
     g.add_argument("--dist-k", type=float, default=None,
-                   help="shoulder px x metres (default: the one measured for this place, GREETER_DIST_K_CHEST or _HEAD, else GREETER_DIST_K); "
+                   help="shoulder px x metres (default: the one measured for this place, GREETER_DIST_K_CHEST or _HEAD, "
+                        "else the other place's, else GREETER_DIST_K); "
                         "measure it with python -m greeter.robot.calibrate --stand-at 1 2 3")
     g.add_argument("--live-view", type=int, default=int(env("GREETER_LIVE_VIEW", 0) or 0), metavar="PORT",
                    help="watch both cameras, what it hears and decides, and why, in a browser: http://<robot, by cable>:PORT (0 = off)")
@@ -113,10 +114,12 @@ def open_depth_source(args: argparse.Namespace):
 
 
 def distance_k(args: argparse.Namespace) -> float:
-    """The distance calibration for the place the webcam is in. Not measured there yet: the general one, as it is the same lens."""
+    """The distance calibration for the place the webcam is in. Not measured there yet: the other place's, as it is the same
+    lens, then the general one from before there were two places."""
     if args.dist_k is not None:
         return args.dist_k
-    return float(env(dist_k_name(args.mount)) or env("GREETER_DIST_K") or 160.0)
+    other = dist_k_name("chest" if args.mount == "head" else "head")
+    return float(env(dist_k_name(args.mount)) or env(other) or env("GREETER_DIST_K") or 160.0)
 
 
 def dist_k_name(mount: str) -> str:

@@ -222,7 +222,7 @@ Keys are never kept in the code.
 | `GEMINI_API_KEY` | — | optional hot standby (needs Python 3.10+, see below) |
 | `GREETER_OPENAI_VOICE` | `marin` | |
 | `GREETER_MOUNT` | `chest` | where the webcam is: `chest` or `head`. `start.sh` asks; nothing else has to be set |
-| `GREETER_DIST_K_CHEST`, `GREETER_DIST_K_HEAD` | none | shoulder px × metres for each place; set by `calibrate --stand-at`. Until measured, `GREETER_DIST_K` (160) is used: it is the same lens |
+| `GREETER_DIST_K_CHEST`, `GREETER_DIST_K_HEAD` | none | shoulder px × metres for each place; set by `calibrate --stand-at`. Until measured, the other place's number is used (the same lens), then `GREETER_DIST_K` (160) |
 | `GREETER_MIN_GREEN` | `0.25` | green share of the torso |
 | `GREETER_CAMERA` | auto | `/dev/v4l/by-id/...-video-index0` |
 | `GREETER_VOLUME` | `80` | |

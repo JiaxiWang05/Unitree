@@ -20,7 +20,9 @@ notes in `notes/`. Live checklist: [`docs/TODO.md`](docs/TODO.md).
 - **31 Dec, evening: tell it where the webcam is, chest or head.** `bash start.sh` asks before a start (`c`, `h`, Enter = as last time);
   `scripts/robot-session.sh --chest` / `--head` do the same. The lens is the same in both places, so the picture needs no setting; each
   place keeps its own distance number (`GREETER_DIST_K_CHEST`, `GREETER_DIST_K_HEAD`), measured once in step 10, which also says
-  "tilt the webcam up" or "down" from the picture. 413 tests on Python 3.10, 407 on 3.8. Never run on the robot; the head arch is not printed yet.
+  "tilt the webcam up" or "down" from the picture. After a move the robot keeps `GREETER_VIEW_CHECKED=0` until step 10 has seen somebody,
+  whatever is started first. A place not measured yet uses the other place's number. 460 tests on Python 3.10, 456 on 3.8. Never run on the
+  robot; the head arch is not printed yet.
 - **31 Dec: it keeps a notebook of mistakes and learns from it.** After a session two waiting times are adjusted by themselves; on the Mac
   `python3 -m greeter.learn recordings` lets Claude (the user's login, not OpenRouter) propose rules, tries them on the recorded turns and asks y or n.
   Rules: `greeter/lessons.md`. Off with `GREETER_LESSONS=0`. **OpenRouter is paid by the lab: spend as little as possible.** Tests use the cheap voice;

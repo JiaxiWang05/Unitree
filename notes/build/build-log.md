@@ -347,3 +347,12 @@ A second reader went through everything since 9 December, without knowing what w
 ## 2026-12-31 10:49: reminder to connect the lab laptop
 
 - The user is at home without the laptop. The key is now step 0 of `docs/ROBOT-DAY.md`, on top of `docs/TODO.md`, in `HANDOVER.md`, and `robot-session.sh` shows a reminder until it is done.
+
+## 2026-12-31 11:02: faults found by a review of "chest or head"
+
+- A move was forgotten if the cameras (menu 1) were opened first, or in the long session. Now the robot remembers it until step 10 has looked; step 10 comes before the trials.
+- A place not measured yet used the old `GREETER_DIST_K`, not the other place's newer number.
+- With the webcam on the head, children and seated people lost their distance close up (shoulders below the picture) and got no hello. Now the eyes give the distance (geometry only, no real pictures).
+- It said "the camera on my chest" also with the webcam on the head. The tilt advice no longer calls a short tester's view wrong, and says what "n" means.
+- A second Ctrl-C at the end no longer stops the look at the settings (`greeter.learn --offline`).
+- Files: `robot-session.sh`, `cli.py`, `vision.py`, `clips.py`, `facts.md`, `tests/test_session_mount.py`, `tests/test_chest_demo.py`. Tests: 460 on Python 3.10, 456 on 3.8, no failures. **Not tried on the robot.**

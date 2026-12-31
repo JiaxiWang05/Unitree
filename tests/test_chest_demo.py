@@ -48,6 +48,20 @@ def test_distance_from_hips_when_shoulders_are_cut_off():
     assert abs(estimate_distance(det, 480, cfg) - 350.0 * 0.70 / 120.0) < 1e-6
 
 
+def test_distance_from_the_eyes_when_only_the_face_is_in_view():
+    """A child or somebody seated, close to a webcam on the head: the shoulders are below the picture."""
+    from greeter.vision import LEFT_EYE, RIGHT_EYE
+
+    kp, kc = np.zeros((17, 2)), np.zeros(17)
+    kp[LEFT_EYE], kp[RIGHT_EYE] = (350, 400), (316, 400)  # 34 px = 0.17 of shoulders 200 px wide
+    kc[[LEFT_EYE, RIGHT_EYE]] = 0.9
+    cfg = SceneConfig(dist_k=200.0)
+    assert estimate_distance(Detection(1, (230, 300, 430, 479.5), keypoints=kp, keypoint_conf=kc), 480, cfg) == pytest.approx(1.0)
+    assert estimate_distance(Detection(1, (230, 0, 430, 470), keypoints=kp, keypoint_conf=kc), 480, cfg) is None  # not cut off below
+    kc[LEFT_EYE] = 0.1
+    assert estimate_distance(Detection(1, (230, 300, 430, 479.5), keypoints=kp, keypoint_conf=kc), 480, cfg) is None
+
+
 def test_chest_mount_head_in_view_but_no_face_is_not_facing():
     kp, kc = _torso(front=True)
     kp[:, 1] += 200  # shoulders well below the top: the head would be visible, so no face = turned away
@@ -70,7 +84,7 @@ def test_each_place_of_the_webcam_keeps_its_own_distance(monkeypatch, tmp_path):
     env.write_text("GREETER_MOUNT=head\nGREETER_DIST_K_HEAD=210\n")
     env.chmod(0o600)
     load_env_file(env)
-    assert k() == 210.0 and k("--mount", "chest") == 200.0
+    assert k() == 210.0 and k("--mount", "chest") == 210.0  # the other place's newer number, not the old general one
     assert k("--dist-k", "190") == 190.0
 
 
@@ -101,7 +115,7 @@ def test_calibration_is_saved_for_the_place_the_webcam_is_in(monkeypatch):
 
 @pytest.mark.parametrize("lens_m, tilt_deg, eyes_m, advice", [
     (0.98, 20, 1.50, "good"), (0.98, 20, 1.75, "good"),  # the chest bracket as printed
-    (1.37, 10, 1.50, "good"), (1.37, 10, 1.75, "good"),  # the head arch as drawn
+    (1.37, 10, 1.40, "good"), (1.37, 10, 1.50, "good"), (1.37, 10, 1.75, "good"),  # the head arch as drawn
     (1.37, 0, 1.60, "good"),  # stuck level on top of the head
     (0.98, 0, 1.60, "tilt-up"), (1.37, -15, 1.60, "tilt-up"), (1.37, 35, 1.60, "tilt-down"), (0.98, 45, 1.60, "tilt-down")])
 def test_view_advice_for_both_places(lens_m, tilt_deg, eyes_m, advice):

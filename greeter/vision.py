@@ -80,6 +80,7 @@ class SceneConfig:
     max_remembered: int = 10000
     invite: str = "anyone"  # "anyone": invite whoever is near and interested; "green": only people in green
     hip_shoulder_ratio: float = 0.70  # hip keypoint width / shoulder width, for distance with no shoulders in view
+    eye_shoulder_ratio: float = 0.17  # distance between the eyes / shoulder width, when only the face is in view
     # Walking with the remote (--roam): the camera moves with the robot, so people's speeds are
     # wrong while it walks and for a moment after; wait this long after it stops before noticing.
     settle_after_walk_s: float = 1.0
@@ -294,13 +295,14 @@ def is_facing(keypoints: Optional[np.ndarray], keypoint_conf: Optional[np.ndarra
 def view_advice(keypoints: Optional[np.ndarray], keypoint_conf: Optional[np.ndarray], frame_h: int, min_conf: float = 0.5) -> str:
     """Does the camera look at the right height? For somebody 1.5 m away who faces it: "good", or which way to tilt it.
 
-    With the eyes between 20 and 65 % from the top at 1.5 m, a face is still in the picture at 1 m and the shoulders, which give
-    the distance, stay in it too. That is so for the chest (lens at about 1 m) and for the head (about 1.4 m).
+    With the eyes between 20 and 70 % from the top at 1.5 m, a face is still in the picture at 1 m and the shoulders, which give
+    the distance, stay in it too. That is so for the chest (lens at about 1 m) and for the head (about 1.4 m). The shoulders of
+    somebody short or seated can still leave the picture close to the head camera: then the eyes give the distance.
     """
     if keypoints is None or not _visible(keypoint_conf, (LEFT_EYE, RIGHT_EYE), min_conf):
         return "no-face"
     eyes = float(keypoints[LEFT_EYE, 1] + keypoints[RIGHT_EYE, 1]) / 2.0 / max(1, frame_h)
-    return "tilt-up" if eyes < 0.20 else "tilt-down" if eyes > 0.65 else "good"
+    return "tilt-up" if eyes < 0.20 else "tilt-down" if eyes > 0.70 else "good"
 
 
 def shoulder_px(keypoints: Optional[np.ndarray], keypoint_conf: Optional[np.ndarray], min_conf: float = 0.5) -> Optional[float]:
@@ -311,7 +313,7 @@ def shoulder_px(keypoints: Optional[np.ndarray], keypoint_conf: Optional[np.ndar
 
 
 def estimate_distance(det: Detection, frame_h: int, cfg: SceneConfig) -> Optional[float]:
-    """Metres to the person: from shoulder width, else full-body height, else hip width."""
+    """Metres to the person: from shoulder width, else full-body height, else hip width, else (cut off below the face) the eyes."""
     width = shoulder_px(det.keypoints, det.keypoint_conf, cfg.keypoint_conf)
     if width is not None:
         return cfg.dist_k / width
@@ -323,6 +325,10 @@ def estimate_distance(det: Detection, frame_h: int, cfg: SceneConfig) -> Optiona
         hip = float(np.hypot(*(det.keypoints[LEFT_HIP] - det.keypoints[RIGHT_HIP])))
         if hip > 2.0:  # shoulders out of view (close to a webcam on the chest): rougher, from the hips
             return cfg.dist_k * cfg.hip_shoulder_ratio / hip
+    if y2 >= frame_h - 2 and det.keypoints is not None and _visible(det.keypoint_conf, (LEFT_EYE, RIGHT_EYE), cfg.keypoint_conf):
+        eyes = float(np.hypot(*(det.keypoints[LEFT_EYE] - det.keypoints[RIGHT_EYE])))
+        if eyes > 2.0:  # a child or somebody seated, close to a webcam on the head: only the face is in view
+            return cfg.dist_k * cfg.eye_shoulder_ratio / eyes
     return None
 
 

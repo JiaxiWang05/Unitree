@@ -67,7 +67,7 @@ READY: Dict[str, str] = {
     "say_battery": "About two hours on one battery.",
     "say_age": "My model came out in May 2024.",
     "say_arms": "I can't move my arms today.",
-    "say_see": "I see through the camera on my chest.",
+    "say_see": "I see through a webcam.",
     "say_faces": "No, I don't recognise faces.",
     "say_hear": "Yes, I can hear you.",
     "say_language": "I only speak English today.",
