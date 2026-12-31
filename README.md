@@ -51,9 +51,6 @@ Published with GitHub Pages from `docs/` (sources and build in `docs/src/`):
 - [Mic and camera guide](https://jiaxiwang05.github.io/Unitree/mic-camera-guide.html): what to buy and why.
 - [Test results](https://jiaxiwang05.github.io/Unitree/test-results.txt).
 
-## What the human does
-
-About an hour, once. Claude does everything else over SSH.
 
 1. **Webcam.** Bolt a Logitech Brio to the robot's chest with the 3D-printed
    bracket in [`hardware/brio_chest_mount/`](hardware/brio_chest_mount/README.md),
@@ -132,7 +129,7 @@ After that the greeter starts by itself whenever the robot boots.
   (`GREETER_SPEAKER_DEVICE`).
 - **4G unstable:** use the 5G router, or place it higher and away from the crowd.
 
-## What Claude does (over SSH)
+## over SSH
 
 ```bash
 scripts/deploy.sh unitree@<jetson-address>
