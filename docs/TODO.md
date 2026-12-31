@@ -216,7 +216,7 @@ Until the arch is printed, the camera can sit on top of the head, held with Blu 
 - [ ] Print `trial_feet_plate.stl` in PLA and fit the two feet on the shoulder rings. Are the rings fixed, or do they swivel or wobble?
 - [ ] Measure from the top of a ring to the top of the head: 175 mm in Unitree's model. If it is more than 2 mm off, do not print the arch yet.
 - [ ] If the feet fit: print `helmet_crown.stl`, `helmet_foot_left.stl` and `helmet_foot_right.stl` in PETG.
-- [ ] Buy the screws, nuts and foam in the arch's parts list. The ring screws are now two M5 × 20 socket cap screws (ISO 4762), not the thumb screws in the procurement guide. Non-Amazon suppliers: [procurement guide](https://jiaxiwang05.github.io/Unitree/mic-camera-guide.html#shops).
+- [ ] Buy the screws, nuts and foam in the arch's parts list. The ring screws are two M5 × 20 socket cap screws (ISO 4762), not thumb screws. Non-Amazon suppliers: [procurement guide](https://jiaxiwang05.github.io/Unitree/mic-camera-guide.html#shops).
 - [x] Thumb screw head, checked on 31 December: the real 20 × 11.5 mm head leaves less than 1 mm to the turning shoulder in the model. Version 3 uses flat socket cap screws instead (6.9 mm free).
 - [ ] The arch sits on the rings the gantry hooks use: take it off before hanging the robot, or fit it only when the robot stands or sits.
 - [ ] After fitting: `--check` (camera and depth lines), then `calibrate --stand-at 1 2 3`.
