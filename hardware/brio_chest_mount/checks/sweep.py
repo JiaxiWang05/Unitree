@@ -6,9 +6,10 @@ import brio_chest_mount as B
 torso = trimesh.load(sys.argv[2]); torso.apply_scale(1000)
 c = torso.triangles_center
 torso = torso.submesh([np.where((c[:, 2] > 40) & (c[:, 2] < 330) & (c[:, 0] > 20))[0]], append=True)
-d435 = np.array([57.6235, 17.53, 429.87]); Z0 = 833.0
+MESH_ORIGIN = np.array([3.9635, 0.0, -44.0])  # where the URDF puts the torso mesh file, from the torso origin (left out before 31 Dec 2026)
+d435 = np.array([57.6235, 17.53, 429.87]) - MESH_ORIGIN; Z0 = 836.3  # torso origin above the floor, straight legs
 X, Y = np.meshgrid(np.arange(600, 1401, 50.0), np.arange(-600, 601, 50.0))
-tgt = np.stack([X.ravel(), Y.ravel(), np.full(X.size, -Z0)], 1)
+tgt = np.stack([X.ravel(), Y.ravel(), np.full(X.size, -Z0)], 1) - MESH_ORIGIN
 dirs_t = (tgt - d435) / np.linalg.norm(tgt - d435, axis=1)[:, None]
 
 def tomesh(wp):
@@ -47,9 +48,9 @@ def run(shelf_z, shelf_d):
             rmax = r
         else:
             break
-    lens_h = (front[2] + Z0) / 1000
+    lens_h = (front[2] + MESH_ORIGIN[2] + Z0) / 1000
     print('SHELF_Z %5.1f SHELF_D %5.1f | lens %.3f m, %3.0f mm ahead | D435 margin %4.1f mm | plug to bracket %4.1f mm | cable can bend up at R <= %2.0f mm | %.1f cm3'
-          % (shelf_z, shelf_d, lens_h, front[0], best, plug_gap, rmax, br.volume / 1000))
+          % (shelf_z, shelf_d, lens_h, front[0] + MESH_ORIGIN[0], best, plug_gap, rmax, br.volume / 1000))
 
 for z in (125.0, 120.0):
     for d in (92.7, 96.7):

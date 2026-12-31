@@ -85,22 +85,26 @@ camera's view of the talk spot.
 With the Brio's widest (90°) view a 16:9 picture is 82° wide and 52° tall. Our program asks for
 640×480 (4:3), which the Brio most likely makes by cutting the sides off the 16:9 picture, so the
 picture is about 66° wide and still 52° tall. Tilted 20° up, its top edge is 46° above level and
-its bottom edge 6° below. The lens is about 0.98 m above the floor. Distances are from the
+its bottom edge 6° below. The lens is about 0.94 m above the floor. Distances are from the
 robot's centre:
 
-- A face 1.6 m above the floor is in view from 0.76 m away, a face at 1.75 m from 0.90 m, and a
-  child's face at 1.2 m from 0.37 m. The talk spot is 0.6–1.4 m ahead, so a tall adult standing
+- A face 1.6 m above the floor is in view from 0.80 m away, a face at 1.75 m from 0.95 m, and a
+  child's face at 1.2 m from 0.42 m. The talk spot is 0.6–1.4 m ahead, so a tall adult standing
   at its front edge can have their face cut off at the top.
-- The bottom edge is 0.83 m above the floor at 1.5 m, 0.67 m at 3 m and 0.46 m at 5 m, so people
+- The bottom edge is 0.79 m above the floor at 1.5 m, 0.63 m at 3 m and 0.42 m at 5 m, so people
   further away are seen from the thighs up.
 - With `TILT_DEG = 25`, faces come into view about 0.1 m closer, but at 3–5 m the bottom edge is
   at hip height. Check the depth camera margin (below) again if you change it.
 - The Brio has a view setting (90°, 78° or 65°), changed with Logitech's Logi Tune app; out of
   the box it is 90°. If the picture looks narrower than expected, the camera may have been set
-  narrower on another computer. On the robot, stand 0.9 m in front with your eyes at about
+  narrower on another computer. On the robot, stand 0.95 m in front with your eyes at about
   1.75 m and check that they are just inside the top of the picture.
 
 ## What was checked, and what wasn't
+
+**The heights changed on 31 December 2026, the bracket did not.** Before, this page said 0.98 m,
+0.76 m and 15 mm. Those numbers left out that Unitree's URDF puts the torso mesh 44 mm lower. The
+part and its fit on the chest are the same, so a printed bracket is still right.
 
 Checked against Unitree's own 3D model of the G1 (`unitree_ros`, `torso_link_23dof_rev_1_0.STL`,
 `head_link.STL`, the URDF) and the front drawing on the about_G1 page. The camera's size, thread
@@ -122,17 +126,17 @@ published 3D-printed holders made around the real camera:
   picture turned out to be 66° tall instead of 52°.
 - None of the depth camera's 3,234 sight lines to the talk spot (0.6–1.4 m ahead, ±0.6 m, at
   floor and thigh height) is blocked by the bracket, the camera or the plug; the closest passes
-  15 mm from them. That is why the shelf is lower and longer than in the 1 Nov version, and why
+  28 mm from them. That is why the shelf is lower and longer than in the 1 Nov version, and why
   `SHELF_Z` and `SHELF_D` should not grow.
-- The lens is about 0.98 m above the floor, 16 cm in front of the torso origin (about 9 cm in
-  front of the chest).
+- The lens is about 0.94 m above the floor (standing with straight legs), 16 cm in front of the
+  torso origin (about 9 cm in front of the chest).
 - Strength: a firm 30 N push on the camera gives about 2 MPa in the shelf and under 1 MPa across
   the print layers in the part next to the chest. PETG takes well over 20 MPa.
 - The STL is one watertight solid.
 
 Not checked, because it needs the real robot or camera:
 
-- **Hole height.** Taken from the drawing as 104–112 mm above the torso origin (110 used). Being a
+- **Hole height.** Taken from the drawing as 104–112 mm above the zero of Unitree's torso mesh file (110 used). Being a
   few mm out doesn't change the fit, because the chest is the same shape there.
 - **Hole direction.** Assumed square to the chest surface, which leans about 5° and turns 6° outward
   at each hole. The 7.5 mm clearance holes allow a few degrees either way.

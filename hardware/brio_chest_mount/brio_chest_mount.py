@@ -1,6 +1,8 @@
 """Chest bracket for a Logitech Brio 4K on a Unitree G1 (two lower front M6 holes).
 
-Coordinates are the G1 torso_link frame from unitree_ros (mm): x forward, y left, z up.
+Coordinates (mm; x forward, y left, z up) are those inside Unitree's torso mesh file from unitree_ros.
+The URDF puts that file 44 mm below and 4 mm in front of the torso origin, so for a height above the
+floor add 836.3 - 44 mm (standing with straight legs).
 Hole positions come from Unitree's front drawing (4-M6; lower pair 64.5 mm apart, 194.2 mm
 below the upper pair) and the chest surface from torso_link_23dof_rev_1_0.STL.
 
@@ -20,7 +22,7 @@ import cadquery as cq
 
 # ---- robot (measured from Unitree's model and drawing) ----
 HOLE_SPACING = 64.5          # lower M6 pair, centre to centre
-HOLE_Z = 110.0               # torso frame; drawing gives 104-112
+HOLE_Z = 110.0               # torso mesh file; drawing gives 104-112
 SURFACE_X = 65.1             # chest surface at the holes
 HOLE_NORMAL = (0.990, 0.106, -0.088)   # local surface normal at the +y hole (mirror for -y)
 
@@ -35,7 +37,7 @@ BOLT_HOLE = 7.5              # M6 clearance, generous so a few degrees of hole a
 SEAT_D, SEAT_T = 15.0, 10.0  # flat seat for the M6 washer, 10 mm from the chest
 RISER_W, RISER_T = 84.0, 5.0
 RISER_GAP = 5.0              # riser back face to chest plane (chest bulges <= 1.7 mm between holes)
-SHELF_Z = 120.0              # top of the flat shelf (torso frame) -> about 0.95 m above the floor;
+SHELF_Z = 120.0              # top of the flat shelf (torso mesh file) -> about 0.91 m above the floor;
                              # low enough that the head depth camera still sees the talk spot past the Brio
 SHELF_T, SHELF_W = 6.0, 46.0
 SHELF_D = 96.7               # long enough for the straight USB-C plug and a ~24 mm cable bend behind the camera

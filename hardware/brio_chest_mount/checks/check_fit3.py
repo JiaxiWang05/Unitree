@@ -1,5 +1,5 @@
-# Fit and view checks for the Brio chest bracket (bare camera on a tilted seat), torso frame, mm
-#   python check_fit2.py <bracket dir> <cad dir> <bracket.stl> <torso.STL> <head.STL> <preview prefix>
+# Fit and view checks for the Brio chest bracket (bare camera on a tilted seat), mm, in the frame of the torso mesh file
+#   python check_fit3.py <bracket dir> <cad dir> <bracket.stl> <torso.STL> <head.STL> <preview prefix>
 import math, sys
 import numpy as np, trimesh
 sys.path.insert(0, sys.argv[1]); sys.path.insert(0, sys.argv[2])
@@ -7,9 +7,10 @@ import brio_chest_mount as B
 from view_step import render
 
 br = trimesh.load(sys.argv[3]); torso = trimesh.load(sys.argv[4]); torso.apply_scale(1000)
-head = trimesh.load(sys.argv[5]); head.apply_scale(1000); head.apply_translation([3.9635, 0, -44.0])
+head = trimesh.load(sys.argv[5]); head.apply_scale(1000)  # the URDF moves both files by MESH_ORIGIN, so no shift here
 print('bracket watertight', br.is_watertight, 'bodies', len(br.split(only_watertight=False)), 'volume %.1f cm3' % (br.volume / 1000))
-TORSO_Z0 = 833.0  # torso origin height when standing
+TORSO_Z0 = 836.3  # torso origin above the floor in Unitree's model, straight legs
+MESH_ORIGIN = np.array([3.9635, 0.0, -44.0])  # where the URDF puts the torso mesh file, from the torso origin (left out before 31 Dec 2026)
 
 # 1. gap between the bracket and the chest front, from the chest depth map
 Ym, Zm, Xm = np.load(sys.argv[2] + '/chest_map.npy')
@@ -30,7 +31,7 @@ front, body = np.array(front.toTuple()), np.array(body.toTuple())
 R = trimesh.transformations.rotation_matrix(math.radians(-tilt), [0, 1, 0])  # pitch the nose up
 cam = trimesh.creation.box(extents=[B.CAM_D, B.CAM_W, B.CAM_H]); cam.apply_transform(R); cam.apply_translation(body)
 fwd = R[:3, :3] @ [1, 0, 0]
-print('Brio: lens %.0f mm in front of the torso origin, %.3f m above the floor, tilted %.0f deg up' % (front[0], (front[2] + TORSO_Z0) / 1000, tilt))
+print('Brio: lens %.0f mm in front of the torso origin, %.3f m above the floor, tilted %.0f deg up' % (front[0] + MESH_ORIGIN[0], (front[2] + MESH_ORIGIN[2] + TORSO_Z0) / 1000, tilt))
 inter = trimesh.boolean.intersection([br, cam], engine='manifold')
 print('camera body overlapping the bracket: %.2f mm3 (want 0)' % (inter.volume if not inter.is_empty else 0.0))
 d = cam.nearest.on_surface(br.vertices)[1]
@@ -97,7 +98,7 @@ for label, m in (('bracket', br), ('robot torso + head', trimesh.util.concatenat
     hit = [i for i, l in zip(ray_i, loc) if np.linalg.norm(l - origin) < 3000]
     print('  rays blocked by the %s: %d of %d' % (label, len(hit), len(dirs)))
 top = math.radians(tilt) + math.atan(hz); bot = math.radians(tilt) - math.atan(hz)
-lz = (front[2] + TORSO_Z0) / 1000; lx = front[0] / 1000
+lz = (front[2] + MESH_ORIGIN[2] + TORSO_Z0) / 1000; lx = (front[0] + MESH_ORIGIN[0]) / 1000
 print('  top of view %.1f deg above level, bottom %.1f deg %s level' % (math.degrees(top), abs(math.degrees(bot)), 'below' if bot < 0 else 'above'))
 for h in (1.2, 1.5, 1.6, 1.75, 1.9):
     print('  a face at %.2f m is in view from %.2f m in front of the robot' % (h, lx + (h - lz) / math.tan(top)))
@@ -106,16 +107,16 @@ for dist in (1.5, 3.0, 5.0):
 
 # 5. head depth camera's view of the talk spot (0.6-1.4 m ahead, +-0.6 m, floor and thigh height)
 obst = trimesh.util.concatenate([br, cam, plug])
-d435 = np.array([57.6235, 17.53, 429.87])
+d435 = np.array([57.6235, 17.53, 429.87]) - MESH_ORIGIN
 for label, h in (('floor', 0.0), ('thigh 0.45 m', 450.0)):
     X, Y = np.meshgrid(np.arange(600, 1401, 25.0), np.arange(-600, 601, 25.0))
-    tgt = np.stack([X.ravel(), Y.ravel(), np.full(X.size, h - TORSO_Z0)], 1)
+    tgt = np.stack([X.ravel(), Y.ravel(), np.full(X.size, h - TORSO_Z0)], 1) - MESH_ORIGIN
     dd = tgt - d435; dist_t = np.linalg.norm(dd, axis=1); dd /= dist_t[:, None]
     loc, ray_i, _ = obst.ray.intersects_location(np.tile(d435, (len(dd), 1)), dd, multiple_hits=False)
     blocked = set(int(i) for i, l in zip(ray_i, loc) if np.linalg.norm(l - d435) < dist_t[i])
     print('talk spot %s: %d of %d depth-camera sight lines blocked' % (label, len(blocked), len(dd)))
 X, Y = np.meshgrid(np.arange(600, 1401, 50.0), np.arange(-600, 601, 50.0))
-tgt = np.stack([X.ravel(), Y.ravel(), np.full(X.size, -TORSO_Z0)], 1)
+tgt = np.stack([X.ravel(), Y.ravel(), np.full(X.size, -TORSO_Z0)], 1) - MESH_ORIGIN
 pts = obst.sample(20000)
 best = 1e9
 for t_ in tgt:

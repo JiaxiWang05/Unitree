@@ -1,4 +1,4 @@
-# Front surface of the G1 chest as a depth map: x (mm, torso frame) for each (z, y), by casting rays backwards.
+# Front surface of the G1 chest as a depth map: x (mm, frame of the torso mesh file) for each (z, y), by casting rays backwards.
 #   python chest_map.py <torso.STL> <out.npy>
 import sys, numpy as np, trimesh
 m = trimesh.load(sys.argv[1]); m.apply_scale(1000)

@@ -9,6 +9,8 @@ L, T = fk.links(MESH + '/g1_23dof_rev_1_0.urdf', ANG, MESH)
 feet = np.vstack([L[k].vertices for k in L if 'ankle_roll' in k]); lift = -feet[:, 2].min()
 for m in L.values(): m.apply_translation([0, 0, lift])
 torso_o = T['torso_link'][:3, 3] * 1000 + np.array([0, 0, lift])
+# the bracket is drawn in the frame of the torso mesh file, which the URDF puts 44 mm below the torso origin
+mesh_o = torso_o + fk.origin(fk.ET.parse(MESH + '/g1_23dof_rev_1_0.urdf').find("link[@name='torso_link']/visual"))[:3, 3] * 1000
 
 import gzip, struct
 BLOB, HEAD = [], {}
@@ -50,12 +52,12 @@ out["meshes"]["pelvis"] = enc(trimesh.util.concatenate([L['pelvis'], L['pelvis_c
 out["meshes"]["head"] = enc(L['head_link'], 10000)
 out["meshes"]["logo"] = enc(L['logo_link'], 2000)
 
-# bracket and Brio, from the torso frame into the world
-def W(m): m = m.copy(); m.apply_translation(torso_o); return m
+# bracket and Brio, from the frame of the torso mesh file into the world
+def W(m): m = m.copy(); m.apply_translation(mesh_o); return m
 br = trimesh.load(STL); out["meshes"]["bracket"] = enc(W(br))
 plane, length = B.seat_plane()
 u = np.array(plane.xDir.toTuple()); w = np.array(plane.zDir.toTuple()); y = np.array([0, 1.0, 0])
-Pw = lambda a, b, c: np.array(plane.toWorldCoords((a, b, c)).toTuple()) + torso_o
+Pw = lambda a, b, c: np.array(plane.toWorldCoords((a, b, c)).toTuple()) + mesh_o
 Rc = np.column_stack([u, y, w])
 def place(m, c): m = m.copy(); M = np.eye(4); M[:3, :3] = Rc; m.apply_transform(M); m.apply_translation(c); return m
 def cyl(r, h, axis, base, n=40):
