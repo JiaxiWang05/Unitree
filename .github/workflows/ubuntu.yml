@@ -13,6 +13,11 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04, ubuntu-24.04]
+        part: [panel, session, view] # side by side, each on its own machine
+        include:
+          - {part: panel, tests: tests/test_panel.py}
+          - {part: session, tests: tests/test_session.py}
+          - {part: view, tests: tests/test_session_mount.py tests/test_live_view.py}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -26,8 +31,9 @@ jobs:
           /usr/bin/python3 --version
           /usr/bin/python3 -m venv ~/t && ~/t/bin/pip install -q pytest numpy opencv-python-headless websockets
           which google-chrome firefox geckodriver
-          PANEL_SHOTS=$PWD/shots ~/t/bin/python -m pytest -p no:cacheprovider -rs tests/test_panel.py tests/test_session.py tests/test_session_mount.py tests/test_live_view.py
+          PANEL_SHOTS=$PWD/shots ~/t/bin/python -m pytest -p no:cacheprovider -rs --durations=5 ${{ matrix.tests }}
       - name: The icon, clicked without a terminal
+        if: matrix.part == 'view'
         run: |
           mkdir -p ~/Desktop
           env -u DISPLAY true
@@ -42,4 +48,4 @@ jobs:
             curl -sf http://127.0.0.1:8790/ping; echo; pgrep -af -- --app=http://127.0.0.1:8790 | head -2; pgrep -f -- --app=http://127.0.0.1:8790 >/dev/null'
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: "pictures-${{ matrix.os }}", path: "shots/*/*.png", if-no-files-found: ignore}
+        with: {name: "pictures-${{ matrix.os }}-${{ matrix.part }}", path: "shots/*/*.png", if-no-files-found: ignore}
