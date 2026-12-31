@@ -42,10 +42,11 @@ jobs:
             bash start.sh && sleep 3
             cat ~/Desktop/g1-robot.desktop; desktop-file-validate ~/Desktop/g1-robot.desktop
             curl -s http://127.0.0.1:8790/ping; echo
-            kill $(curl -s http://127.0.0.1:8790/ping | python3 -c "import json,sys; print(json.load(sys.stdin)[\"pid\"])"); pkill -f chrome || true; sleep 2
-            ! curl -s http://127.0.0.1:8790/ping
+            kill $(curl -s http://127.0.0.1:8790/ping | python3 -c "import json,sys; print(json.load(sys.stdin)[\"pid\"])"); pkill -x chrome || true; sleep 2
+            if curl -s http://127.0.0.1:8790/ping; then echo "it did not close"; exit 1; fi
             gio launch ~/Desktop/g1-robot.desktop; sleep 6
-            curl -sf http://127.0.0.1:8790/ping; echo; pgrep -af -- --app=http://127.0.0.1:8790 | head -2; pgrep -f -- --app=http://127.0.0.1:8790 >/dev/null'
+            curl -sf http://127.0.0.1:8790/ping || exit 1; echo
+            pgrep -x -a chrome | grep -m1 -e --app=http://127.0.0.1:8790' # by the name of the program: -f would find this script itself
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: "pictures-${{ matrix.os }}-${{ matrix.part }}", path: "shots/*/*.png", if-no-files-found: ignore}
