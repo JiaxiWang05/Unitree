@@ -334,3 +334,12 @@ A second reader went through everything since 9 December, without knowing what w
 - Files: the above, `prompts.py`, `bench.py`, `day.py`, `review.py`, `recorder.py`, `app.py`, `openrouter.py`, `start.sh`, tests.
 - Tests: 449 on Python 3.10, 443 on 3.8, no failures, fake client. One real call to Claude through the login worked. **Not tried on the robot, nor with real recordings.**
 - Next: a way to bring recordings from the lab laptop to the Mac by itself (user decides where they are kept).
+
+## 2026-12-31 10:43: the same recordings on the lab laptop and on the Mac
+
+- `scripts/logs.py`: after each session the laptop pushes words, sound (FLAC) and pictures to the branch `logs`; `greeter.learn` on the Mac fetches them first. Video stays on the laptop.
+  It sends nothing while a stranger can see the repository. Tried here: with the repository public, it refused.
+- `scripts/link-github.sh`: once on the laptop, a key for this one repository.
+- Fault found by a test: file times were used to see what is new, but git does not keep them. Contents are compared now.
+- Tests: whole suite run, then the last fix and the one failure (a folder missing in the test copy) run again: no failures on 3.10 and 3.8. **Not tried on the lab laptop.**
+- Next: key on the laptop, then the repository becomes private, then the research repositories move in.

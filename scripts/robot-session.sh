@@ -436,6 +436,7 @@ echo "Done. Before leaving: chat_go off in the app, L2 + B on the remote, switch
 if [[ -n ${PAGE:-} ]]; then # one file to carry to the computer where Claude runs
   PACK="$LOGDIR/for-claude-$(date +%Y%m%d-%H%M).tgz"; sleep 1
   tar -czf "$PACK" -C "$(dirname "$LOG")" "$(basename "$LOG")" -C "$REPO/recordings" "$(basename "$(dirname "$PAGE")")" MISTAKES.md 2>/dev/null
+  python3 "$REPO/scripts/logs.py" push || echo "They stay on this laptop and go with the next session; meanwhile use the file below."
   [[ -s $PACK ]] && echo "For Claude, one file: $PACK ($(du -h "$PACK" | cut -f1)). It holds voices: USB stick or scp, never GitHub."
 else
   echo "Send Claude: $LOG and any $LOGDIR/trials-*.csv"

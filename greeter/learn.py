@@ -399,6 +399,9 @@ def main(argv=None) -> int:
     p.add_argument("--offline", action="store_true", help="the two settings only: no model, no cost")
     args = p.parse_args(argv)
     root, log = args.recordings.expanduser(), Log(CONFIG)
+    fetch = Path(__file__).resolve().parent.parent / "scripts" / "logs.py"
+    if not args.offline and fetch.is_file():   # what the lab laptop has sent since
+        subprocess.run([sys.executable, str(fetch), "pull", "--recordings", str(root)])
     days = mistakes.read(root)
     if not days:
         print("No recordings in %s." % root)
