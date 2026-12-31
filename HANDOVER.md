@@ -25,6 +25,10 @@ notes in `notes/`. Live checklist: [`docs/TODO.md`](docs/TODO.md).
   `python3 -m greeter.learn recordings` lets Claude (the user's login, not OpenRouter) propose rules, tries them on the recorded turns and asks y or n.
   Rules: `greeter/lessons.md`. Off with `GREETER_LESSONS=0`. **OpenRouter is paid by the lab: spend as little as possible.** Tests use the cheap voice;
   `--best-voice` for visitors. 449 tests on Python 3.10, 443 on 3.8. Never run on the robot or with real recordings.
+- **Waiting for the user's next visit to the lab: the laptop needs its GitHub key** (`bash scripts/link-github.sh`, ROBOT-DAY step 0). **Remind the user.** When they
+  say "好了": (1) copy the pages in `docs/` that the personal website uses into the website's own repository under `Unitree/` (same addresses; from a fresh
+  clone, never from the local folder), (2) make this repository private, (3) bring in `g1-ghost-greeting` with its history and archive the old one; ask first
+  about the two paper repositories (Overleaf). Recordings then go by themselves to the branch `logs` (`scripts/logs.py`). Never make it public again.
 - **The robot's clock is set to UTC+8** and minutes slow: recordings and logs now use the time in Durham. Folders made before 31 Dec
   use the robot's date, so an afternoon can lie in "tomorrow".
 

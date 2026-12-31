@@ -14,10 +14,11 @@
 #
 # Setup: Brio on the chest bracket or on the head (camera and mic); the robot's voice through a USB
 # speaker plugged into the robot, or else this laptop's speakers (the robot's own is faulty).
-# In order: network, deploy, speaker, robot settings, self-test, then on request: remote buttons
-# and walk detection (--roam, on the gantry), standing-visitor test, recorded detection trials
-# for the paper (A1), calibration, a live AI chat if a key is stored, a demo video. It never
-# moves the robot and never asks for an API key. It asks you (y/n) what you saw and heard.
+# In order: network, deploy, speaker, robot settings, self-test, view and distance of the webcam
+# (calibration if it is wrong), then on request: remote buttons and walk detection (--roam, on the
+# gantry), standing-visitor test, recorded detection trials for the paper (A1), a live AI chat if a
+# key is stored, a demo video. It never moves the robot and never asks for an API key. It asks you
+# (y/n) what you saw and heard.
 # Everything is saved to ~/g1-session-logs/: send session-<time>.log (and trials-*.csv) to Claude.
 #
 # Before running: robot charged, on the gantry, remote in hand (damping: L2 + B), cable plugged in,
@@ -65,6 +66,7 @@ ask() { # ask "question" -> 0 for yes
 
 echo "G1 robot session $(date)  laptop: $(whoami)@$(hostname)  robot: $HOST"
 echo "Log: $LOG"
+git -C "$REPO" config core.sshCommand >/dev/null || note "REMINDER, once: connect this laptop to GitHub: bash scripts/link-github.sh (docs/ROBOT-DAY.md, step 0), then tell Claude"
 
 step "1. Network"
 nmcli con up g1 >/dev/null 2>&1 && echo "nmcli: g1 up" || echo "nmcli: could not bring up 'g1' (fine if the cable link is already up)"
@@ -97,7 +99,10 @@ setenv() { # setenv KEY VALUE: replace the line in the robot's settings file
 WAS=$("${SSH[@]}" "$HOST" 'sed -n "s/^GREETER_MOUNT=//p" ~/.config/g1-greeter/greeter.env 2>/dev/null | tail -1' | tr -d '\r')
 [[ $WAS == head ]] || WAS=chest
 PLACE=${PLACE:-$WAS}; MOVED=0; [[ $PLACE != "$WAS" ]] && MOVED=1
+[[ $MOVED == 1 ]] && setenv GREETER_VIEW_CHECKED 0 # the robot remembers the move until step 10 has looked, whatever is started first
 setenv GREETER_MOUNT "$PLACE" && note "webcam: on the $PLACE$([[ $MOVED == 1 ]] && echo ", moved from the $WAS")"
+"${SSH[@]}" "$HOST" 'grep -q "^GREETER_VIEW_CHECKED=0" ~/.config/g1-greeter/greeter.env' && MOVED=1
+mkdir -p ~/.config/g1-menu && echo "$PLACE" >~/.config/g1-menu/webcam # the menu's "as last time", also after a start without the menu
 if [[ $CAMERAS == 1 ]]; then
   if ! "${SSH[@]}" "$HOST" 'grep -q cameras-only ~/g1-greeter/greeter/cli.py 2>/dev/null'; then
     step "The robot has an older program: installing this one (the robot may need internet)"
@@ -235,6 +240,39 @@ grep_since() { # grep_since START_LINE PATTERN: matches in this session's log af
   tail -n +"$1" "$LOG" | tr -d '\r' | grep -E "$2"
 }
 
+calibrate() { RUN '.venv/bin/python -m greeter.robot.calibrate --stand-at 1 2 3' && note "calibration: done" || note "calibration: FAILED"; }
+look() { # AT = how far away it thinks the nearest person is, in metres (median of 6 s; empty: it sees nobody). VIEW = does the camera look at the right height
+  local near; near=$(RUN '.venv/bin/python -m greeter.robot.calibrate --seconds 7' | tr -d '\r' | tee /dev/stderr | awk '/ fps /{n=1; next} n && /dist/{n=0; print}')
+  AT=$(awk '{for (i = 1; i < NF; i++) if ($i == "dist" && $(i+1) ~ /^[0-9.]+$/) print $(i+1)}' <<<"$near" | sort -n | awk '{a[NR] = $1} END {if (NR) print a[int((NR + 1) / 2)]}')
+  VIEW=$(awk '{for (i = 1; i < NF; i++) if ($i == "view") print $(i+1)}' <<<"$near" | sort | uniq -c | sort -rn | awk 'NR == 1 {print $2}')
+}
+# Before the trials of the long session: they need the right distances.
+if [[ $AGAIN == 0 || $MOVED == 1 ]]; then
+  step "10. Does it judge distance correctly? (10 seconds)"
+  echo "The light turns green only for somebody within 1.8 m, so a moved camera makes it miss people."
+  read -r -p "Press Enter, then stand 1.5 m (two big steps) in front of the robot, facing it, nobody else in view, until numbers stop: " _ </dev/tty
+  sleep 4; look
+  while [[ $VIEW == tilt-* || $VIEW == no-face ]]; do
+    case $VIEW in
+      tilt-up) W="it looks too low: tilt the webcam UP a little" ;;
+      tilt-down) W="it looks too high: tilt the webcam DOWN a little" ;;
+      *) W="it cannot see your face: tilt the webcam until your face is in the picture, and look at it" ;;
+    esac
+    echo "y = tilted, it looks again. n = leave it as it is and go on."
+    note "view from the $PLACE: $W"
+    ask "Done? It looks again: stand at 1.5 m as before" || break
+    sleep 4; look
+  done
+  [[ $VIEW == good ]] && note "view from the $PLACE: good"
+  if [[ -n $AT ]] && awk -v d="$AT" 'BEGIN {exit !(d >= 1.2 && d <= 1.8)}'; then
+    note "distance: 1.5 m seen as $AT m (good)"
+  else
+    note "distance: 1.5 m seen as ${AT:-nobody}${AT:+ m}: not good"
+    ask "Measure it again now? One person stands on 1, 2 and 3 m in turn (1 minute)" && calibrate || note "calibration: skipped"
+  fi
+  [[ -n $VIEW ]] && setenv GREETER_VIEW_CHECKED 1 # nobody seen: it stays open
+fi
+
 if [[ $POINT == 0 ]]; then # ---- steps 7 to 9: --point leaves them out
 step "7. Walking version on the gantry: remote buttons and walk detection (--roam)"
 echo "Robot ON THE GANTRY. This checks that the SELECT chords do nothing to the robot itself and"
@@ -315,39 +353,6 @@ else
   note "A1 trials: skipped"
 fi
 fi # ---- end of steps 7 to 9
-
-calibrate() { RUN '.venv/bin/python -m greeter.robot.calibrate --stand-at 1 2 3' && note "calibration: done" || note "calibration: FAILED"; }
-look() { # AT = how far away it thinks the nearest person is, in metres (median of 6 s; empty: it sees nobody). VIEW = does the camera look at the right height
-  local near; near=$(RUN '.venv/bin/python -m greeter.robot.calibrate --seconds 7' | tr -d '\r' | tee /dev/stderr | awk '/ fps /{n=1; next} n && /dist/{n=0; print}')
-  AT=$(awk '{for (i = 1; i < NF; i++) if ($i == "dist" && $(i+1) ~ /^[0-9.]+$/) print $(i+1)}' <<<"$near" | sort -n | awk '{a[NR] = $1} END {if (NR) print a[int((NR + 1) / 2)]}')
-  VIEW=$(awk '{for (i = 1; i < NF; i++) if ($i == "view") print $(i+1)}' <<<"$near" | sort | uniq -c | sort -rn | awk 'NR == 1 {print $2}')
-}
-if [[ $POINT == 1 && ( $AGAIN == 0 || $MOVED == 1 ) ]]; then
-  step "10. Does it judge distance correctly? (10 seconds)"
-  echo "The light turns green only for somebody within 1.8 m, so a moved camera makes it miss people."
-  read -r -p "Press Enter, then stand 1.5 m (two big steps) in front of the robot, facing it, nobody else in view, until numbers stop: " _ </dev/tty
-  sleep 4; look
-  while [[ $VIEW == tilt-* || $VIEW == no-face ]]; do
-    case $VIEW in
-      tilt-up) W="it looks too low: tilt the webcam UP a little" ;;
-      tilt-down) W="it looks too high: tilt the webcam DOWN a little" ;;
-      *) W="it cannot see your face: tilt the webcam until your face is in the picture, and look at it" ;;
-    esac
-    note "view from the $PLACE: $W"
-    ask "Done? It looks again: stand at 1.5 m as before" || break
-    sleep 4; look
-  done
-  [[ $VIEW == good ]] && note "view from the $PLACE: good"
-  if [[ -n $AT ]] && awk -v d="$AT" 'BEGIN {exit !(d >= 1.2 && d <= 1.8)}'; then
-    note "distance: 1.5 m seen as $AT m (good)"
-  else
-    note "distance: 1.5 m seen as ${AT:-nobody}${AT:+ m}: not good"
-    ask "Measure it again now? One person stands on 1, 2 and 3 m in turn (1 minute)" && calibrate || note "calibration: skipped"
-  fi
-elif [[ $POINT == 0 ]]; then
-  step "10. Distance calibration (Brio in its final place, ONE person in view)"
-  if ask "Calibrate now (one person stands on the 1, 2, 3 m floor marks in turn)?"; then calibrate; else note "calibration: skipped"; fi
-fi
 
 if [[ $AGAIN == 0 ]]; then
 step "11. Live AI chat (only if an OpenRouter key is stored on the robot)"

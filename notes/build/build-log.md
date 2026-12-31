@@ -343,3 +343,7 @@ A second reader went through everything since 9 December, without knowing what w
 - Fault found by a test: file times were used to see what is new, but git does not keep them. Contents are compared now.
 - Tests: whole suite run, then the last fix and the one failure (a folder missing in the test copy) run again: no failures on 3.10 and 3.8. **Not tried on the lab laptop.**
 - Next: key on the laptop, then the repository becomes private, then the research repositories move in.
+
+## 2026-12-31 10:49: reminder to connect the lab laptop
+
+- The user is at home without the laptop. The key is now step 0 of `docs/ROBOT-DAY.md`, on top of `docs/TODO.md`, in `HANDOVER.md`, and `robot-session.sh` shows a reminder until it is done.

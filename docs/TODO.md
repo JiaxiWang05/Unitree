@@ -2,6 +2,9 @@
 
 **Dated plan to 5 December: [TEST-PLAN.md](TEST-PLAN.md)** (Chinese): four robot sessions, each step with a pass mark.
 
+**First thing at the next visit to the lab: `bash scripts/link-github.sh` on the Ubuntu laptop** ([ROBOT-DAY.md](ROBOT-DAY.md), step 0), then tell Claude "好了".
+- [ ] key on the laptop  - [ ] repository private  - [ ] `g1-ghost-greeting` moved in
+
 **Next robot session: [ROBOT-DAY.md](ROBOT-DAY.md)** (Chinese): half a day, information point and talking in a group. One command on
 the lab laptop: `cd ~/Unitree && git fetch && git switch open-day-experience && git pull && bash scripts/robot-session.sh --point`.
 

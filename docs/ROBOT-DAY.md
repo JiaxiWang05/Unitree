@@ -13,6 +13,21 @@ Safety: somebody holds the remote all the time. Emergency: **L2 + B**. The progr
 - [ ] Unitree app: Device > Data > Audio > Voice assistant on **wake-up mode**, or the head light does not change colour.
 - [ ] At least two people to stand there and chat.
 
+## 0. Once, on the next visit: connect the laptop to GitHub (2 minutes, before anything else)
+
+The robot is not needed for this. On the lab's Ubuntu laptop, with internet:
+
+```
+cd ~/Unitree && git fetch && git switch open-day-experience && git pull && bash scripts/link-github.sh
+```
+
+- [ ] A GitHub page opens. Paste the key line from the screen, tick **Allow write access**, save, press Enter.
+- [ ] The screen says `Done`.
+- [ ] Tell Claude on the Mac: "好了". Claude then makes the repository private and moves the research repository in. **Not before**: without the key
+      the laptop could no longer get the program.
+
+From then on every session sends its recordings by itself, and the Mac has the same files. Until then they stay on the laptop.
+
 ## 1. On the lab's Ubuntu laptop
 
 The very first time, in a terminal:
@@ -44,8 +59,7 @@ Without the menu: `bash scripts/robot-session.sh --cameras`, `--point` or `--aga
 | Stand 1.5 m away | Press Enter, two big steps away, face the robot until the numbers stop. It then says whether the webcam looks at the right height or which way to tilt it |
 | Start now? | y |
 
-It asks more only when something is wrong; y is right each time: no internet on the robot (it uses the laptop's), the old voice in the
-settings (use the new one), distance not right (measure again, one minute).
+It asks more only when something is wrong; y is right each time: no internet on the robot (it uses the laptop's), distance not right (measure again, one minute).
 
 By itself: waits for the robot, stops a program left running, installs the new one, finds the speaker, checks itself, prepares 43 sentences,
 reads today's programme, copies the recordings to the laptop every minute.
@@ -115,7 +129,8 @@ Claude analyses it and makes the changes. Folders and logs use UK time (the robo
 
 What went wrong, over all days, is in `recordings/MISTAKES.md`. On the Mac `python3 -m greeter.learn recordings` turns it into rules and asks you only y or n.
 
-It holds what other people said, and their faces if video was on: **never put it into git, this repository is public** (`recordings/` is ignored).
+It holds what other people said, and their faces if video was on: **never put it into git by hand** (`recordings/` is ignored).
+Only `scripts/logs.py` sends recordings, to the branch `logs`, and only when the repository is private.
 
 A Mac can also be connected to the robot directly: set its network port by hand to `192.168.123.98`, mask `255.255.255.0`, then
 
