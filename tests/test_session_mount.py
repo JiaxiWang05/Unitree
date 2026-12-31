@@ -36,9 +36,9 @@ def test_the_long_session_looks_through_a_moved_webcam_before_the_trials(lab):  
     installed(lab)
     (lab / "views.txt").write_text("tilt-up good")
     screen, code = run(lab, ["--head"], [
-        ("Did you hear", "y"), ("Loudness at 1 m", ""), STAND, ("tilt the webcam UP", "y"), ("Run it now (about 3 minutes)", "n"), ("Run the live test now", "n"),
+        ("Did you hear", "y"), ("Loudness at 1 m", ""), STAND, ("tilt the webcam UP", "y"), ("Run the walking test now", "n"), ("Run the live test now", "n"),
         ("Run the trials now", "n"), ("Talk to it now", "n"), ("Record a demo now", "n"),
         ("Start the information point now", "n")])
     assert code == 0, screen[-3000:]
     assert screen.index("view from the head: good") < screen.index("7. Walking version") < screen.index("9. Detection trials")
-    assert "n = leave it as it is and go on" in screen and "GREETER_VIEW_CHECKED=1" in settings(lab)
+    assert "s = leave it like this" in screen and "GREETER_VIEW_CHECKED=1" in settings(lab)
