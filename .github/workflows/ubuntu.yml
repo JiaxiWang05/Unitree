@@ -1,0 +1,45 @@
+# The lab laptop runs Ubuntu: the control page and the session script on real Ubuntu, with a folder in place of the robot.
+name: Ubuntu
+on:
+  push:
+    branches: [open-day-experience, main]
+    paths: ["panel/**", "scripts/**", "start.sh", "greeter/**", "tests/**", ".github/workflows/ubuntu.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  laptop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: What a desktop Ubuntu has and this machine lacks
+        run: sudo apt-get update -q && sudo apt-get install -yq desktop-file-utils xdg-user-dirs libglib2.0-bin python3-venv
+      - name: Tests with the Python of Ubuntu itself
+        run: |
+          /usr/bin/python3 --version
+          /usr/bin/python3 -m venv ~/t && ~/t/bin/pip install -q pytest numpy opencv-python-headless
+          which google-chrome firefox geckodriver
+          PANEL_SHOTS=$PWD/shots ~/t/bin/python -m pytest -p no:cacheprovider -rs tests/test_panel.py tests/test_session.py tests/test_session_mount.py tests/test_live_view.py
+      - name: The icon, clicked without a terminal
+        run: |
+          mkdir -p ~/Desktop
+          env -u DISPLAY true
+          sudo apt-get install -yq xvfb dbus-x11 >/dev/null
+          xvfb-run -a dbus-run-session -- bash -c '
+            bash start.sh && sleep 3
+            cat ~/Desktop/g1-robot.desktop; desktop-file-validate ~/Desktop/g1-robot.desktop
+            curl -s http://127.0.0.1:8790/ping; echo
+            kill $(curl -s http://127.0.0.1:8790/ping | python3 -c "import json,sys; print(json.load(sys.stdin)[\"pid\"])"); pkill -f chrome || true; sleep 2
+            ! curl -s http://127.0.0.1:8790/ping
+            gio launch ~/Desktop/g1-robot.desktop; sleep 6
+            curl -sf http://127.0.0.1:8790/ping; echo; pgrep -af -- --app=http://127.0.0.1:8790 | head -2; pgrep -f -- --app=http://127.0.0.1:8790 >/dev/null'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "pictures-${{ matrix.os }}", path: "shots/*/*.png", if-no-files-found: ignore}

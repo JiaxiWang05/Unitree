@@ -1,0 +1,12 @@
+// Clicks through the control page in a real browser, as the user does: node panel.mjs URL PROGRAM FOLDER (Chrome, or geckodriver for Firefox). Needs node 22.
+const [url,program,out]=process.argv.slice(2),fox=/gecko/.test(program),{open}=await import(fox?"./firefox.mjs":"./chrome.mjs"),b=await open(url,{chrome:program,driver:program,profile:out+"/chrome",size:[1440,900]});
+const click=async t=>{await b.until(`[...document.querySelectorAll("button")].some(e=>e.offsetParent&&e.innerText.includes(${JSON.stringify(t)}))`,30);await b.js(`[...document.querySelectorAll("button")].filter(e=>e.offsetParent).find(e=>e.innerText.includes(${JSON.stringify(t)})).click()`)};
+const asks=async t=>{await b.until(`!document.querySelector("#ask").hidden&&document.querySelector("#ask").innerText.includes(${JSON.stringify(t)})`,40)};
+await b.until('!document.querySelector("#home").hidden&&document.querySelector("#p-robot").innerText=="Robot connected"');
+await b.js('document.querySelector(".spot[data-place=head]").dispatchEvent(new MouseEvent("click",{bubbles:true}))');await b.until('document.body.dataset.cam=="head"&&document.querySelector(".spot.on").innerText.includes("The webcam is here")');await b.until("document.fonts.check('16px Archivo')&&[...document.querySelectorAll('#pic img')].every(i=>i.naturalWidth>800)");await new Promise(r=>setTimeout(r,1500));await b.shot(out+"/1-home.png");
+await click("Start");await asks("Did you hear");await b.shot(out+"/2-question.png");await click("Yes");await asks("stand 1.5 m");await click("Continue");
+await asks("tilt the webcam UP");await b.shot(out+"/3-tilt.png");await click("Yes");
+await b.until('!document.querySelector("#show").hidden',40);await new Promise(r=>setTimeout(r,1500));await b.shot(out+"/4-live.png");await click("Stop");
+await b.until('!document.querySelector("#end").hidden',60);await b.shot(out+"/5-end.png");const end=await b.js('document.querySelector("#end").innerText');await click("See the results");await b.until('!document.querySelector("#doc").hidden');await b.shot(out+"/6-results.png");
+const text=await b.js('document.querySelector("#doc article").innerText');await b.js('document.querySelector("#doc .close").click()');await click("Home");await b.until('document.querySelector("#startwhy").textContent.includes("already today")');
+console.log(JSON.stringify({end,results:text.length,errors:b.errors}));await b.close();process.exit(b.errors.length||!end.includes("Everything is saved")||text.length<100?1:0);

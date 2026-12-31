@@ -440,7 +440,9 @@ async def run_cameras(args: argparse.Namespace) -> None:
                        "people": event.data.get("people") or [], "target": None}, now)
 
     core.attach(sink)
-    await core.run()
+    stop = asyncio.Event()
+    _install_stop_signals(stop)  # Ctrl-C is the normal end, not an error
+    await core.run(stop)
 
 
 EX_CONFIG = 78  # sysexits.h: configuration error; the service unit does not restart on it

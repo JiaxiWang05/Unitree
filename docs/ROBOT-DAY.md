@@ -28,36 +28,34 @@ cd ~/Unitree && git fetch && git switch open-day-experience && git pull && bash 
 
 From then on every session sends its recordings by itself, and the Mac has the same files. Until then they stay on the laptop.
 
-## 1. On the lab's Ubuntu laptop
+## 1. On the lab's Ubuntu laptop: one icon
 
-The very first time, in a terminal:
+The very first time, in a terminal (step 0 has done the first part already):
 
 ```
-cd ~/Unitree && git fetch && git switch open-day-experience && git pull && bash start.sh
+cd ~/Unitree && git pull && bash start.sh
 ```
 
-It asks whether the menu should open by itself at every login. Answer y, and from then on you log in and choose:
+This puts the icon **G1 robot** on the desktop and opens the control page. From then on: click the icon, or just log in, the page
+opens by itself (the button "At login" switches that off). If Ubuntu does not start it, right-click the icon once: **Allow Launching**.
 
-| Choice | What happens |
-|---|---|
-| 1 See the cameras | Both real cameras, live, in the browser. It does not talk. **Do this first**: is everybody in the picture, from head to hips? |
-| 2 Start the robot | First time today: set-up, checks, then it talks. The live page opens by itself |
-| 3 Start again | Later the same day (new battery, after a stop): no set-up |
-| 4 Open the live page | When the robot is already running |
-| 5 Recordings | The folder and the newest page of results |
+![The control page](img/control-page.webp)
+
+1. The robot in the picture is dark until the laptop finds the real one. Then the light goes on and the page says **Ready**.
+2. Click the place of the webcam on the picture: head or chest. Nothing else has to be set.
+3. **Only the cameras** first: both real cameras, live. Is everybody in the picture, from head to hips? Then **Stop**, **Home**.
+4. **Start**. The first start of a day sets everything up, later starts go straight to talking; the page knows which.
+5. The live page comes by itself when the robot runs. **Stop** ends it and copies the recordings. **See the results** shows the day.
 
 The cameras are plugged into the robot, so the robot must be on (it takes 1 to 2 minutes) and the cable in.
-Without the menu: `bash scripts/robot-session.sh --cameras`, `--point` or `--again`.
+**Real visitors today** and **Save a video of every visit** are off again every morning.
+Without the page: `bash start.sh --text` is the old menu in the terminal, `bash scripts/robot-session.sh --point` the bare script.
 
 | It asks | You do |
 |---|---|
-| Where is the webcam now? | `c` = chest, `h` = head, Enter = as last time. Nothing else has to be set |
-| Real visitors today? | n for tests (cheap voice), y for visitors (best voice) |
 | The robot's password | Type it once (only here) |
-| Also save the camera's video? | n, unless the lab has approved it and people have been told |
-| Did you hear it? | y or n. If the USB speaker is silent it changes to the laptop |
-| Stand 1.5 m away | Press Enter, two big steps away, face the robot until the numbers stop. It then says whether the webcam looks at the right height or which way to tilt it |
-| Start now? | y |
+| Did you hear it? | Yes or No. If the USB speaker is silent it changes to the laptop |
+| Stand 1.5 m away | Click Continue, two big steps away, face the robot until the numbers stop. It then says whether the webcam looks at the right height or which way to tilt it |
 
 It asks more only when something is wrong; y is right each time: no internet on the robot (it uses the laptop's), distance not right (measure again, one minute).
 

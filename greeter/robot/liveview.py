@@ -101,6 +101,8 @@ class LiveView(Channel):
             def do_GET(self):
                 if self.path in ("/", "/index.html"):
                     self._send(200, "text/html; charset=utf-8", PAGE.read_bytes())
+                elif self.path == "/live.woff2":
+                    self._send(200, "font/woff2", PAGE.with_name("live.woff2").read_bytes())
                 elif self.path.startswith("/snapshot"):
                     view._join(+1)  # ask for a fresh frame: none are drawn while nobody watches
                     try:

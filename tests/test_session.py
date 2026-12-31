@@ -53,12 +53,14 @@ elif a[1] == "greeter" and "--point" in a:
     sys.path.insert(0, os.getcwd())
     from greeter import clock
     day = pathlib.Path("recordings") / clock.uk_now().strftime("%%Y-%%m-%%d")
-    visit = day / "101500-track1"
+    visit = day / ("1015%%02d-track1" %% len(list(day.glob("*-track1"))))  # the second start of a day is another visit
     visit.mkdir(parents=True)
     (day / "trace.jsonl").write_text('{"kind": "state", "data": {"from": "idle", "to": "converse", "target": 1, "distance": 1.0}, "wall": 10.0}\n')
     (visit / "events.jsonl").write_text('{"kind": "visitor", "data": "How tall are you?", "wall": 11.0}\n{"kind": "robot", "data": "I am tall.", "wall": 12.0}\n')
     stop = []
     signal.signal(signal.SIGINT, lambda *_: stop.append(1))
+    if (pathlib.Path(os.environ["LAB"]) / "crash").exists():
+        raise RuntimeError("camera lost")
     print("POINT IS OPEN", flush=True)
     while not stop:
         time.sleep(0.05)
@@ -100,7 +102,7 @@ def lab(tmp_path, monkeypatch):
     return tmp_path
 
 
-def run(lab, options, answers, limit=60.0, script="scripts/robot-session.sh"):
+def run(lab, options, answers, limit=150.0, script="scripts/robot-session.sh"):
     """Types an answer whenever the script asks; Ctrl-C twice when the point is open. Returns (screen, exit code)."""
     pid, fd = pty.fork()
     if pid == 0:
@@ -191,15 +193,16 @@ def test_video_is_saved_only_when_asked_for_this_time(lab):
 
 def test_the_menu_opens_the_cameras_and_offers_to_start_at_login(lab):
     shutil.copy(REPO / "start.sh", lab / "Unitree/start.sh")
+    shutil.copytree(REPO / "panel", lab / "Unitree/panel")
     shutil.copytree(REPO / "greeter", lab / "robot/g1-greeter/greeter", ignore=shutil.ignore_patterns("__pycache__"))
-    screen, code = run(lab, [], [("every time you log in", "y"), ("Your choice", "1"), ("Where is the webcam now", "h"), ("Your choice", "9"),
+    screen, code = run(lab, ["--text"], [("Your choice", "8"), ("Your choice", "1"), ("Where is the webcam now", "h"), ("Your choice", "9"),
                                  ("Your choice", "1"), ("Enter = head, as last time", ""), ("Your choice", "q")], script="start.sh")
     assert code == 0, screen[-3000:]
     assert "ok -m greeter --cameras-only --live-view 8080" in screen and "install.sh" not in (lab / "ssh.txt").read_text()
     assert "Robot: connected" in screen and "from 1 to 8" in screen
     assert screen.count("webcam: on the head, moved from the chest") == 1 and settings(lab).count("GREETER_MOUNT=head") == 1
     login = (lab / "laptop/.config/autostart/g1-robot.desktop").read_text()
-    assert "Unitree/start.sh" in login and login.startswith("[Desktop Entry]")
+    assert "Unitree/panel/open.sh" in login and login.startswith("[Desktop Entry]") and "Terminal=false" in login
 
 
 def test_a_webcam_that_moved_to_the_head_is_looked_through_once(lab):
@@ -215,6 +218,14 @@ def test_a_webcam_that_moved_to_the_head_is_looked_through_once(lab):
     assert "GREETER_MOUNT=head" in settings(lab)
     screen, code = run(lab, ["--again"], [("Start the information point now", "n")])  # not moved since: not asked again
     assert code == 0 and "webcam: on the head" in screen and "GREETER_MOUNT=head" in settings(lab)
+
+
+def test_a_greeter_that_ends_by_itself_is_named(lab):
+    """A crash must not look like a normal end."""
+    (lab / "crash").touch()
+    shutil.copytree(REPO / "greeter", lab / "robot/g1-greeter/greeter", ignore=shutil.ignore_patterns("__pycache__"))
+    screen, _ = run(lab, ["--again"], [("Start the information point now", "y")])
+    assert "camera lost" in screen and "information point: FAILED, the program on the robot ended by itself (code 1)" in screen
 
 
 def test_an_unknown_option_is_named(lab):

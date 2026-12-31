@@ -4,6 +4,7 @@
 #   bash scripts/live-view.sh 192.168.123.164     another robot address
 # Start the greeter first (scripts/robot-session.sh turns the page on: GREETER_LIVE_VIEW=8080).
 set -euo pipefail
+[[ -n ${G1_PANEL:-} ]] && exit 0 # started from the control page (panel/), which shows the live page itself
 HOST=${1:-192.168.123.164}; HOST=${HOST#*@}; URL="http://$HOST:${2:-8080}"
 echo "waiting for $URL (is the greeter running, and the cable in?) ..."
 for _ in $(seq 90); do

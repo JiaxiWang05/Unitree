@@ -1,19 +1,12 @@
 #!/usr/bin/env bash
-# The menu for the lab's Ubuntu laptop:   bash ~/Unitree/start.sh
-# It asks what you want to do and does it. The first time it offers to open by itself whenever you log in.
+# The lab's Ubuntu laptop:   bash ~/Unitree/start.sh          opens the control page and puts its icon on the desktop
+#                            bash ~/Unitree/start.sh --text   the same choices as a menu in the terminal
 set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AUTO=~/.config/autostart/g1-robot.desktop
-ICON=~/.local/share/applications/g1-robot.desktop
 STATE=~/.config/g1-menu; mkdir -p "$STATE"
 
-entry() { # the same small file starts the menu at login and from the list of programs
-  local run="bash \"$REPO/start.sh\"" term=true
-  command -v gnome-terminal >/dev/null && { run="gnome-terminal --maximize -- bash \"$REPO/start.sh\""; term=false; }
-  mkdir -p "$(dirname "$1")"
-  printf '[Desktop Entry]\nType=Application\nName=G1 robot\nComment=Start the robot, see its cameras, open the recordings\nExec=%s\nIcon=camera-web\nTerminal=%s\n' "$run" "$term" >"$1"
-}
-login_on() { entry "$AUTO"; entry "$ICON"; echo "Done: the menu opens when you log in, and 'G1 robot' is in the list of programs."; }
+login_on() { bash "$REPO/panel/icons.sh" login on; echo "Done: the control page opens by itself when you log in."; }
 show() { if command -v xdg-open >/dev/null; then xdg-open "$1" >/dev/null 2>&1; elif command -v open >/dev/null; then open "$1"; else echo "$1"; fi; }
 webcam() { # where is the webcam? Enter keeps the last answer. The program needs nothing else to be set
   local last a; last=$(cat "$STATE/webcam" 2>/dev/null); [[ $last == head ]] || last=chest
@@ -23,10 +16,12 @@ webcam() { # where is the webcam? Enter keeps the last answer. The program needs
 }
 session() { webcam; bash "$REPO/scripts/robot-session.sh" "$@" "$PLACE"; }
 
-if [[ ! -e $STATE/asked ]]; then
-  touch "$STATE/asked"
-  read -r -p "Open this menu by itself every time you log in to this computer? [y/n] " a || a=n
-  [[ $a == [yY]* ]] && login_on
+# On a screen: the control page. It puts the icon "G1 robot" on the desktop, so this command is needed only once.
+if [[ ${1:-} != --text && ( -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} || $(uname) == Darwin ) ]]; then
+  if [[ ! -e $STATE/page ]]; then touch "$STATE/page"; bash "$REPO/panel/icons.sh" login on; fi # the page has a button to switch this off
+  bash "$REPO/panel/icons.sh"
+  bash "$REPO/panel/open.sh" && { echo "The control page is open in the browser. Next time: click the icon 'G1 robot' on the desktop."; exit 0; }
+  echo "The page did not open. Here is the menu in the terminal instead."
 fi
 
 while true; do
@@ -62,8 +57,8 @@ X
       day=$(ls -t "$REPO"/recordings/*/DAY.md 2>/dev/null | head -1)
       show "$REPO/recordings"; if [[ -n $day ]]; then show "$day"; else echo "No results yet."; fi ;;
     6) session ;;
-    7) git -C "$REPO" pull --ff-only && exec bash "$REPO/start.sh" ;;
-    8) if [[ -e $AUTO ]]; then rm -f "$AUTO"; echo "Off: the menu no longer opens at login."; else login_on; fi ;;
+    7) git -C "$REPO" pull --ff-only && exec bash "$REPO/start.sh" --text ;;
+    8) if [[ -e $AUTO ]]; then rm -f "$AUTO"; echo "Off: the page no longer opens at login."; else login_on; fi ;;
     q|Q) exit 0 ;;
     *) echo "Please type a number from 1 to 8, or q." ;;
   esac

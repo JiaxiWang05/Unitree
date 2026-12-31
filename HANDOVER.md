@@ -9,7 +9,7 @@ notes in `notes/`. Live checklist: [`docs/TODO.md`](docs/TODO.md).
 - **31 Dec, branch `open-day-experience` on GitHub (`main` stays the version of 9 Dec). Next session, one command** on the lab
   Ubuntu laptop: `cd ~/Unitree && git fetch && git switch open-day-experience && git pull && bash scripts/robot-session.sh --point`;
   later the same day `bash scripts/robot-session.sh --again`. What to bring, say and expect: [`docs/ROBOT-DAY.md`](docs/ROBOT-DAY.md).
-  Or the menu: `bash start.sh` (cameras only, start, live page, recordings, update; can open at login). New: an information point that calls nobody over, quiet when visitors talk to each other, answers about getting in, the
+  Or by buttons: `bash start.sh` once, then the icon **G1 robot** (see "one icon" below). New: an information point that calls nobody over, quiet when visitors talk to each other, answers about getting in, the
   week and jobs, today's programme, recordings copied and checked by themselves. The script now also shares the laptop's internet if
   the robot has none, stops a greeter left running, takes out old voice settings (after asking), checks the distance in 10 seconds and
   packs one file for Claude. 369 tests on Python 3.10, 363 on Python 3.8 like the robot; the script was tried from start to end with a folder in place of
@@ -27,6 +27,11 @@ notes in `notes/`. Live checklist: [`docs/TODO.md`](docs/TODO.md).
   `python3 -m greeter.learn recordings` lets Claude (the user's login, not OpenRouter) propose rules, tries them on the recorded turns and asks y or n.
   Rules: `greeter/lessons.md`. Off with `GREETER_LESSONS=0`. **OpenRouter is paid by the lab: spend as little as possible.** Tests use the cheap voice;
   `--best-voice` for visitors. 449 tests on Python 3.10, 443 on 3.8. Never run on the robot or with real recordings.
+- **31 Dec: one icon on the lab laptop, everything by buttons.** `panel/server.py` (stdlib Python, only on 127.0.0.1:8790) runs `scripts/robot-session.sh`
+  unchanged in a hidden terminal, shows its steps and turns its questions into buttons; `panel/page.html` is the page (dark studio, the robot lights up when it is
+  found, colour only for states); `panel/icons.sh` makes the icon; the live page has the same look. New questions in the script must keep the form `... [y/n] `,
+  `Press Enter ...` or `x = this, y = that: `, and headings the form `step "N. ..."` (names in `TITLES`). Tests: `tests/test_panel.py`, real Chrome in
+  `tests/browser/`, and `.github/workflows/ubuntu.yml` clicks the icon on real Ubuntu 22.04 and 24.04. **Never used on the lab laptop or with the robot.**
 - **Waiting for the user's next visit to the lab: the laptop needs its GitHub key** (`bash scripts/link-github.sh`, ROBOT-DAY step 0). **Remind the user.** When they
   say "好了": (1) copy the pages in `docs/` that the personal website uses into the website's own repository under `Unitree/` (same addresses; from a fresh
   clone, never from the local folder), (2) make this repository private, (3) bring in `g1-ghost-greeting` with its history and archive the old one; ask first

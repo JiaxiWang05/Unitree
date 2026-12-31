@@ -356,3 +356,13 @@ A second reader went through everything since 9 December, without knowing what w
 - It said "the camera on my chest" also with the webcam on the head. The tilt advice no longer calls a short tester's view wrong, and says what "n" means.
 - A second Ctrl-C at the end no longer stops the look at the settings (`greeter.learn --offline`).
 - Files: `robot-session.sh`, `cli.py`, `vision.py`, `clips.py`, `facts.md`, `tests/test_session_mount.py`, `tests/test_chest_demo.py`. Tests: 460 on Python 3.10, 456 on 3.8, no failures. **Not tried on the robot.**
+
+## 2026-12-31 13:20: one icon and a control page for the lab laptop
+
+- Asked for by the user: click an icon, everything by buttons, beautiful, on Ubuntu at once. `bash start.sh` puts the icon "G1 robot" on the desktop; `panel/server.py` (only the Python of Ubuntu,
+  only 127.0.0.1) runs the same `robot-session.sh` in a hidden terminal and turns its questions into buttons. The robot's password goes straight to `ssh`; it is not kept, shown or logged (tested).
+- The picture is a render of Unitree's own model (BSD-3): dark = not found, lit = connected. The live page has the same look. Font Archivo (OFL), served locally.
+- A crash of the greeter now has a line in the summary and its own screen; before, the session ended as if all was well.
+- Other programs add a tab with `~/<folder>/g1-panel.json`.
+- Files: `panel/`, `start.sh`, `scripts/robot-session.sh`, `scripts/live-view.sh`, `greeter/robot/live.html`, `liveview.py`, `cli.py` (cameras only: Ctrl-C is a normal end), `tests/test_panel.py`, `tests/browser/`, `.github/workflows/ubuntu.yml`.
+- **Not tried on the lab laptop, with the robot, or with real cameras.**

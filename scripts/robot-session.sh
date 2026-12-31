@@ -114,7 +114,8 @@ if [[ $CAMERAS == 1 ]]; then
   echo "The page opens by itself in about 20 seconds: http://${HOST#*@}:8080"
   trap ':' INT
   live_page
-  RUN '.venv/bin/python -m greeter --cameras-only --live-view 8080'
+  RUN '.venv/bin/python -m greeter --cameras-only --live-view 8080'; rc=$?
+  [[ $rc == 0 || $rc == 130 || $rc == 255 ]] || note "cameras: FAILED, the program on the robot ended by itself (code $rc). Is the webcam plugged into the robot?"
   exit 0
 fi
 if [[ $BEST == 1 ]]; then # the lab pays for OpenRouter: tests use the cheap voice
@@ -422,7 +423,8 @@ elif ask "Start the information point now?"; then
   setenv GREETER_LIVE_VIEW 8080
   setenv GREETER_RECORD_VIDEO "$VIDEO"; [[ $VIDEO == 1 ]] && note "video of every visit: ON (people must know)"
   live_page
-  RUN '.venv/bin/python -m greeter --backend openrouter --point'
+  RUN '.venv/bin/python -m greeter --backend openrouter --point'; rc=$?
+  [[ $rc == 0 || $rc == 130 ]] || note "information point: FAILED, the program on the robot ended by itself (code $rc). Start it again"
   trap '' INT # a second Ctrl-C ends nothing of what follows: settings, copying, the page, the one file for Claude (no RUN: its terminal would pass Ctrl-C on)
   "${SSH[@]}" "$HOST" 'cd ~/g1-greeter && .venv/bin/python -m greeter.learn --offline' && note "settings looked at: OK" || note "settings looked at: FAILED (nothing changed)"
   kill "$COLLECT_PID" 2>/dev/null; wait "$COLLECT_PID" 2>/dev/null; COLLECT_PID=""

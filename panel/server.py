@@ -1,0 +1,419 @@
+#!/usr/bin/env python3
+"""The control page for the lab's Ubuntu laptop. Click the icon "G1 robot"; this program answers on http://127.0.0.1:8790, only on this computer.
+
+It starts the same scripts as before (scripts/robot-session.sh) in a terminal of its own that nobody sees, shows their steps, and turns their
+questions into buttons. Passwords go straight to the program that asks; they are not kept, not shown and not written into any file.
+Needs only the Python that comes with Ubuntu (3.8 or newer).
+
+  python3 panel/server.py            start it (bash start.sh does this and opens the browser)
+
+Other programs on this laptop can add their own buttons: a file g1-panel.json in a folder of the home folder, see more()."""
+import codecs, fcntl, glob, hmac, json, os, pty, re, secrets, select, shutil, signal, socket, struct, subprocess, sys, termios, threading, time
+from urllib.parse import parse_qs, urlsplit
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent
+PORT = int(os.environ.get("G1_PANEL_PORT", 8790))
+ROBOT, LIVE_PORT = os.environ.get("G1_ROBOT", "192.168.123.164"), int(os.environ.get("G1_LIVE_PORT", 8080))
+STATE = Path.home() / ".config/g1-menu"
+SETTINGS = dict(webcam="chest", visitors=False, video=False, ready_day="", ready_with="", day="")
+TOKEN = secrets.token_urlsafe(24)   # the page carries it; other web pages in the same browser do not know it
+ANSI = re.compile(r"\x1b(\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[()][A-Z0-9]|[=>])")
+BAD = re.compile(r"FAILED|\bNONE\b|NO BRIO|\bnot (heard|good|copied|seen)\b|SILENT|has a problem|no OPENROUTER|CONFLICT|tilt the webcam|cannot see")
+TITLES = [("1.", "Find the robot"), ("2.", "Prepare the microphone"), ("3.", "Install the newest program"), ("4.", "Connect the loudspeaker"), ("5.", "Write the settings"),
+          ("6.", "Test the robot"), ("10.", "Check webcam and distance"), ("11.", "Check the talk"), ("13.", "Open the information point"), ("SUMMARY", "Finish")]
+ONLY_FIRST = ("2.", "3.", "5.", "6.", "10.", "11.")   # the later starts of a day leave these out
+FILES = {"/icon.png": "image/png", "/archivo.woff2": "font/woff2", "/chest-full.webp": "image/webp", "/chest-rim.webp": "image/webp", "/head-full.webp": "image/webp", "/head-rim.webp": "image/webp"}
+PATIENCE = 90   # seconds after Stop before the page offers to close the program by force: it copies the recordings first
+# Questions with only one sensible answer after Start was pressed. Everything else is asked.
+BY_ITSELF = [("Start the information point now?", "y")]
+
+
+def run(*cmd, **kw):
+    try:
+        return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True, timeout=kw.pop("timeout", 5), **kw).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def version():
+    return run("git", "-C", str(REPO), "log", "-1", "--format=%h")
+
+
+def question(line, quiet, secret):
+    """What does the program ask, and how can it be answered? line = the last line, not ended yet. -> dict or None."""
+    text = line.strip()
+    if secret or re.search(r"(password|passphrase)[^:]*:$", text, re.I):
+        where = ("this laptop" if re.search(r"\[sudo\]|laptop", text) and "unitree" not in text else "the robot")
+        return dict(kind="password", text="The password of " + where, detail=text)
+    if re.search(r"\(yes/no(/\[fingerprint\])?\)\?$", text):
+        return dict(kind="choice", text="This laptop has not met this robot before. Connect?", detail=text, options=[["Yes, connect", "yes\n"], ["No", "no\n"]])
+    if text.endswith("[y/n]") or text.endswith("[y/n]:"):
+        words = re.sub(r"\s*\[y/n\]:?$", "", text)
+        return dict(kind="choice", text=words, options=[["Yes", "y\n"], ["No", "n\n"]])
+    pairs = re.findall(r"(\w+) = ([^=]+?)(?=, \w+ = |: ?$|$)", text)
+    if pairs and quiet > .4 and re.search(r"(^|[.?:] ?)\w+ = ", text):
+        words = text[:text.index(pairs[0][0] + " = ")].strip()
+        return dict(kind="choice", text=words or "What next?", options=[[w.strip().capitalize(), ("" if k == "Enter" else k) + "\n"] for k, w in pairs])
+    m = re.search(r"Press Enter(?:, then | to ([\w ]+)| when ([\w ]+))?", text)
+    if m and quiet > .3 and (text[-1] in ".:)" or m[2]):
+        label = (m[1] or m[2] or "Continue").strip().capitalize()   # "Press Enter to record, q to stop." -> a button "Record"
+        words = text[:m.start()].strip() if m[0] != "Press Enter, then " else "%s Click Continue, then %s" % (text[:m.start()].strip(), text[m.end():].rstrip(": "))
+        other = re.search(r"\b(\w) \+ Enter = (\w+)", text)   # "... q + Enter = cancel." is a second button
+        return dict(kind="choice", text=words.strip() or "Ready?", options=[[label, "\n"]] + ([[other[2].capitalize(), other[1] + "\n"]] if other else []))
+    if quiet > 1.5 and text[-1:] in ":?" and len(text) > 5:
+        return dict(kind="text", text=text.rstrip(":"))
+    return None
+
+
+class Job:
+    """One program in a terminal of its own."""
+
+    def __init__(self, panel, title, cmd, cwd, answers=(), keys=(), stop="\x03", kind="session", plan=(), page=None):
+        self.panel, self.title, self.kind, self.keys, self.stop_key, self.answers, self.page = panel, title, kind, list(keys), stop, list(answers), page
+        self.lines, self.line, self.steps, self.notes, self.asked, self.number, self.plan = [], "", [], [], None, 0, list(plan)
+        self.began, self.heard, self.code, self.stopping, self.answered, self.told = time.time(), time.monotonic(), None, None, -1, 0
+        self.pid, self.fd = pty.fork()
+        if self.pid == 0:
+            os.chdir(cwd)
+            os.environ.update(G1_PANEL="1", TERM="dumb")
+            try:
+                os.execvp(cmd[0], cmd)
+            finally:
+                os._exit(127)
+        fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 160, 0, 0))
+        threading.Thread(target=self.read, daemon=True).start()
+
+    def secret(self):
+        """Does the program read a password now? Then the terminal does not echo but still waits for whole lines."""
+        try:
+            flags = termios.tcgetattr(self.fd)[3]
+        except (termios.error, OSError):
+            return False
+        return bool(flags & termios.ICANON) and not flags & termios.ECHO
+
+    def read(self):
+        decode = codecs.getincrementaldecoder("utf-8")("replace").decode
+        while True:
+            try:
+                ready = select.select([self.fd], [], [], .15)[0]
+                data = os.read(self.fd, 65536) if ready else None
+            except OSError:   # Linux: the program has ended
+                break
+            if data == b"":
+                break
+            with self.panel.lock:
+                if data:
+                    self.heard = time.monotonic(); self.take(decode(data))
+                self.look()
+        code = os.waitpid(self.pid, 0)[1]
+        with self.panel.lock:
+            if self.line.strip(): self.end_line()
+            self.code = os.WEXITSTATUS(code) if os.WIFEXITED(code) else -os.WTERMSIG(code)
+            self.asked = None
+            self.panel.ended(self)
+            self.panel.changed()
+        os.close(self.fd)
+
+    def take(self, text):
+        for part in re.split(r"(\r\n|\n|\r)", ANSI.sub("", text)):
+            if part in ("\n", "\r\n"):
+                self.end_line()
+            elif part == "\r":
+                self.fresh = True   # what comes now writes over this line
+            elif part:
+                if getattr(self, "fresh", False): self.line = ""
+                self.fresh = False; self.line += part.replace("\x07", "")
+        self.panel.changed()
+
+    def end_line(self):
+        line, self.line, self.fresh = self.line.rstrip(), "", False
+        self.lines.append(line); self.number += 1; del self.lines[:-3000]
+        m = re.match(r"=+ (.+?) =+$", line)
+        if m:
+            name = next((t for k, t in TITLES if m[1].startswith(k) and self.kind != "more"), None) or re.sub(r"^\d+\. ", "", m[1])
+            self.steps.append(name[:60])
+            self.panel.reached(self, m[1])
+        elif line.startswith(">>> "):
+            self.notes.append([line[4:300], "bad" if BAD.search(line) else "skip" if "skipped" in line else "ok"])
+            self.panel.noted(self, line[4:])
+
+    def look(self):
+        """Is it waiting for an answer?"""
+        quiet, secret = time.monotonic() - self.heard, self.secret()
+        q = question(self.line, quiet, secret) if self.line.strip() and quiet > .12 and self.answered != (self.number, len(self.line)) else None
+        if q:
+            for words, answer in self.answers:
+                if words in q["text"]:
+                    self.lines.append("(answered by itself: %s)" % answer); self.number += 1
+                    return self.answer(answer + "\n")
+        if q: q = dict(q, id="%d-%d" % (self.number, len(self.line)), before=self.before())
+        if q != self.asked:
+            if q: self.stopping = None   # it goes on: the stop only ended one step
+            self.asked = q; self.panel.changed()
+
+    def before(self):
+        """The lines just before a question often say what to do. Of the robot's script only a note that something is wrong: the rest is too technical."""
+        new = [l.strip() for l in self.lines[-min(self.number - self.told, 6):] if l.strip()] if self.number > self.told else []
+        if self.kind == "more": return [l for l in new if not re.match(r"===|>>> |OK ", l)][-4:]
+        return [new[-1][4:]] if new and new[-1].startswith(">>> ") and BAD.search(new[-1]) else []
+
+    def answer(self, text):
+        self.answered, self.asked, self.told = (self.number, len(self.line)), None, self.number + 1
+        os.write(self.fd, text.encode()); self.panel.changed()
+
+    def stop(self):
+        if self.stopping is None or self.asked:
+            key = "\x03" if self.asked else self.stop_key; self.stopping = time.time(); self.answer(key)
+        elif time.time() - self.stopping > PATIENCE: os.killpg(self.pid, signal.SIGHUP)   # like closing the terminal window
+        elif self.stop_key != "\x03": self.answer("\x03")
+        self.panel.changed()
+
+    def view(self):
+        last = next((l.strip()[:300] for l in [self.line] + self.lines[:-51:-1] if l.strip()), "")   # also a line that is written again and again: time, loudness
+        said = [l.strip() for l in self.lines[-60:] if l.strip() and not l.startswith((">>> ", "==="))][-30:] if self.kind == "more" and self.code is not None else []   # of a small program the last lines are the result
+        return dict(title=self.title, kind=self.kind, page=self.page, said=said, plan=self.plan, steps=self.steps, notes=self.notes[-40:], asked=self.asked, keys=self.keys, began=self.began, code=self.code, last=last, reason=last if self.code else "",
+                    patience=PATIENCE, stopping=self.stopping, number=self.number)
+
+
+class Panel:
+    def __init__(self):
+        self.lock, self.news = threading.RLock(), threading.Condition()
+        self.turn, self.job, self.robot, self.live, self.internet, self.newer, self.ready = 0, None, None, False, None, 0, False
+        self.version = self.now = version(); self.settings = dict(SETTINGS); self.before, self.linked = None, linked()
+        STATE.mkdir(parents=True, exist_ok=True)
+        try: self.settings.update({k: v for k, v in json.loads((STATE / "panel.json").read_text()).items() if k in SETTINGS})
+        except (OSError, ValueError, AttributeError): pass
+        try: self.settings["webcam"] = "head" if (STATE / "webcam").read_text().strip() == "head" else "chest"   # the menu in the terminal keeps it here
+        except OSError: pass
+        self.new_day()
+        for f in (self.watch_robot, self.watch_updates): threading.Thread(target=f, daemon=True).start()
+
+    # ---------- what the page shows
+    def changed(self):
+        with self.news: self.turn += 1; self.news.notify_all()
+
+    def view(self):
+        with self.lock:
+            return dict(version=self.version, robot=self.robot, address="%s:%d" % (ROBOT, LIVE_PORT), live=self.live, internet=self.internet, newer=self.newer, settings=self.settings, login=(Path.home() / ".config/autostart/g1-robot.desktop").exists(),
+                        first=not self.set_up_today(), job=self.job.view() if self.job else None, more=self.more(), busy=self.busy(), days=days(), linked=self.linked)
+
+    def new_day(self):
+        """The best voice costs money and video needs a word to the people: both are chosen again every day."""
+        if self.settings["day"] != time.strftime("%Y-%m-%d"): self.settings.update(day=time.strftime("%Y-%m-%d"), visitors=False, video=False); self.save()
+
+    def busy(self): return self.job is not None and self.job.code is None
+
+    def save(self):
+        part = STATE / "panel.json.part"; part.write_text(json.dumps(self.settings, indent=1)); part.replace(STATE / "panel.json")
+        (STATE / "webcam").write_text(self.settings["webcam"] + "\n"); self.changed()
+
+    # ---------- watching
+    def watch_robot(self):
+        flag, turn = "-W" if sys.platform.startswith("linux") else "-t", 0
+        while True:
+            try: robot = subprocess.run(["ping", "-c", "1", flag, "1", ROBOT], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=6).returncode == 0
+            except (OSError, subprocess.SubprocessError): robot = False
+            live = robot and reach(ROBOT, LIVE_PORT)
+            net = reach("github.com", 443, 3) if turn % 8 == 0 else self.internet
+            if (robot, live, net) != (self.robot, self.live, self.internet):
+                self.robot, self.live, self.internet = robot, live, net; self.changed()
+            if not self.busy():
+                with self.lock: self.new_day()
+            turn += 1; time.sleep(2 if self.busy() else 4)
+
+    def watch_updates(self):
+        while True:
+            if not self.busy():
+                run("git", "-C", str(REPO), "fetch", "-q", timeout=60, env=dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_SSH_COMMAND="ssh -o BatchMode=yes"))
+                n = run("git", "-C", str(REPO), "rev-list", "--count", "HEAD..@{u}"); n = int(n) if n.isdigit() else 0
+                if n != self.newer: self.newer = n; self.changed()
+            time.sleep(1800)
+
+    # ---------- doing
+    def set_up_today(self): return self.settings["ready_day"] == time.strftime("%Y-%m-%d") and self.settings["ready_with"] == self.now
+
+    def start(self, what, **more):
+        with self.lock:
+            if self.busy(): return "Something is running already. Stop it first."
+            self.before = (what, more)
+            s, script = self.settings, str(REPO / "scripts/robot-session.sh"); place = "--" + s["webcam"]
+            if what == "point":
+                again = self.set_up_today() and not more.get("full")
+                cmd = ["bash", script, "--again" if again else "--point", place] + ["--best-voice"] * bool(s["visitors"]) + ["--video"] * bool(s["video"])
+                self.job = Job(self, "Information point", cmd, str(REPO), BY_ITSELF, plan=[t for k, t in TITLES[:-1] if not (again and k in ONLY_FIRST)])
+            elif what == "cameras": self.job = Job(self, "Cameras only", ["bash", script, "--cameras", place], str(REPO), kind="cameras")
+            elif what == "tests": self.job = Job(self, "All tests", ["bash", script, place], str(REPO), kind="tests")
+            elif what == "github": self.job = Job(self, "Connect to GitHub", ["bash", str(REPO / "scripts/link-github.sh")], str(REPO), kind="more")
+            elif what == "update": self.job = Job(self, "Update", ["git", "pull", "--ff-only"], str(REPO), kind="update")
+            else:
+                item = next((i for g in self.more() for i in g["items"] if i["id"] == what), None)
+                if not item: return "There is no such button."
+                self.job = Job(self, item["title"], item["run"], item["dir"], keys=item.get("keys", ()), stop=item.get("stop", "\x03"), kind="more", page=[item["id"], item.get("page_title", "Results")] if item["page"] else None)
+            self.changed()
+
+    def reached(self, job, title):
+        if title.startswith("13.") and job.kind == "session" and self.ready: self.settings.update(ready_day=time.strftime("%Y-%m-%d"), ready_with=version()); self.now = version(); self.save()
+
+    def noted(self, job, note):
+        if note.startswith("deploy: "): self.ready = "OK" in note
+
+    def ended(self, job):
+        self.now, self.linked = version(), linked()
+        if job.kind == "update" and job.code == 0 and self.now != self.version: threading.Timer(1.5, again).start()   # the page comes back by itself
+
+    def more(self):
+        """Buttons of other programs on this laptop: ~/<folder>/g1-panel.json =
+        {"title": "...", "items": [{"title": "...", "text": "...", "run": ["bash", "x.sh"], "dir": "a/b", "keys": [["a", "what it means"]], "stop": "q", "page": "x.md"}]}"""
+        out = []
+        for path in sorted(glob.glob(str(Path.home() / "*/g1-panel.json"))):
+            try:
+                g = json.loads(Path(path).read_text()); home = Path(path).parent
+                items = [dict(i, id="%s#%d" % (home.name, n), dir=str(home / i.get("dir", ".")), page=str(home / i["page"]) if i.get("page") else None) for n, i in enumerate(g["items"])]
+                out.append(dict(title=str(g["title"]), text=str(g.get("text", "")), items=[i for i in items if isinstance(i.get("run"), list) and os.path.isdir(i["dir"])]))
+            except (OSError, ValueError, KeyError, TypeError): pass   # a broken file only loses its own buttons
+        return out
+
+    def do(self, d):
+        """One click. -> None or what went wrong, as a sentence."""
+        what, job = d.get("do"), self.job
+        if what == "start": return self.start(d.get("what"), full=bool(d.get("full")))
+        if what == "again": return self.start(self.before[0], **self.before[1]) if self.before else "There is nothing to try again."
+        if what == "set":
+            with self.lock:
+                k, v = d.get("key"), d.get("value")
+                if k == "webcam" and v in ("chest", "head") or k in ("visitors", "video") and isinstance(v, bool): self.settings[k] = v; self.save(); return None
+            return "This cannot be set."
+        if what in ("answer", "stop", "key"):
+            with self.lock:
+                if not self.busy(): return "Nothing is running."
+                if what == "stop": return job.stop()
+                if what == "key": return job.answer(d["text"]) if any(d["text"] == k[0] for k in job.keys) else "There is no such key."
+                if not job.asked or job.asked["id"] != d.get("id"): return "This question is over."
+                chosen = next((label for label, text in job.asked.get("options", []) if text == d["text"]), "")
+                job.answer(str(d["text"]))
+                if chosen == "Cancel": job.stopping = time.time()   # it ends because the user wants it: not a problem
+                return None
+        if what == "home":
+            with self.lock:
+                if not self.busy(): self.job = None; self.changed()
+                if not self.busy() and self.now != self.version: threading.Timer(.5, again).start()   # a session fetched a newer program
+            return None
+        if what == "folder":
+            (REPO / "recordings").mkdir(exist_ok=True); show(str(REPO / "recordings")); return None
+        if what == "login": run("bash", str(HERE / "icons.sh"), "login", "on" if d.get("value") else "off"); self.changed(); return None
+        return "Unknown button."
+
+
+def linked():
+    """Has this laptop its own key to the repository (scripts/link-github.sh)? None = not needed here."""
+    return "g1-github" in run("git", "-C", str(REPO), "config", "core.sshCommand") if sys.platform.startswith("linux") else None
+
+
+def reach(host, port, limit=1.5):
+    try: socket.create_connection((host, port), limit).close(); return True
+    except OSError: return False
+
+
+def show(path):
+    tool = shutil.which("xdg-open") or shutil.which("open")
+    if tool: subprocess.Popen([tool, path], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def days():
+    return sorted((p.parent.name for p in REPO.glob("recordings/*/DAY.md")), reverse=True)[:30]
+
+
+def say():
+    """The things to say from docs/ROBOT-DAY.md: [what you do, what should happen]."""
+    try: rows = re.search(r"\| Do this.*\n\|[-| ]+\n((?:\|.*\n)+)", (REPO / "docs/ROBOT-DAY.md").read_text(encoding="utf-8"))
+    except OSError: return []
+    return [[c.strip() for c in r.split("|")[1:3]] for r in rows[1].splitlines()] if rows else []
+
+
+def again():
+    os.execv(sys.executable, [sys.executable, str(HERE / "server.py")])
+
+
+def page_text(name, panel):
+    """A page of results. Only known files, never a path from outside."""
+    if name in days(): return (REPO / "recordings" / name / "DAY.md").read_text(encoding="utf-8", errors="replace")
+    if name == "mistakes": path = str(REPO / "recordings/MISTAKES.md")
+    else: path = next((i["page"] for g in panel.more() for i in g["items"] if i["id"] == name and i["page"]), None)
+    return Path(path).read_text(encoding="utf-8", errors="replace") if path and os.path.exists(path) else None
+
+
+def handler(panel):
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *a): pass
+
+        def ours(self):   # only this computer, by its own name (another site cannot borrow the address)
+            return self.headers.get("Host", "").rsplit(":", 1)[0] in ("127.0.0.1", "localhost")
+
+        def send(self, code, kind, body):
+            body = body.encode() if isinstance(body, str) else body
+            self.send_response(code)
+            for k, v in (("Content-Type", kind), ("Content-Length", str(len(body))), ("Cache-Control", "no-store"), ("X-Frame-Options", "DENY"), ("Referrer-Policy", "no-referrer")): self.send_header(k, v)
+            self.end_headers(); self.wfile.write(body)
+
+        def allowed(self):
+            given = self.headers.get("X-G1") or parse_qs(urlsplit(self.path).query).get("t", [""])[0]
+            return self.ours() and hmac.compare_digest(given.encode(), TOKEN.encode())
+
+        def do_GET(self):
+            path = urlsplit(self.path).path
+            if not self.ours(): return self.send(403, "text/plain", "no")
+            if path == "/": return self.send(200, "text/html; charset=utf-8", (HERE / "page.html").read_text(encoding="utf-8").replace("@TOKEN@", TOKEN).replace("@SAY@", json.dumps(say()).replace("<", "\\u003c")))
+            if path in FILES: return self.send(200, FILES[path], (HERE / "art" / path[1:]).read_bytes())
+            if path == "/ping": return self.send(200, "application/json", json.dumps(dict(g1="panel", version=panel.version, busy=panel.busy(), pid=os.getpid())))
+            if not self.allowed(): return self.send(403, "text/plain", "no")
+            if path == "/news": return self.follow()
+            if path == "/text":
+                text = page_text(parse_qs(urlsplit(self.path).query).get("name", [""])[0], panel)
+                return self.send(200, "text/plain; charset=utf-8", text) if text is not None else self.send(404, "text/plain", "nothing yet")
+            self.send(404, "text/plain", "no")
+
+        def do_POST(self):
+            size = int(self.headers.get("Content-Length") or 0)
+            body = self.rfile.read(min(size, 10000))
+            if not self.allowed() or size > 10000: return self.send(403, "text/plain", "no")
+            try: wrong = panel.do(json.loads(body))
+            except (ValueError, KeyError, TypeError, OSError) as e: wrong = "That did not work: %s" % type(e).__name__
+            self.send(200, "application/json", json.dumps(dict(wrong=wrong)))
+
+        def follow(self):
+            """Server-sent events: the whole state whenever something changes, and the new lines of the program."""
+            self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.send_header("Cache-Control", "no-store"); self.send_header("Connection", "close"); self.end_headers()
+            turn, job, sent = -1, None, 0
+            try:
+                while True:
+                    with panel.news:
+                        if panel.turn == turn: panel.news.wait(10)
+                        turn = panel.turn
+                    with panel.lock:
+                        v = panel.view()
+                        if panel.job is not job: job, sent = panel.job, 0; v["fresh"] = True
+                        if job: v["lines"] = job.lines[-min(job.number - sent, len(job.lines)):] if job.number > sent else []; sent = job.number
+                    self.wfile.write(b"data: " + json.dumps(v).encode() + b"\n\n"); self.wfile.flush()
+                    time.sleep(.1)
+            except OSError: pass
+            self.close_connection = True
+    return Handler
+
+
+def main():
+    panel = Panel()
+    try: server = ThreadingHTTPServer(("127.0.0.1", PORT), handler(panel))
+    except OSError: raise SystemExit("port %d is in use: the control page is probably open already" % PORT)
+    server.daemon_threads = True
+    signal.signal(signal.SIGTERM, lambda *_: (panel.busy() and os.killpg(panel.job.pid, signal.SIGHUP), os._exit(0)))
+    print("control page: http://127.0.0.1:%d" % PORT, flush=True)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
