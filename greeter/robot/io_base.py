@@ -91,6 +91,9 @@ def _quiet_stderr():
         os.close(saved)
 
 
+MIC_DEAD_S = 5.0  # a mic always sends, also silence
+
+
 class SoundDeviceAudio:
     """Mic and/or speaker through PortAudio (laptop audio, or a USB mic/DAC on the Jetson).
 
@@ -105,6 +108,7 @@ class SoundDeviceAudio:
         self._lock = threading.Lock()
         self._buf = bytearray()
         self._out = self._in = None
+        self._heard, self._closed = 0.0, threading.Event()
         self._latency = 0.0
         self._out_rate, self._out_channels = AUDIO_RATE, 1
         self._rate_state = None  # audioop.ratecv state when the speaker can't do 16 kHz
@@ -165,8 +169,37 @@ class SoundDeviceAudio:
             self._out.start()
             self._latency = float(self._out.latency)
         if self.use_input and on_mic is not None:
-            self._in = self._open_input(sd, on_mic)
+            self._heard = time.monotonic()
+
+            def heard(pcm: bytes) -> None:
+                self._heard = time.monotonic()
+                on_mic(pcm)
+
+            self._in = self._open_input(sd, heard)
             self._in.start()
+            if not self.use_output:  # the library is opened anew below; that would also end a speaker of ours
+                threading.Thread(target=self._keep_mic, args=(sd, heard), name="mic-watch", daemon=True).start()
+
+    def _keep_mic(self, sd, on_mic: MicCallback) -> None:
+        """A USB mic whose cable was out stays silent for good: open it again, until it is back."""
+        while not self._closed.wait(1.0):
+            if time.monotonic() - self._heard < MIC_DEAD_S:
+                continue
+            if self._in is not None:
+                log.warning("mic %r gives no sound (cable out?); trying to open it again", self.input_device)
+            try:
+                old, self._in = self._in, None
+                if old is not None:
+                    with contextlib.suppress(Exception):
+                        old.close()
+                sd._terminate()  # PortAudio lists the devices only when it starts
+                sd._initialize()
+                new = self._open_input(sd, on_mic)
+                new.start()
+                self._in, self._heard = new, time.monotonic()
+                log.info("mic %r is open again", self.input_device)
+            except Exception as exc:  # still out
+                log.debug("mic %r: %s", self.input_device, exc)
 
     def _open_input(self, sd, on_mic: MicCallback):
         """16 kHz mono if the mic takes it; else stereo and/or its own rate, mixed and resampled to 16 kHz mono.
@@ -253,6 +286,7 @@ class SoundDeviceAudio:
             return end + self._latency
 
     def close(self) -> None:
+        self._closed.set()
         for stream in (self._in, self._out):
             if stream is not None:
                 stream.stop()

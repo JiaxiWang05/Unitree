@@ -33,12 +33,25 @@ It cannot change or stop anything. Some Wi-Fis (often eduroam) do not let two de
 
 Click **Stop** twice. Wait for "Everything is saved". Let the robot sit or hang, and hold it; then L2 + B; switch it off and charge it.
 
-## The day before (the person who looks after the robot)
+## The day before: try it once (about 15 minutes, two people)
 
-- [ ] One full start with the button **Open Day**, in the real place and with its Wi-Fi.
-- [ ] Pull the webcam's cable once: does the light turn red? Put it back: green again?
-- [ ] The phone page, if you want it.
-- [ ] Show the person on duty: remote, L2 + B, how to hold the robot, how to change the battery. Give them the robot's password and a phone number to call.
-- [ ] Today's programme is filled in ([ROBOT-DAY.md](ROBOT-DAY.md)).
+In the real place, with its Wi-Fi. Click **Open Day**, then **Try it the day before**. The page shows one small test at a time and ticks by itself what it can see.
 
-None of this has run on the robot yet (1 January 2027). The light has been tested with stand-ins only.
+| | You do | It works when |
+|---|---|---|
+| 1 | Wait | The big light is green |
+| 2 | Stand 1 m in front of it and ask something | It answers |
+| 3 | Pull the webcam's plug behind the robot's neck. The other person holds the remote | The big light turns red, in about 15 seconds |
+| 4 | Push it in again | Green again within a minute, by itself |
+| 5 | Open the light on a phone | The phone shows the same light |
+| 6 | Show the person on duty: L2 + B, holding the robot, the battery, the robot's password, whom to call | They can do it |
+| 7 | Click **Stop** twice | "Ready for the Open Day" |
+
+If something did not work, the last page says what to do. The tab keeps the result, so everybody sees whether it was tried.
+Also fill in today's programme ([ROBOT-DAY.md](ROBOT-DAY.md)).
+
+## The robot's own head light
+
+It speaks to visitors, not to you, and is not the same as the big light: green = "talk to me now". When it cannot see, hear or reach the internet, its head light is a **weak, steady white** in place of green. Visitors see no alarm; the big light tells you what to do.
+
+None of this has run on the robot yet (1 January 2027): tested with stand-ins only.

@@ -404,3 +404,4 @@ A second reader went through everything since 9 December, without knowing what w
 - Release v0.8 with head arch v3; the zips of v0.6 and v0.7, whose arch is 44 mm too short, are removed.
 - Open Day for colleagues: one button, one light, also on a phone; `/health` on the robot; `docs/OPEN-DAY.md`. Clicked through in Chrome with stand-ins; not on the robot.
 - Control page: a program of `g1-panel.json` can be a guide (`steps`, big words, a clock, a last page that says what to do); its Stop needs two clicks while the clock runs.
+- Found while writing the Open Day trial: after a loose cable the webcam and its microphone never came back. Both now open themselves again. Head light weak white while it cannot serve; seven guided tests for the day before. Stand-ins only, not on the robot.

@@ -186,6 +186,11 @@ class LiveView(Channel):
         """``what`` (camera, mic) gave something new just now."""
         self._beats[what] = time.monotonic()
 
+    def still(self, limit: float = 10.0) -> List[str]:
+        """Which of camera and mic have stopped: they gave something before, and now nothing for ``limit`` seconds."""
+        now = time.monotonic()
+        return [k for k, t in list(self._beats.items()) if now - t > limit]
+
     def status(self, data: Dict[str, Any]) -> None:
         self._status = dict(data)
 

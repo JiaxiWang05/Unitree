@@ -70,6 +70,9 @@ def parse_source(source: str) -> Source:
     return int(source) if source.isdigit() else source
 
 
+REOPEN_S = 2.0  # without a picture for so long: open the device again, and again
+
+
 class Camera:
     """Keeps only the most recent frame in memory; older frames are dropped.
 
@@ -153,20 +156,40 @@ class Camera:
     def _run(self) -> None:
         assert self._cap is not None
         file_period = 1.0 / (self._cap.get(cv2.CAP_PROP_FPS) or self.fps) if self._is_file else 0.0
-        next_t = time.monotonic()
+        next_t = good = time.monotonic()
         while not self._stop.is_set():
-            ok, frame = self._cap.read()
+            ok, frame = self._cap.read() if self._cap is not None else (False, None)
             if not ok:
                 if self._is_file:
                     self._cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
                     continue
-                log.warning("camera read failed; retrying")
-                time.sleep(0.2)
+                if time.monotonic() - good < REOPEN_S:
+                    time.sleep(0.2)
+                else:  # its cable was out: the old handle never gives a picture again, so open it anew
+                    self._reopen()
+                    good = time.monotonic()
                 continue
+            good = time.monotonic()
             self._publish(frame)
             if file_period:
                 next_t += file_period
                 time.sleep(max(0.0, next_t - time.monotonic()))
+
+    def _reopen(self) -> None:
+        if self._cap is not None:
+            self._cap.release()
+            self._cap = None
+            log.warning("camera %r gives no picture (cable out?); trying to open it again", self.source)
+        try:
+            cap = self._open()
+        except RuntimeError:
+            return
+        self._cap = cap
+        if not cap.read()[0]:
+            return
+        if self.lock_exposure:
+            self._lock_auto_controls()
+        log.info("camera %r is back", self.source)
 
     def latest(self) -> Tuple[int, Optional[np.ndarray]]:
         """(sequence number, frame). The sequence number grows with every new frame."""

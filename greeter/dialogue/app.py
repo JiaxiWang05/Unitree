@@ -48,6 +48,7 @@ Provider = Tuple[str, Callable[[], Backend]]
 
 LED_COLOURS = {
     "listening": (0, 255, 0),  # green
+    "paused": (20, 20, 20),  # very dim white, steady: do not talk to me now. To be looked at on the robot
     "thinking": (255, 140, 0),  # amber
     "speaking": (0, 60, 255),  # steady blue: green must only ever mean "your turn"
 }
@@ -242,7 +243,17 @@ class GreeterApp:
         """Green only once the microphone really counts: after speaking, the backend ignores it for a moment."""
         if self._led_mode == "listening" and self.backend is not None and not self.backend.ears_open():
             return "speaking"
+        if self._led_mode in ("listening", "idle") and self._paused():
+            return "paused"
         return self._led_mode
+
+    def _paused(self) -> bool:
+        """It cannot serve anybody now: blind, deaf, or without its model. Then no green, which means "just ask". Visitors see no alarm;
+        the person on duty has a light of their own (panel/duty.py)."""
+        if self.live is not None and self.live.still():
+            return True
+        facts = self.facts()
+        return facts["offline"] and not facts["again"]
 
     # --- robot -> dialogue ---------------------------------------------------
     async def _on_robot(self, event: RobotEvent) -> None:

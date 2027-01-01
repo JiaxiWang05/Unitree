@@ -15,7 +15,8 @@ Do not restart that laptop into a new kernel: in November its graphics driver wo
 Guide: [ROBOT-DAY.md](ROBOT-DAY.md). Charge the robot first.
 
 - [ ] The control page finds the robot, sets everything up and starts it.
-- [ ] The button **Open Day**: green when all is well, red when the webcam's cable is pulled, the battery shown is right, the phone page opens in the lab's Wi-Fi ([OPEN-DAY.md](OPEN-DAY.md)).
+- [ ] The tab **Open Day**, button **Try it the day before**: all seven tests ([OPEN-DAY.md](OPEN-DAY.md)). Tests 3 and 4 are new in the robot's program: the webcam's picture and sound must come back by themselves after the cable was out.
+- [ ] While that cable is out: the head light is a weak white, not green. Too bright or too dark? It is `"paused"` in `greeter/dialogue/app.py`.
 - [ ] The first sound comes within about 2 s with the new voice; the ready sentences play at once.
 - [ ] The light turns green within 1.8 m, and the three colours are easy to tell apart.
 - [ ] One person alone can chat with it.

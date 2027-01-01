@@ -26,8 +26,8 @@ def light(robot, job, health, age, internet=True):
         return say("red", "The robot's program does not answer", ON_LAPTOP + "click Stop, wait until it has finished, then start it again")
     ages, battery = health.get("ages") or {}, health.get("battery")
     starting = (health.get("up_s") or 0) < STARTS
-    for what, title, todo in (("camera", "It sees nothing", "Push in the cable of the webcam, behind the robot's neck. Still red after a minute: stop it at the laptop and start it again"),
-                              ("mic", "It hears nothing", "Push in the cable of the webcam, behind the robot's neck: the microphone is in it. Still red after a minute: stop it at the laptop and start it again")):
+    for what, title, todo in (("camera", "It sees nothing", "Push in the cable of the webcam, behind the robot's neck. It comes back by itself. Still red after a minute: stop it at the laptop and start it again"),
+                              ("mic", "It hears nothing", "Push in the cable of the webcam, behind the robot's neck: the microphone is in it. It comes back by itself. Still red after a minute: stop it at the laptop and start it again")):
         if ages.get(what, 0 if starting else STILL + 1) > STILL: return say("red", title, todo)
     if isinstance(battery, (int, float)) and 0 < battery <= EMPTY:
         return say("red", "Battery almost empty: %d%%" % battery, "Let the robot sit or hang on the gantry now. Stop it at the laptop, then change the battery")

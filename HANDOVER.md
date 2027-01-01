@@ -38,7 +38,8 @@ notes in `notes/`. Live checklist: [`docs/TODO.md`](docs/TODO.md).
   machines. The tab of another program also appears when its folder lies inside this repository (`~/Unitree/<folder>/g1-panel.json`). **Never used on the lab laptop or with the robot.**
 - **1 Jan 2027: Open Day for colleagues** (asked for by the user, who need not be there). Tab "Open Day" on the control page: best voice, never a video, then one light with one sentence (`panel/duty.py`, rules in
   `light()`), also on a phone (own read-only page on port 8791 of the Wi-Fi address, off until switched on, 6-digit code, no picture, no words). The signals come from `/health` of the live page (`greeter/robot/liveview.py`): last
-  camera picture, last microphone sound, battery, failed answers. Stop needs two clicks. Tests: `tests/test_duty.py`. Never run on the robot.
+  camera picture, last microphone sound, battery, failed answers. Stop needs two clicks. "Try it the day before" = seven guided tests (`panel/trial.py`). Camera and USB microphone open themselves again after a loose cable
+  (before, they stayed dead). Head light: weak steady white in place of green while blind, deaf or offline (`_paused()` in `greeter/dialogue/app.py`); on purpose not the same as the light for the staff. Tests: `tests/test_duty.py`. Never run on the robot.
 - **Waiting for the user's next visit to the lab: the laptop needs its GitHub key** (ROBOT-DAY step 0: one line in the terminal, then the button "GitHub"). **Remind the user.** When they
   say that the laptop is connected ("好了"): (1) copy the pages in `docs/` that the personal website uses into the website's own repository under `Unitree/` (same addresses; from a fresh
   clone, never from the local folder), (2) make this repository private, (3) bring in `g1-ghost-greeting` with its history and archive the old one (if the laptop already has it in its home folder: move its
