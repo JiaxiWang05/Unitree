@@ -171,7 +171,7 @@ robot.** No face recognition.
 | Chest bracket for the Brio | `hardware/brio_chest_mount/` (test print done in PLA) |
 | Head arch for the Brio (v3, 31 Dec) | `hardware/helmet_ring_mount/`: **files from before 31 Dec 2026 do not fit (legs 44 mm too short)**. Trial feet `trial_feet_plate.stl` (PLA, fit check), then `helmet_crown.stl` + `helmet_foot_left.stl` + `helmet_foot_right.stl` (PETG). Ring screws are M5 × 20 socket cap, no thumb screws. Parts and assembly in its README |
 | Brio bracket inside the head (trial, v2 of 12 Nov) | `hardware/head_brio_mount/`: Unitree's renewed-head (88 mm) stereo mount with its tray swapped for a crossbar, two side plates and a level Brio seat above the depth camera's window. Placed in the public head model (position worked out by fitting Unitree's own mount, about 1 mm) it clears the head and blocks none of the depth camera's talk-spot sight lines; Unitree's own tray blocks all of them. Not printed or fitted. Backup to the arch |
-| One-download bundle | [Release v0.6](https://github.com/JiaxiWang05/Unitree/releases/tag/v0.6), `g1-greeter.zip` (made before the robot-session fixes, and its arch files do not fit; prefer `git clone`) |
+| One-download bundle | [Release v0.8](https://github.com/JiaxiWang05/Unitree/releases/tag/v0.8), `g1-greeter.zip` (1 January 2027, head arch v3). The zips of v0.6 and v0.7 were removed: their arch does not fit. On the lab laptop use `git`, so that Update works |
 | History and research notes | `notes/` (build log, head-mount notes, paper plan files) |
 
 ## Status

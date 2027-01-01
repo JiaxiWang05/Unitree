@@ -47,10 +47,6 @@ The right trial plate is 35 × 92 mm in the slicer (old: 35 × 63 mm).
 - [ ] The robot's own microphone sends only silence. Until then: the Brio's.
 - [ ] The ReSpeaker was not seen by any computer. Try it with a cable that carries data.
 
-## 6. Claude
-
-- [ ] Downloads on GitHub: v0.7 and older hold the old head arch. Replace them with version 3.
-
 ## Safety
 
 - Emergency: **L2 + B**. The robot goes soft and falls: somebody holds it, or it hangs on the gantry. L1 + L2 only switches the voice mode.
