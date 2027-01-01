@@ -109,7 +109,7 @@ notes in `notes/`. Live checklist: [`docs/TODO.md`](docs/TODO.md).
   speaker plugged into the robot, else the laptop's speakers), self-tests, checks the walking
   version on the gantry, runs the standing-visitor test, records **A1 detection trials** for the
   paper (`~/g1-session-logs/trials-*.csv`), calibrates, runs a live AI chat if a key is stored,
-  and records a demo video. Checklist: `docs/TODO.md`, "Next session (session 5)".
+  and records a demo video. Checklist: `notes/build/todo-nov-dec-2026.md`, "Next session (session 5)".
 - **When the user comes back from the robot** they send `session-<time>.log` and `trials-<time>.csv`.
   Summarise them (A1: invited n of N per trial type), update `docs/TODO.md`, this file and the
   paper's TODO marks, then push.
@@ -165,7 +165,7 @@ robot.** No face recognition.
 | OpenRouter budget for the school | `docs/openrouter-budget.xlsx` (+ `.md`): £200, four model options with hours per £ |
 | How to run it | `README.md`; first robot session step by step: [g1-robot-session.html](https://jiaxiwang05.github.io/Unitree/g1-robot-session.html); lab commands: [g1-lab-commands.html](https://jiaxiwang05.github.io/Unitree/g1-lab-commands.html) |
 | **Test plan to 5 Dec 2026** | [`docs/TEST-PLAN.md`](docs/TEST-PLAN.md) (Chinese): four robot sessions with pass marks; the last is a dress rehearsal on 3 Dec |
-| **Live to-do list** | [`docs/TODO.md`](docs/TODO.md): the detailed checklist from the first robot session. Keep it up to date |
+| **Live to-do list** | [`docs/TODO.md`](docs/TODO.md): only what is open now, by who can do it. Keep it short; findings go to `notes/build/`. Old list: [`notes/build/todo-nov-dec-2026.md`](notes/build/todo-nov-dec-2026.md) |
 | Pages (GitHub Pages from `docs/`) | [Open Day scene](https://jiaxiwang05.github.io/Unitree/g1-open-day-scene.html), [animation only](https://jiaxiwang05.github.io/Unitree/g1-open-day-animation.html), [lab day guide (Chinese)](https://jiaxiwang05.github.io/Unitree/g1-lab-day.html), [mic and camera guide](https://jiaxiwang05.github.io/Unitree/mic-camera-guide.html), [head arch install animation (Chinese)](https://jiaxiwang05.github.io/Unitree/head-arch-install.html). Sources and rebuild: `docs/src/` |
 | The three camera mounts compared, with 3D viewers | [camera-mounts.html](https://jiaxiwang05.github.io/Unitree/camera-mounts.html) (`docs/camera-mounts.html`, simplified models in `docs/stl/`) |
 | Chest bracket for the Brio | `hardware/brio_chest_mount/` (test print done in PLA) |
@@ -203,7 +203,7 @@ speaker over TCP (`scripts/laptop_speaker.py`); USB speakers and mics at any rat
 
 **Second robot session (18 Nov 2026):** Brio arrived and is detected by the robot (video and
 mic). Robot internet through the laptop and the robot's apt are fixed (details in
-[`docs/TODO.md`](docs/TODO.md)). `setup-jetson.sh` is done; `deploy.sh` installed everything up to the
+[the old list](notes/build/todo-nov-dec-2026.md)). `setup-jetson.sh` is done; `deploy.sh` installed everything up to the
 TensorRT export, which failed for want of `onnx` on aarch64 + Python 3.8. With `install.sh` fixed,
 the re-run built the TensorRT engine (885 s), then the robot's battery ran out while the slow
 offline voice lines were being made (now fixed in `clips.py`; all 16 were made on the laptop).
@@ -223,7 +223,7 @@ changed colour but TtsMaker and our clip stayed silent (twice), with every servi
 **the robot's speaker output is faulty** (report to the lab and Unitree). **Use a USB speaker**
 (`GREETER_SPEAKER_DEVICE`; 44.1/48 kHz and stereo devices are converted automatically).
 The distance calibration that day is wrong (someone else in view): redo it. Details in
-[`docs/TODO.md`](docs/TODO.md), "Done on 2 December".
+[the old list](notes/build/todo-nov-dec-2026.md), "Done on 2 December".
 
 **Hardware:** the Logitech Brio 4K for Business (960-001746) has arrived and works on the robot
 (`/dev/v4l/by-id/usb-046d_Logitech_BRIO_BC9F0E13-video-index0`). The head arch v3 is ready to print (trial feet first) but not printed

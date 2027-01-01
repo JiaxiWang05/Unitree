@@ -72,9 +72,14 @@ ol.steps > li.done { opacity: .62; }
 .expect b { color: var(--ok); }
 .cmd { position: relative; margin: 8px 0; }
 .cmd pre { margin: 0; background: var(--term-bg); color: var(--term-ink); font-family: var(--mono); font-size: 13.5px; line-height: 1.6; padding: 12px 64px 12px 14px; border-radius: 10px; overflow-x: auto; white-space: pre; }
-.cmd button { position: absolute; top: 8px; right: 8px; font: 500 12px var(--body); color: var(--term-ink); background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2); border-radius: 6px; padding: 3px 9px; cursor: pointer; }
-.cmd button:hover { background: rgba(255,255,255,.22); }
-.cmd .where { position: absolute; top: -9px; left: 12px; font: 600 11px var(--body); background: var(--surface); color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 0 7px; }
+.cmd button { position: absolute; top: 8px; right: 8px; font: 500 12px var(--body); color: #e6e8ee; background: #343740; border: 1px solid #50545f; border-radius: 6px; padding: 3px 9px; cursor: pointer; }
+.cmd button:hover { background: #4a4e5a; }
+.cmd { border-left: 6px solid var(--line); border-radius: 12px; margin-top: 20px; }
+.cmd .where { position: absolute; top: -12px; left: 10px; font: 700 12.5px/1.6 var(--body); letter-spacing: .03em; background: var(--surface); border: 1.5px solid currentColor; border-radius: 6px; padding: 0 9px; }
+.on-laptop { border-left-color: var(--you); } .on-laptop .where, .t-laptop { color: var(--you); background: var(--you-soft); }
+.on-robot { border-left-color: var(--robot); } .on-robot .where, .t-robot { color: var(--robot); background: var(--robot-soft); }
+.on-mac { border-left-color: var(--me); } .on-mac .where, .t-mac { color: var(--me); background: var(--me-soft); }
+.machine { font-weight: 700; font-size: 13px; letter-spacing: .03em; border: 1.5px solid currentColor; border-radius: 6px; padding: 1px 9px; white-space: nowrap; }
 figure { margin: 12px 0 4px; overflow-x: auto; }
 figure svg { width: 100%; height: auto; display: block; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 figcaption { color: var(--muted); font-size: 13.5px; margin-top: 6px; }
@@ -113,6 +118,7 @@ svg .mono { font-family: var(--mono); }
 <header>
   <div class="eyebrow">G1 OPEN DAY GREETER · FIRST ROBOT SESSION</div>
   <h1>Step by step: install the program on the robot, then test everything</h1>
+  <p class="lede"><b>Is the robot already installed?</b> Then you do not need this page: follow the <a href="https://github.com/JiaxiWang05/Unitree/blob/open-day-experience/docs/ROBOT-DAY.md">robot day guide</a>, one icon and buttons. This page is for a first install by hand and for finding faults.</p>
   <p class="lede">There are six parts and they take about two and a half hours, twenty minutes of which is waiting for the install. Each step says who does it, how to do it and what you should see afterwards. You can tick off each step; the ticks are saved only in the browser on this computer.</p>
   <div class="legend">
     <span class="who you">You</span><span>Hands-on work in the lab</span>
@@ -128,6 +134,17 @@ svg .mono { font-family: var(--mono); }
     <a href="#s5"><span class="n">5</span><b>Finish: compare, calibrate, send</b><small>15 minutes</small></a>
   </nav>
   <div class="warnbox"><b>Safety:</b> whenever the robot is powered, one person holds the remote. If the robot behaves wrongly, press <b>L2 + B</b>: it goes into damping mode and slowly falls (① Damping in the key table on the remote), so somebody must be next to it to hold it, or it must hang on the gantry. Keep the space around it clear during the walking test.</div>
+  <div class="note" id="where" style="margin-top:14px">
+    <h3>Laptop or robot? Look at the start of the line in the terminal</h3>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>Label on the command</th><th>The line in your terminal starts with</th><th>How to get there</th></tr></thead>
+      <tbody>
+        <tr><td><span class="machine t-laptop">LAPTOP</span></td><td>anything that is not <code>unitree@</code>, for example <code>adaptive@adaptive-…</code></td><td>Open a new terminal on the lab Ubuntu laptop. If you are on the robot, type <code>exit</code></td></tr>
+        <tr><td><span class="machine t-robot">ROBOT</span></td><td><code>unitree@ubuntu</code></td><td>On the laptop: <code>ssh unitree@192.168.123.164</code>, then <code>cd ~/g1-greeter</code></td></tr>
+        <tr><td><span class="machine t-mac">MAC</span></td><td>your Mac's name</td><td>Terminal on your Mac</td></tr>
+      </tbody></table></div>
+    <p>Some laptop commands contain <code>ssh … '…'</code>. Type them on the laptop; they do their work on the robot by themselves and then ask for the robot's password.</p>
+  </div>
 </header>
 
 <!-- ================= 0 ================= -->
@@ -142,8 +159,8 @@ svg .mono { font-family: var(--mono); }
         <ul style="margin:0;padding-left:20px">
           <li>The lab Ubuntu computer (it needs an Ethernet port) and an Ethernet cable</li>
           <li>Your Mac (I work on it), on the same Wi-Fi as the Ubuntu computer</li>
-          <li>The portable router: switch it on and note the Wi-Fi name and password</li>
-          <li>The OpenAI API key (hidden when you type it in the script)</li>
+          <li>The portable router: switch it on and note the Wi-Fi name and password. <b>No router?</b> The laptop can share its internet (part 1)</li>
+          <li>The OpenAI API key (hidden when you type it in the script). <b>No key yet?</b> Most of this page works without one (<a href="#nokey">what works</a>)</li>
         </ul>
         <ul style="margin:0;padding-left:20px">
           <li>The robot remote, fully charged</li>
@@ -187,7 +204,7 @@ svg .mono { font-family: var(--mono); }
       <text x="815" y="205" text-anchor="middle" class="s-muted" font-size="12.5">robot online by Wi-Fi,</text>
       <text x="815" y="224" text-anchor="middle" class="s-muted" font-size="12.5">your Mac on it too</text>
     </svg>
-    <figcaption>The cable is used only in this part. After the setup, the robot joins the router's Wi-Fi by itself, and I work on it remotely from your Mac over the same Wi-Fi. The robot must never walk with the cable attached.</figcaption>
+    <figcaption>With a router the cable is used only in this part (without one it stays in, see the step about the laptop's internet). After the setup, the robot joins the router's Wi-Fi by itself, and I work on it remotely from your Mac over the same Wi-Fi. The robot must never walk with the cable attached.</figcaption>
   </figure>
   <ol class="steps">
     <li data-k="s1a"><div class="step-top"><h3>Plug one end of the cable into the Ubuntu computer and the other into the port on the robot's back</h3><span class="who you">You</span></div></li>
@@ -214,18 +231,33 @@ svg .mono { font-family: var(--mono); }
           <text x="40" y="200" class="s-ink" font-size="14">Then click "Apply" and switch the wired connection off and on again.</text>
         </svg>
       </figure>
-      <div class="cmd"><span class="where">Ubuntu terminal</span><pre>ping -c 3 192.168.123.164</pre><button type="button">Copy</button></div>
+      <div class="cmd on-laptop"><span class="where">LAPTOP</span><pre>ping -c 3 192.168.123.164</pre><button type="button">Copy</button></div>
       <p class="expect"><b>You should see:</b> <code>3 packets transmitted, 3 received</code>. If there is no reply, check the cable and the address you just typed.</p></li>
     <li data-k="s1c"><div class="step-top"><h3>Download the project code on Ubuntu</h3><span class="who you">You</span></div>
-      <div class="cmd"><span class="where">Ubuntu terminal</span><pre>git clone https://github.com/JiaxiWang05/Unitree.git
+      <div class="cmd on-laptop"><span class="where">LAPTOP</span><pre>git clone https://github.com/JiaxiWang05/Unitree.git
 cd Unitree</pre><button type="button">Copy</button></div>
       <p class="why"><b>Why:</b> the setup script <code>scripts/setup-jetson.sh</code> is in this project. It is sent from the computer to the robot and run there.</p></li>
     <li data-k="s1d"><div class="step-top"><h3>Let this computer log in to the robot without a password from now on</h3><span class="who you">You</span></div>
-      <div class="cmd"><span class="where">Ubuntu terminal</span><pre>ssh-copy-id unitree@192.168.123.164</pre><button type="button">Copy</button></div>
+      <div class="cmd on-laptop"><span class="where">LAPTOP</span><pre>ssh-copy-id unitree@192.168.123.164</pre><button type="button">Copy</button></div>
       <p>It asks for the robot's password once. Type it yourself (nothing appears on the screen while you type).</p>
       <p class="why">If it says <code>no identities found</code>, first run <code>ssh-keygen -t ed25519</code>, press Enter three times, then run the command above again.</p></li>
+    <li data-k="s1net"><div class="step-top"><h3>Only without a router: give the robot the laptop's internet over the cable</h3><span class="who you">You</span></div>
+      <p>Skip this step if you have the portable router. The laptop must be on a Wi-Fi with internet. Do it <b>before</b> the setup script: the script then finds the internet, says <code>already online</code> and does not ask for a Wi-Fi.</p>
+      <p><b>1.</b> Let the laptop pass the robot's traffic on. It asks for the <b>laptop's</b> password.</p>
+      <div class="cmd on-laptop"><span class="where">LAPTOP</span><pre>sudo sysctl -w net.ipv4.ip_forward=1
+sudo iptables -t nat -A POSTROUTING -s 192.168.123.164 -o $(ip route | awk '/^default/ {print $5; exit}') -j MASQUERADE
+sudo iptables -I FORWARD -s 192.168.123.164 -j ACCEPT
+sudo iptables -I FORWARD -d 192.168.123.164 -j ACCEPT
+sudo iptables -I DOCKER-USER -j ACCEPT 2&gt;/dev/null</pre><button type="button">Copy</button></div>
+      <p class="why">The last line is for laptops with Docker, which blocks this otherwise. Without Docker it does nothing.</p>
+      <p><b>2.</b> Tell the robot to use the laptop. It asks for the <b>robot's</b> password.</p>
+      <div class="cmd on-laptop"><span class="where">LAPTOP · works on the robot by itself</span><pre>ssh -t unitree@192.168.123.164 'sudo ip route replace default via 192.168.123.99 dev eth0 &amp;&amp; sudo resolvectl dns eth0 192.168.50.1 1.1.1.1'</pre><button type="button">Copy</button></div>
+      <p><b>3.</b> Check it. Do not use <code>ping</code>: the lab Wi-Fi blocks it.</p>
+      <div class="cmd on-laptop"><span class="where">LAPTOP · works on the robot by itself</span><pre>ssh unitree@192.168.123.164 'curl -sI --max-time 8 https://google.com | head -1'</pre><button type="button">Copy</button></div>
+      <p class="expect"><b>You should see:</b> a line that starts with <code>HTTP/</code>.</p>
+      <p class="why"><b>Good to know:</b> it lasts until the laptop or the robot restarts or the cable is pulled; then do this step again. The cable stays in, so do not do the walking test. The robot has no Wi-Fi address this way: use <code>192.168.123.164</code> everywhere, type the commands on the laptop and not on the Mac, and skip the last step of this part.</p></li>
     <li data-k="s1e"><div class="step-top"><h3>Run the setup script</h3><span class="who you">You</span></div>
-      <div class="cmd"><span class="where">Ubuntu terminal, in the Unitree folder</span><pre>scp scripts/setup-jetson.sh unitree@192.168.123.164:~ &amp;&amp; ssh -t unitree@192.168.123.164 'sudo bash ~/setup-jetson.sh'</pre><button type="button">Copy</button></div>
+      <div class="cmd on-laptop"><span class="where">LAPTOP · in the Unitree folder</span><pre>scp scripts/setup-jetson.sh unitree@192.168.123.164:~ &amp;&amp; ssh -t unitree@192.168.123.164 'sudo bash ~/setup-jetson.sh'</pre><button type="button">Copy</button></div>
       <figure>
         <svg viewBox="0 0 900 330" role="img" aria-label="The four stages of the setup script and the four questions it asks">
           <rect x="10" y="10" width="880" height="310" rx="12" fill="#15171c" />
@@ -245,10 +277,11 @@ cd Unitree</pre><button type="button">Copy</button></div>
         </svg>
         <figcaption>It asks for four things in total: robot password, Wi-Fi name, Wi-Fi password, OpenAI key. You type all of them yourself. If the last two lines are green, it worked.</figcaption>
       </figure>
-      <p class="why">If it says <code>still no internet</code>: check that the router has signal and that the Wi-Fi name and password are right, then run the same command again. Running it more than once does no harm.</p></li>
+      <p class="why">If it says <code>still no internet</code>: check that the router has signal and that the Wi-Fi name and password are right, then run the same command again. Running it more than once does no harm.</p>
+      <p class="why"><b>No key yet?</b> Press Enter at <code>OpenAI API key</code>. Nothing breaks; you can add a key later.</p></li>
     <li data-k="s1f"><div class="step-top"><h3>Send me the last line, then let my Mac log in too</h3><span class="who you">You</span></div>
       <p>Copy the line <code>tell Claude: the robot is ready at unitree@…</code> to me. Then connect your Mac to the same router's Wi-Fi and run this once in the Mac's terminal (it also asks for the robot's password once):</p>
-      <div class="cmd"><span class="where">Mac terminal</span><pre>ssh-copy-id unitree@&lt;the Wi-Fi address from the script&gt;</pre><button type="button">Copy</button></div>
+      <div class="cmd on-mac"><span class="where">MAC</span><pre>ssh-copy-id unitree@&lt;the Wi-Fi address from the script&gt;</pre><button type="button">Copy</button></div>
       <p class="why"><b>Why:</b> until now only the Ubuntu computer can log in without a password. I work on your Mac, so the Mac must be able to log in to the robot too.</p></li>
   </ol>
 </section>
@@ -256,6 +289,25 @@ cd Unitree</pre><button type="button">Copy</button></div>
 <!-- ================= 2 ================= -->
 <section class="stage" id="s2">
   <div class="stage-head"><span class="tag">2</span><h2>I install (you tape the floor meanwhile)</h2><span class="time">About 20 minutes</span></div>
+  <div class="note" id="nokey">
+    <h3>Without an API key</h3>
+    <p>The robot then speaks a few fixed sentences in a mechanical voice. It does not understand what you say: it only hears <i>that</i> you spoke, and answers every time with the same kind of sentence.</p>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>Works without a key</th><th>Needs a key</th></tr></thead>
+      <tbody><tr><td>Install, self-test, cameras, microphone, loudspeaker, distance calibration, noticing and inviting people, lights, one whole visit, walking test</td>
+      <td>Real answers, naming your clothes, questions about Durham, two people at once, cutting in, saying goodbye after 90 seconds, echo test</td></tr></tbody></table></div>
+    <p><b>Install</b> (in place of step 1 below), without starting the program at boot:</p>
+    <div class="cmd on-laptop"><span class="where">LAPTOP · in the Unitree folder</span><pre>bash scripts/deploy.sh unitree@192.168.123.164 --no-service</pre><button type="button">Copy</button></div>
+    <p>It may end with a list <code>still to do</code> that names the missing key. That is normal.</p>
+    <p><b>On our robot</b> the built-in loudspeaker is broken and the built-in microphone sends only silence. Use the Brio's microphone and a USB speaker: two lines in the settings file (last step of part 4), <code>GREETER_MIC_DEVICE=BRIO</code> and <code>GREETER_SPEAKER_DEVICE=</code> with a part of the speaker's name, as <code>.venv/bin/python -m sounddevice</code> shows it on the robot.</p>
+    <p><b>Self-test</b> (in place of step 1 of part 3):</p>
+    <div class="cmd on-robot"><span class="where">ROBOT</span><pre>.venv/bin/python -m greeter --check --check-sound --scripted</pre><button type="button">Copy</button></div>
+    <p class="expect"><b>You should see:</b> <code>PASS backend scripted (no network needed)</code> in place of the two lines about the key.</p>
+    <p><b>One visit</b> (in place of step 1 of part 4). The log appears in the same terminal; <b>Ctrl + C</b> stops it. For the walking test add <code>--roam</code>.</p>
+    <div class="cmd on-robot"><span class="where">ROBOT</span><pre>.venv/bin/python -m greeter --scripted</pre><button type="button">Copy</button></div>
+    <p><b>When you have a key</b> from OpenRouter, type it yourself; it stays hidden. Then add the line <code>GREETER_BACKEND=openrouter</code> to the settings file (last step of part 4). For an OpenAI key leave out <code>OPENROUTER_API_KEY</code> and the extra line.</p>
+    <div class="cmd on-laptop"><span class="where">LAPTOP · in the Unitree folder</span><pre>bash scripts/set-api-key.sh unitree@192.168.123.164 OPENROUTER_API_KEY</pre><button type="button">Copy</button></div>
+  </div>
   <ol class="steps">
     <li data-k="s2a"><div class="step-top"><h3>I deploy the program, run the self-test and start the service</h3><span class="who me">Claude</span></div>
       <p>I run <code>scripts/deploy.sh</code> on your Mac. On the robot it: creates the Python environment; installs the CUDA build of torch, YOLO, CycloneDDS and the Unitree SDK; downloads the human pose model and converts it to TensorRT (this step takes about 5 minutes); finds the chest camera; makes a dozen or so backup voice clips (including the new "Hey there! Come and say hi!"); runs the self-test; and sets the service to start at boot.</p>
@@ -298,10 +350,10 @@ cd Unitree</pre><button type="button">Copy</button></div>
 <!-- ================= 3 ================= -->
 <section class="stage" id="s3">
   <div class="stage-head"><span class="tag">3</span><h2>Hardware self-test</h2><span class="time">15 minutes</span></div>
-  <div class="note">I can run the commands below, or you can: first log in to the robot with <code>ssh unitree@&lt;Wi-Fi address&gt;</code>, then <code>cd ~/g1-greeter</code>. The test tools need the camera, so stop the service first: <code>systemctl --user stop g1-greeter</code>.</div>
+  <div class="note">I can run the commands below, or you can: first log in to the robot with <code>ssh unitree@&lt;Wi-Fi address&gt;</code> (by cable: <code>ssh unitree@192.168.123.164</code>), then <code>cd ~/g1-greeter</code>. The test tools need the camera, so stop the service first: <code>systemctl --user stop g1-greeter</code>.</div>
   <ol class="steps">
     <li data-k="s3a"><div class="step-top"><h3>Full self-test with the speaker test</h3><span class="who me">Claude</span><span class="who you">You listen</span></div>
-      <div class="cmd"><span class="where">On the robot</span><pre>.venv/bin/python -m greeter --check --check-sound</pre><button type="button">Copy</button></div>
+      <div class="cmd on-robot"><span class="where">ROBOT</span><pre>.venv/bin/python -m greeter --check --check-sound</pre><button type="button">Copy</button></div>
       <figure>
         <svg viewBox="0 0 900 300" role="img" aria-label="Example self-test output: one line per item, PASS green, WARN yellow, FAIL red">
           <rect x="10" y="10" width="880" height="280" rx="12" fill="#15171c" />
@@ -332,11 +384,11 @@ cd Unitree</pre><button type="button">Copy</button></div>
       </table></div></li>
     <li data-k="s3b"><div class="step-top"><h3>Record 5 seconds from the microphone and listen to it</h3><span class="who you">You speak</span></div>
       <p>Stand 1 metre in front of the robot. When the command starts, say a few sentences normally.</p>
-      <div class="cmd"><span class="where">On the robot</span><pre>python3 scripts/record_mic.py</pre><button type="button">Copy</button></div>
-      <div class="cmd"><span class="where">Mac or Ubuntu terminal: copy it back to listen</span><pre>scp unitree@&lt;Wi-Fi address&gt;:g1-greeter/mic_test.wav .</pre><button type="button">Copy</button></div>
+      <div class="cmd on-robot"><span class="where">ROBOT</span><pre>python3 scripts/record_mic.py</pre><button type="button">Copy</button></div>
+      <div class="cmd on-laptop"><span class="where">LAPTOP or MAC · copy it back to listen</span><pre>scp unitree@&lt;Wi-Fi address&gt;:g1-greeter/mic_test.wav .</pre><button type="button">Copy</button></div>
       <p class="expect"><b>You should hear:</b> your voice clearly, without a constant hum. If it is not clear, tell me and we will think about adding an external microphone.</p></li>
     <li data-k="s3c"><div class="step-top"><h3>See what the camera sees, live</h3><span class="who you">You move around</span></div>
-      <div class="cmd"><span class="where">On the robot</span><pre>.venv/bin/python -m greeter.robot.calibrate</pre><button type="button">Copy</button></div>
+      <div class="cmd on-robot"><span class="where">ROBOT</span><pre>.venv/bin/python -m greeter.robot.calibrate</pre><button type="button">Copy</button></div>
       <p>It prints one line per second: how many people it sees, how far away each one is, whether they face the robot and whether they are in the talk spot. Stand on the 1, 2 and 3 m marks, then walk into the talk spot, and check that the numbers change with you. Press <b>Ctrl + C</b> to stop.</p>
       <p class="expect"><b>You should see:</b> distances that roughly match the marks (a few tens of centimetres off is normal; you calibrate in part 5); <code>spot occupied</code> appears when you step into the talk spot.</p></li>
   </ol>
@@ -347,7 +399,7 @@ cd Unitree</pre><button type="button">Copy</button></div>
   <div class="stage-head"><span class="tag">4</span><h2>Test the conversation and the new features</h2><span class="time">45 minutes</span></div>
   <ol class="steps">
     <li data-k="s4a"><div class="step-top"><h3>Start the service and open the live log</h3><span class="who me">Claude</span></div>
-      <div class="cmd"><span class="where">On the robot</span><pre>systemctl --user start g1-greeter
+      <div class="cmd on-robot"><span class="where">ROBOT</span><pre>systemctl --user start g1-greeter
 journalctl --user -u g1-greeter -f</pre><button type="button">Copy</button></div>
       <p class="why">The log shows the state changes (<code>state idle -&gt; noticed …</code>) and what each side said (<code>visitor:</code> / <code>robot:</code>). Each test below says which line to look for.</p></li>
     <li data-k="s4b"><div class="step-top"><h3>Make the robot stand up</h3><span class="who you">You</span></div>
@@ -400,9 +452,9 @@ journalctl --user -u g1-greeter -f</pre><button type="button">Copy</button></div
           <dt>Expect</dt><dd>It finishes both sentences. If it stops halfway by itself (it takes its own voice for somebody cutting in), there is echo: set <code>GREETER_DUPLEX=0</code> again. If it is fine, try again and cut in on purpose while it speaks; it should stop and listen to you.</dd></dl></div>
       </div></li>
     <li data-k="s4e"><div class="step-top"><h3>How to change the settings (needed for the two tests above)</h3><span class="who me">Claude</span><span class="who you">or you</span></div>
-      <div class="cmd"><span class="where">On the robot</span><pre>nano ~/.config/g1-greeter/greeter.env</pre><button type="button">Copy</button></div>
+      <div class="cmd on-robot"><span class="where">ROBOT</span><pre>nano ~/.config/g1-greeter/greeter.env</pre><button type="button">Copy</button></div>
       <p>Add a line at the end of the file, for example <code>GREETER_ROAM=1</code>. Press <b>Ctrl + O</b> and Enter to save, then <b>Ctrl + X</b> to exit. Then restart the service:</p>
-      <div class="cmd"><span class="where">On the robot</span><pre>systemctl --user restart g1-greeter</pre><button type="button">Copy</button></div>
+      <div class="cmd on-robot"><span class="where">ROBOT</span><pre>systemctl --user restart g1-greeter</pre><button type="button">Copy</button></div>
       <p class="why">This file also contains the OpenAI key. Do not send it to anybody and do not take a screenshot of it.</p></li>
   </ol>
 </section>
@@ -412,16 +464,16 @@ journalctl --user -u g1-greeter -f</pre><button type="button">Copy</button></div
   <div class="stage-head"><span class="tag">5</span><h2>Finish: compare the two cameras, calibrate the distance, send me the results</h2><span class="time">15 minutes</span></div>
   <ol class="steps">
     <li data-k="s5a"><div class="step-top"><h3>Compare how the depth camera and the webcam judge "is somebody in the talk spot"</h3><span class="who me">Claude</span></div>
-      <div class="cmd"><span class="where">On the robot</span><pre>.venv/bin/python -m greeter.spot_compare recordings/$(date +%F)/trace.jsonl</pre><button type="button">Copy</button></div>
+      <div class="cmd on-robot"><span class="where">ROBOT</span><pre>.venv/bin/python -m greeter.spot_compare recordings/$(date +%F)/trace.jsonl</pre><button type="button">Copy</button></div>
       <p class="expect"><b>You will see:</b> the percentage of time the two agree, how long each one alone says "somebody is there", and the time of each disagreement. The difference shows best if, during the tests, somebody stood sideways and a short student stepped in.</p></li>
     <li data-k="s5b"><div class="step-top"><h3>Calibrate the distance (always, if the camera has moved)</h3><span class="who you">You stand</span><span class="who me">Claude runs it</span></div>
       <p>For example, when the Brio moves from the chest to the arch on the head, or when the camera is replaced. Stop the service first. Face the robot and stand on the 1, 2 and 3 m marks in turn as it tells you, 8 seconds on each mark, with a countdown on the screen.</p>
-      <div class="cmd"><span class="where">On the robot</span><pre>systemctl --user stop g1-greeter
+      <div class="cmd on-robot"><span class="where">ROBOT</span><pre>systemctl --user stop g1-greeter
 .venv/bin/python -m greeter.robot.calibrate --stand-at 1 2 3
 systemctl --user start g1-greeter</pre><button type="button">Copy</button></div>
       <p class="expect"><b>You should see:</b> a last line <code>GREETER_DIST_K=… saved to …</code>. The new value is used after the service restarts.</p></li>
     <li data-k="s5c"><div class="step-top"><h3>Send me today's log and results</h3><span class="who you">You</span></div>
-      <div class="cmd"><span class="where">On the robot</span><pre>journalctl --user -u g1-greeter --since today &gt; ~/g1-greeter/today.log</pre><button type="button">Copy</button></div>
+      <div class="cmd on-robot"><span class="where">ROBOT</span><pre>journalctl --user -u g1-greeter --since today &gt; ~/g1-greeter/today.log</pre><button type="button">Copy</button></div>
       <p>Also tell me which tests went well, which did not, and roughly at what time. I will use the log and the recordings to tune the thresholds (seconds before it cuts in, walk detection, distance and so on).</p></li>
     <li data-k="s5d"><div class="step-top"><h3>End</h3><span class="who you">You</span></div>
       <p>Use the remote to make the robot sit down or hang it back on the gantry, then switch it off. Put the cable away; whenever the robot is going to walk, it must not have a cable attached.</p></li>

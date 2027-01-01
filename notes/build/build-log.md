@@ -397,3 +397,7 @@ A second reader went through everything since 9 December, without knowing what w
 - The robot's cable may now go into any network port, also on a new laptop: `robot-session.sh` step 1 sees a cable in a port that is not set up, asks once "Does it go to the robot?" and then moves the connection `g1`
   there or makes it. Never asked about: Wi-Fi, a port that gives the internet, an empty port. A wrong Yes is put back when no robot answers there, also after Stop. Tested with the real NetworkManager on Ubuntu 22.04 and 24.04 (`tests/test_cable_real.py`, job `cable`): new laptop, other port
   and back, cable out and in, restart, "No". 22.04 showed a fault that stand-ins had not: an empty port can keep the robot's address.
+
+## 2027-01-01: guide and to-do list
+- `docs/g1-robot-session.html`: every command carries a coloured label LAPTOP, ROBOT or MAC, with a table that shows how to tell them apart; new step for a robot without a router (internet over the cable, the same commands as `share_internet` in `robot-session.sh`); new box "Without an API key". Read in Chrome, commands not run on the robot again. The public website shows it only after the merge into `main`.
+- `docs/TODO.md` holds only what is open now; the old list is `notes/build/todo-nov-dec-2026.md`.
