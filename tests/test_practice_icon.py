@@ -47,7 +47,7 @@ class Mac:
 
     def click(self):
         began = time.monotonic()
-        code = subprocess.run(["bash", str(self.folder / "src/panel/practice/open.sh"), "--quiet"], env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=90).returncode
+        code = subprocess.run(["bash", str(self.folder / "open.sh"), "--quiet"], env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=90).returncode
         return code, time.monotonic() - began
 
     def version(self):
@@ -95,6 +95,13 @@ def test_an_open_page_gets_it_by_itself_but_not_while_something_runs(mac):
     assert mac.version() == first and mac.click()[0] == 0 and mac.version() == first
     page.do(do="stop")
     page.until(lambda v: v["job"]["code"] is not None)
+    time.sleep(12)
+    assert mac.version() == first  # somebody reads the last page, or wants to report a problem
+    page.do(do="writing", value=True)
+    page.do(do="home")
+    time.sleep(12)
+    assert mac.version() == first  # and somebody writes a report
+    page.do(do="writing", value=False)
     mac.until(second)
 
 
@@ -104,6 +111,12 @@ def test_without_internet_it_opens_what_it_has(mac):
     (mac.folder / "src/.git/index.lock").write_text("")  # and the last update was cut off
     code, took = mac.click()
     assert code == 0 and mac.version() == first and took < 30
+    page = Page(mac.port)
+    page.until(lambda v: v["robot"])
+    page.do(do="start", what="update")
+    job = page.until(lambda v: v["job"]["code"] is not None)["job"]
+    assert job["code"] == 1 and "GitHub did not answer" in job["reason"]  # and it does not say "the newest program"
+    page.do(do="home")
     (mac.hub.parent / "away").rename(mac.hub)
     second = mac.push("second")
     mac.until(second)
@@ -128,3 +141,78 @@ def test_it_follows_main_when_the_branch_is_gone(mac):
     git(mac.hub, "branch", "-D", "open-day-experience")
     second = mac.push("merged")
     assert mac.click()[0] == 0 and mac.version() == second
+
+
+@pytest.mark.parametrize("fault", ["if then fi (\n", "exit 1\n"])
+def test_a_mistake_in_the_starter_itself_does_not_lock_the_icon(mac, fault):
+    mac.click()
+    first, starter = mac.version(), mac.hub / "panel/practice/open.sh"
+    good = starter.read_text()
+    starter.write_text("#!/bin/bash\n" + fault + good)
+    mac.push("broken")
+    mac.click()
+    assert mac.version() == first
+    starter.write_text(good)
+    third = mac.push("repaired")
+    mac.click()
+    mac.until(third)
+
+
+def network(mac, script):
+    """Every connection to "GitHub" runs this first."""
+    way = mac.home / "way.sh"
+    way.write_text("#!/bin/bash\n" + script + '\nexec git-upload-pack "$@"\n')
+    way.chmod(0o755)
+    git(mac.folder / "src", "config", "remote.origin.uploadpack", str(way))
+
+
+def test_a_click_on_start_while_it_fetches_leaves_somebody_to_watch(mac):
+    mac.click()
+    first, page = mac.version(), Page(mac.port)
+    page.until(lambda v: v["robot"])
+    network(mac, "touch %s; sleep 3" % (mac.home / "fetching"))
+    second = mac.push("second")
+    (mac.home / "fetching").unlink() if (mac.home / "fetching").exists() else None
+    end = time.monotonic() + 20
+    while not (mac.home / "fetching").exists() and time.monotonic() < end:
+        time.sleep(0.05)
+    page.do(do="start", what="point")
+    page.until(lambda v: v["job"]["asked"])
+    time.sleep(6)
+    assert mac.version() == first
+    page.do(do="stop")
+    page.until(lambda v: v["job"]["code"] is not None)
+    page.do(do="home")
+    mac.until(second)
+
+
+def test_the_internet_goes_away_between_the_two_halves_of_an_update(mac):
+    """Git deletes files before it has the new ones: then the version that worked would be broken."""
+    first = git(mac.hub, "log", "-1", "--format=%h", "--abbrev=7")
+    (mac.hub / "panel/duty.py").rename(mac.hub / "panel/duty2.py")
+    for name in ("server.py", "trial.py"):
+        f = mac.hub / "panel" / name
+        f.write_text(f.read_text().replace("import duty", "import duty2 as duty") + "\n")
+    second = mac.push("second")
+    network(mac, "[[ -e %s ]] && exit 1; touch %s" % ((mac.home / "once",) * 2))
+    assert mac.click()[0] == 0 and mac.version() == first
+    network(mac, "")
+    assert mac.click()[0] == 0 and mac.version() == second
+
+
+def test_nobody_takes_the_practice_for_the_robot(mac):
+    study = mac.home / "Desktop/Work/study"
+    study.mkdir(parents=True)
+    (study / "practise.command").write_text("")
+    mac.click()
+    page = Page(mac.port)
+    v = page.until(lambda v: v["robot"])
+    assert v["login"] is None  # the button "At login" is for Ubuntu
+    page.do(do="report", text="strange")
+    page.until(lambda v: v["saved"])
+    text = next((mac.home / "Desktop").glob("G1 problem*.txt")).read_text()
+    assert "PRACTICE, NO ROBOT     on a Mac." in text
+    run = json.loads((mac.folder / "run/laptop/study/g1-panel.json").read_text())["items"][0]["run"]
+    run[run.index("-c") + 1] = "env"  # what a Terminal that starts now would get
+    got = subprocess.run(run, env=dict(os.environ, G1_PANEL_PORT="1", LAB="x"), stdout=subprocess.PIPE, universal_newlines=True).stdout
+    assert "G1_" not in got and "LAB=" not in got and "HOME=%s\n" % mac.home in got

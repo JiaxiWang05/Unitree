@@ -241,7 +241,7 @@ class Panel:
         self.turn, self.job, self.robot, self.live, self.internet, self.newer, self.ready = 0, None, None, False, None, None, False   # newer: how many versions, None = not known
         self.version = self.now = version(); self.settings = dict(SETTINGS); self.before, self.linked, self.leaving, self.cable = None, linked(), False, False
         self.tried = trial.load(STATE / "open-day-trial.json")   # the last trial of the Open Day
-        self.past, self.story, self.saved, self.opened = None, [], None, time.time()   # for a report: the program before this one, what has changed when, the last report
+        self.past, self.story, self.saved, self.opened, self.writing = None, [], None, time.time(), 0   # for a report: the program before this one, what has changed when, the last report
         self.health, self.phone = None, None   # health: (what the robot says about itself, when)
         STATE.mkdir(parents=True, exist_ok=True)
         try: self.settings.update({k: v for k, v in json.loads((STATE / "panel.json").read_text()).items() if k in SETTINGS})
@@ -257,7 +257,7 @@ class Panel:
 
     def view(self):
         with self.lock:
-            return dict(version=self.version, robot=self.robot, address="%s:%d" % (ROBOT, LIVE_PORT), live=self.live, internet=self.internet, newer=self.newer, settings=self.settings, login=(Path.home() / ".config/autostart/g1-robot.desktop").exists(),
+            return dict(version=self.version, robot=self.robot, address="%s:%d" % (ROBOT, LIVE_PORT), live=self.live, internet=self.internet, newer=self.newer, settings=self.settings, login=None if os.environ.get("G1_PRACTICE_VERSION") else (Path.home() / ".config/autostart/g1-robot.desktop").exists(),
                         first=not self.set_up_today(), job=self.job.view() if self.job else None, more=self.more(), busy=self.busy(), days=days(), linked=self.linked, cable=self.cable, duty=self.light() if self.job and self.job.duty else None, tried=self.tried, only=bool(ONLY), saved=self.saved,
                         phone=dict(url=self.phone.url, code=self.phone.code) if self.phone else None)
 
@@ -399,7 +399,7 @@ class Panel:
             about = lambda j: "%s, started %s, %s" % (j.title, at(j.began), "still running" if j.code is None else "ended %s with code %s%s" % (at(j.ended_at), j.code, " after Stop" if j.stopping else ""))
             bad = lambda j: [n[0] for n in j.notes if n[1] == "bad"]
             s = {k: v for k, v in self.settings.items() if k not in ("ready_with", "ready_day", "day")}; v = j.view() if j else {}
-            facts = [["Program", about(j) if j else "nothing has run since this page was opened, " + at(self.opened)], ["Program before it", p and about(p)],
+            facts = [["PRACTICE, NO ROBOT", os.environ.get("G1_PRACTICE_VERSION")], ["Program", about(j) if j else "nothing has run since this page was opened, " + at(self.opened)], ["Program before it", p and about(p)],
                      ["Step", j and " > ".join(j.steps[-8:])], ["It asks", j and j.asked and j.asked["text"]], ["On the screen", j and (j.now or j.done)], ["Last line", v.get("last")], ["Something wrong", bad(j) if j else None], ["Wrong in the one before", bad(p) if p else None],
                      ["The light", self.light() if j and j.duty and self.job is j else None], ["The robot says", now], ["Robot connected", "yes" if self.robot else "NO"], ["Its program answers", "NO" if not self.live else "yes" if now is not None else "NO: its port is open, but no answer in 3 seconds. It hangs, or has just started"],
                      ["Internet", "yes" if self.internet else "NO"], ["A cable that is new", "yes" if self.cable else None], ["Settings", s], ["Set up today", "yes" if self.set_up_today() else "no"],
@@ -440,6 +440,7 @@ class Panel:
             with self.lock:
                 if not (self.busy() and job.trial and job.open): return "No trial is running."
                 wrong = job.trial.answer(d.get("value")); self.changed(); return wrong
+        if what == "writing": self.writing = time.time() if d.get("value") else 0; return None   # a report is being written: no new version of the practice page now
         if what == "report": return self.report(str(d.get("text") or ""))
         if what == "phone":
             with self.lock:
@@ -542,7 +543,7 @@ def handler(panel):
             if not self.ours(): return self.send(403, "text/plain", "no")
             if path == "/": return self.send(200, "text/html; charset=utf-8", (HERE / "page.html").read_text(encoding="utf-8").replace("@TOKEN@", TOKEN).replace("@SAY@", json.dumps(say()).replace("<", "\\u003c")))
             if path in FILES: return self.send(200, FILES[path], (HERE / "art" / path[1:]).read_bytes())
-            if path == "/ping": return self.send(200, "application/json", json.dumps(dict(g1="panel", version=panel.version, busy=panel.busy(), pid=os.getpid())))
+            if path == "/ping": return self.send(200, "application/json", json.dumps(dict(g1="panel", version=panel.version, busy=panel.busy(), shown=panel.job is not None or time.time() - panel.writing < 900, pid=os.getpid())))
             if not self.allowed(): return self.send(403, "text/plain", "no")
             if path == "/news": return self.follow()
             if path == "/text":
