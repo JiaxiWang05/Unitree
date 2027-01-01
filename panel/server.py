@@ -24,6 +24,7 @@ STATE = Path.home() / ".config/g1-menu"
 SETTINGS = dict(webcam="chest", visitors=False, video=False, ready_day="", ready_with="", day="")
 TOKEN = secrets.token_urlsafe(24)   # the page carries it; other web pages in the same browser do not know it
 ANSI = re.compile(r"\x1b(\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[()][A-Z0-9]|[=>])")
+CLOCK = re.compile(r"\s*\d+:\d\d \| ")
 BAD = re.compile(r"\bFAIL(ED)?\b|\bNONE\b|NO BRIO|\b(not|NOT) (heard|good|copied|seen|invited)\b|\(should not|NO goodbye|SILENT|has a problem|no OPENROUTER|CONFLICT|tilt the webcam|cannot see")
 TITLES = [("1.", "Find the robot"), ("2.", "Prepare the microphone"), ("3.", "Install the newest program"), ("4.", "Connect the loudspeaker"), ("5.", "Write the settings"),
           ("6.", "Test the robot"), ("10.", "Check webcam and distance"), ("11.", "Check the talk"), ("13.", "Open the information point"), ("SUMMARY", "Finish")]
@@ -61,7 +62,7 @@ def question(line, quiet, secret):
     pairs = re.findall(r"(\w+) = ([^=]+?)(?=, \w+ = |: ?$|$)", text)
     if pairs and quiet > .4 and re.search(r"(^|[.?:] ?)\w+ = ", text):
         words = text[:text.index(pairs[0][0] + " = ")].strip()
-        return dict(kind="choice", text=words or "What next?", options=[[w.strip().capitalize(), ("" if k == "Enter" else k) + "\n"] for k, w in pairs])
+        return dict(kind="choice", text=words or "What next?", options=[[w.strip()[:1].upper() + w.strip()[1:], ("" if k == "Enter" else k) + "\n"] for k, w in pairs])
     m = re.search(r"Press Enter(?:, then | to ([\w ]+)| when ([\w ]+))?", text)
     if m and quiet > .3 and (text[-1] in ".:)" or m[2]):
         label = (m[1] or m[2] or "Continue").strip().capitalize()   # "Press Enter to record, q to stop." -> a button "Record"
@@ -79,6 +80,7 @@ class Job:
     def __init__(self, panel, title, cmd, cwd, answers=(), keys=(), stop="\x03", kind="session", plan=(), page=None, duty=False):
         self.panel, self.title, self.kind, self.keys, self.stop_key, self.answers, self.page = panel, title, kind, list(keys), stop, list(answers), page
         self.lines, self.line, self.steps, self.notes, self.asked, self.number, self.plan = [], "", [], [], None, 0, list(plan)
+        self.done, self.counted = None, False   # done: what a small program says at its end, in big letters. counted: its clock has begun ("3:05 | All is well")
         self.duty, self.since = duty, None   # duty: Open Day, somebody looks after it who does not know it. since: when it began to talk
         self.open, self.now, self.killed = False, None, False   # open: it talks (or shows the cameras) now, so Stop lets it save first. now: what the person has to do at this moment, in big letters
         self.began, self.heard, self.code, self.stopping, self.answered, self.told = time.time(), time.monotonic(), None, None, -1, 0
@@ -135,6 +137,7 @@ class Job:
             elif part:
                 if getattr(self, "fresh", False): self.line = ""
                 self.fresh = False; self.line += part.replace("\x07", "")
+                if CLOCK.match(self.line): self.counted = True
         self.panel.changed()
 
     def end_line(self):
@@ -148,6 +151,8 @@ class Job:
             if any(m[1].startswith(k) for k, _ in MORE[:5]): self.open = True
             self.panel.reached(self, m[1])
         elif re.match(r"Port \S+\. Yes gives |robot answers ping$", line): self.notes = [n for n in self.notes if not n[0].startswith("cable: ")]   # "not seen" is over
+        elif line.startswith(">>> done: "): self.done = (line[10:].split(" | ") + [""])[:2]
+        elif self.kind == "more" and line.startswith(">>> now: "): self.now = (line[9:].split(" | ") + [""])[:2]
         elif line.startswith(">>> open: "): self.open, self.since = True, time.monotonic()
         elif re.match(r">>> (now: |stand on the )", line):   # the second one comes from greeter/robot/calibrate.py
             text = re.sub(r"\b(\d)\.0 m\b", r"\1 m", line[4:].replace("now: ", "", 1)); self.now = [text[0].upper() + text[1:], "Go there now" if text.lower().startswith("stand") else "Then click End this step"]
@@ -183,6 +188,8 @@ class Job:
         new = [l.strip() for l in self.lines[-min(self.number - self.told, 16):] if l.strip()] if self.number > self.told else []
         if kind == "password": return ["That password was not right. Try again"] if any(re.search("Permission denied|try again|incorrect", l) for l in new) else []
         if self.kind == "tests" and not (new and BAD.search(new[-1])): return [l for l in new[-6:] if re.match(r"[A-Z][a-z0-9]+[ ,]", l) and len(l) > 15 and "onnection to" not in l][-4:]
+        if self.kind == "more" and self.plan:   # with steps: only what was said in this step; what came before is technical
+            last = next((n for n, l in enumerate(reversed(new)) if l.startswith("===")), len(new)); new = new[len(new) - last:]
         if self.kind == "more": return [l for l in new[-6:] if not re.match(r"===|>>> |OK ", l)][-4:]
         return [l[4:] for l in new if l.startswith(">>> ") and [l[4:300], "bad"] in self.notes][-3:]
 
@@ -200,14 +207,14 @@ class Job:
             self.asked, self.killed = None, True   # like closing the terminal window; the script then closes the connection
             try: os.killpg(self.pid, signal.SIGHUP)
             except ProcessLookupError: pass   # it has just ended
-        else: self.answer(self.stop_key if first else "\x03")   # a second Ctrl-C does no harm: the script does not let it end the copying
+        else: self.answer(self.stop_key if first and (self.counted or not (self.plan and self.kind == "more")) else "\x03")   # a second Ctrl-C does no harm: the script does not let it end the copying
         self.panel.changed()
 
     def view(self):
         last = next((l.strip()[:300] for l in [self.line] + self.lines[:-51:-1] if l.strip()), "")   # also a line that is written again and again: time, loudness
         why = next((l for l in self.lines if re.match(r"(ssh|fatal|error): ", l)), last) if self.kind == "update" else last   # git says the reason first and general advice last
         said = [l.strip() for l in self.lines[-60:] if l.strip() and not l.startswith((">>> ", "==="))][-30:] if self.kind == "more" and self.code is not None else []   # of a small program the last lines are the result
-        return dict(title=self.title, kind=self.kind, duty=self.duty, page=self.page, said=said, plan=self.plan, steps=self.steps, notes=self.notes[-40:], asked=self.asked, now=self.now, open=self.open, ends=self.ends_all(), keys=self.keys, began=self.began, code=self.code, last=last, reason=why if self.code else "",
+        return dict(title=self.title, kind=self.kind, duty=self.duty, page=self.page, said=said, plan=self.plan, steps=self.steps, notes=self.notes[-40:], asked=self.asked, now=self.now, done=self.done, counted=self.counted, open=self.open, ends=self.ends_all(), keys=self.keys, began=self.began, code=self.code, last=last, reason=why if self.code else "",
                     patience=PATIENCE, stopping=self.stopping, number=self.number)
 
 
@@ -317,7 +324,7 @@ class Panel:
             else:
                 item = next((i for g in self.more() for i in g["items"] if i["id"] == what), None)
                 if not item: return "There is no such button."
-                self.job = Job(self, item["title"], item["run"], item["dir"], keys=item.get("keys", ()), stop=item.get("stop", "\x03"), kind="more", page=[item["id"], item.get("page_title", "Results")] if item["page"] else None)
+                self.job = Job(self, item["title"], item["run"], item["dir"], keys=item.get("keys", ()), stop=item.get("stop", "\x03"), kind="more", plan=[str(s) for s in item.get("steps", ())], page=[item["id"], item.get("page_title", "Results")] if item["page"] else None)
             self.changed()
 
     def reached(self, job, title):
@@ -342,7 +349,8 @@ class Panel:
 
     def more(self):
         """Buttons of other programs on this laptop: ~/<folder>/g1-panel.json =
-        {"title": "...", "items": [{"title": "...", "text": "...", "run": ["bash", "x.sh"], "dir": "a/b", "keys": [["a", "what it means"]], "stop": "q", "page": "x.md"}]}"""
+        {"title": "...", "items": [{"title": "...", "text": "...", "run": ["bash", "x.sh"], "dir": "a/b", "keys": [["a", "what it means"]], "stop": "q", "page": "x.md", "steps": ["First", "Second"]}]}
+        With "steps" the page shows how far it is, and the keys (a third word = only while that word is shown) only while the program writes a clock again and again: "3:05 | All is well"."""
         out = []
         for path in sorted(glob.glob(str(Path.home() / "*/g1-panel.json")) + glob.glob(str(REPO / "*/g1-panel.json"))):   # beside this repository, or a folder in it
             try:

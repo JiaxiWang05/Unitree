@@ -244,6 +244,35 @@ while true; do printf '\\r 1.0 min | P1 -40 dB '; read -rsn1 -t 1 k && [[ $k == 
     assert j["said"] == ["OK    sound: 4 inputs", "MISSING camera: none"]
 
 
+@linux
+def test_a_program_with_steps_is_a_guide(lab, page):
+    """Big words, a clock, the last page; only what belongs to this step is shown; Stop is Ctrl+C until the clock runs, then the program's own key."""
+    home = lab / "laptop/tools"
+    home.mkdir(parents=True)
+    (home / "g1-panel.json").write_text(json.dumps(dict(title="Tools", items=[dict(title="Next", run=["bash", "a.sh"], keys=[["a", "Mark"]], stop="q", steps=["First", "The talk"])])))
+    (home / "a.sh").write_text("""trap 'echo "Nothing was recorded."; exit 1' INT
+echo "STATE   technical"; echo "==== First ===="; echo "Say hello"; read -r -p "Read it aloud. Press Enter when they have heard it. q + Enter = cancel. " a
+echo ">>> now: Person 1, please | Microphone 1 is listening"; for i in $(seq 1 200); do [[ -e go ]] && break; sleep .1; done
+echo "==== The talk ===="; while true; do printf '\\r0:01 | All is well'; read -rsn1 -t 1 k && [[ $k == q ]] && break; done; printf '\\nCHECK: P3 is quiet\\n>>> done: Saved | The next group can come\\n'
+""")
+    what = page.until(lambda v: v["more"])["more"][0]["items"][0]["id"]
+    page.do(do="start", what=what)
+    q = page.answer("Read it aloud", "They have heard it")
+    assert q["before"] == ["Say hello"]
+    j = page.until(lambda v: v["job"]["now"])["job"]
+    assert j["now"] == ["Person 1, please", "Microphone 1 is listening"] and j["plan"] == ["First", "The talk"] and j["steps"] == ["First"] and not j["counted"]
+    page.do(do="stop")
+    j = page.until(lambda v: v["job"]["code"] is not None)["job"]
+    assert j["stopping"] and not j["counted"] and not j["done"] and j["reason"] == "Nothing was recorded."
+    (home / "go").touch()
+    page.do(do="again")
+    page.answer("Read it aloud", "They have heard it")
+    assert page.until(lambda v: v["job"]["counted"])["job"]["last"] == "0:01 | All is well"
+    page.do(do="stop")
+    j = page.until(lambda v: v["job"]["code"] == 0)["job"]
+    assert j["done"] == ["Saved", "The next group can come"] and "CHECK: P3 is quiet" in j["said"]
+
+
 def test_what_goes_wrong_is_marked(panel_code):
     for line in ("check: FAIL  camera       no frame in 3 s", "check: FAIL mic cannot open BRIO", "live check: FAIL  api key      OPENROUTER_API_KEY not set", "calibration: FAILED",
                  "mic: NO BRIO listed", "distance: 1.5 m seen as nobody: not good", "cable: the robot's cable is not seen. Is the robot on, and the cable in at both ends?", "cable: setting up the port enp3s0 FAILED", "recordings: copy FAILED (they stay on the robot)",
