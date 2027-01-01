@@ -16,12 +16,13 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import duty, trial
+import duty, report, trial
 REPO = HERE.parent
 PORT = int(os.environ.get("G1_PANEL_PORT", 8790))
 ROBOT, LIVE_PORT = os.environ.get("G1_ROBOT", "192.168.123.164"), int(os.environ.get("G1_LIVE_PORT", 8080))
 STATE = Path.home() / ".config/g1-menu"
 SETTINGS = dict(webcam="chest", visitors=False, video=False, ready_day="", ready_with="", day="")
+ONLY = os.environ.get("G1_PANEL_ONLY")   # a folder with g1-panel.json: show only its buttons marked "practice", nothing of the robot (practise.command on a Mac)
 TOKEN = secrets.token_urlsafe(24)   # the page carries it; other web pages in the same browser do not know it
 ANSI = re.compile(r"\x1b(\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[()][A-Z0-9]|[=>])")
 CLOCK = re.compile(r"\s*\d+:\d\d \| ")
@@ -29,6 +30,7 @@ BAD = re.compile(r"\bFAIL(ED)?\b|\bNONE\b|NO BRIO|\b(not|NOT) (heard|good|copied
 TITLES = [("1.", "Find the robot"), ("2.", "Prepare the microphone"), ("3.", "Install the newest program"), ("4.", "Connect the loudspeaker"), ("5.", "Write the settings"),
           ("6.", "Test the robot"), ("10.", "Check webcam and distance"), ("11.", "Check the talk"), ("13.", "Open the information point"), ("SUMMARY", "Finish")]
 MORE = [("7.", "Test walking and the remote"), ("8.", "Test with standing visitors"), ("9.", "Trials for the paper"), ("12.", "Record a demo video"), ("Both cameras", "Open the cameras"), ("The robot has an older", "Install the newest program")]
+KEEP = 20000   # lines of one program
 ONLY_FIRST = ("2.", "3.", "5.", "6.", "10.", "11.")   # the later starts of a day leave these out
 FILES = {"/icon.png": "image/png", "/archivo.woff2": "font/woff2", "/chest-full.webp": "image/webp", "/chest-rim.webp": "image/webp", "/head-full.webp": "image/webp", "/head-rim.webp": "image/webp"}
 PATIENCE = 90   # seconds after Stop before the page offers to close the program by force: it copies the recordings first
@@ -77,13 +79,14 @@ def question(line, quiet, secret):
 class Job:
     """One program in a terminal of its own."""
 
-    def __init__(self, panel, title, cmd, cwd, answers=(), keys=(), stop="\x03", kind="session", plan=(), page=None, duty=False):
+    def __init__(self, panel, title, cmd, cwd, answers=(), keys=(), stop="\x03", kind="session", plan=(), page=None, duty=False, practice=False):
         self.panel, self.title, self.kind, self.keys, self.stop_key, self.answers, self.page = panel, title, kind, list(keys), stop, list(answers), page
         self.lines, self.line, self.steps, self.notes, self.asked, self.number, self.plan = [], "", [], [], None, 0, list(plan)
         self.trial = None   # the seven tests of the day before the Open Day
         self.done, self.counted = None, False   # done: what a small program says at its end, in big letters. counted: its clock has begun ("3:05 | All is well")
         self.duty, self.since = duty, None   # duty: Open Day, somebody looks after it who does not know it. since: when it began to talk
         self.open, self.now, self.killed = False, None, False   # open: it talks (or shows the cameras) now, so Stop lets it save first. now: what the person has to do at this moment, in big letters
+        self.cwd, self.practice, self.first, self.ended_at = cwd, practice, [], None   # first: its first 80 lines
         self.began, self.heard, self.code, self.stopping, self.answered, self.told = time.time(), time.monotonic(), None, None, -1, 0
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
@@ -124,7 +127,7 @@ class Job:
         with self.panel.lock:
             if self.line.strip(): self.end_line()
             self.code = os.WEXITSTATUS(code) if os.WIFEXITED(code) else -os.WTERMSIG(code)
-            self.asked = None
+            self.asked, self.ended_at = None, time.time()
             self.panel.ended(self)
             self.panel.changed()
         os.close(self.fd)
@@ -141,9 +144,14 @@ class Job:
                 if CLOCK.match(self.line): self.counted = True
         self.panel.changed()
 
+    def add(self, line):
+        """A whole Open Day fits (the robot writes at least 360 lines an hour); of an even longer run the first ones are kept as well, for a report."""
+        if self.number < report.FIRST: self.first = self.lines + [line]
+        self.lines.append(line); self.number += 1; del self.lines[:-KEEP]
+
     def end_line(self):
         line, self.line, self.fresh = re.sub(r"^(\^C)+", "", self.line.rstrip()), "", False   # the terminal shows Stop as ^C
-        self.lines.append(line); self.number += 1; del self.lines[:-3000]
+        self.add(line)
         m = re.match(r"=+ (.+?) =+$", line)
         if m:
             name = next((t for k, t in TITLES + MORE if m[1].startswith(k) and self.kind != "more"), None) or textwrap.shorten(re.sub(r"^\d+\. ", "", m[1]), 60, placeholder=" ...")
@@ -161,8 +169,16 @@ class Job:
         elif self.now and re.match(r" *[\d.]+ s +\d+ fps", line): self.now[1] = "It is looking at you: %.0f of 7 seconds" % float(line.split()[0])
         elif line.startswith(">>> "):
             self.now = None
+            m = re.match(r"microphone \d+: ", line[4:])
+            if m: self.notes = [n for n in self.notes if not n[0].startswith(m[0])]   # tried again: only the newest counts
             self.notes.append([line[4:300], "bad" if BAD.search(line) else "skip" if "skipped" in line else "ok"])
             self.panel.noted(self, line[4:])
+
+    def text(self, last):
+        """For a report: its first lines, always, and the newest."""
+        lines = self.lines + [self.line] * bool(self.line.strip()); gone = self.number - len(self.lines)   # gone: no longer kept here
+        if gone <= len(self.first): return report.cut(self.first[:gone] + lines, last)
+        return report.cut(self.first) + ["", "... %d lines are not kept ..." % (gone - len(self.first)), ""] + report.cut(lines, last)
 
     def look(self):
         """Is it waiting for an answer?"""
@@ -175,7 +191,7 @@ class Job:
         if q and not self.stopping:
             for words, answer in self.answers:
                 if words in q["text"]:
-                    self.lines.append("(answered by itself: %s)" % answer); self.number += 1
+                    self.add("(answered by itself: %s)" % answer)
                     return self.answer(answer + "\n")
         if q:
             q = dict(q, id="%d-%d" % (self.number, len(self.line)), before=self.before(q["kind"]))
@@ -215,7 +231,7 @@ class Job:
         last = next((l.strip()[:300] for l in [self.line] + self.lines[:-51:-1] if l.strip()), "")   # also a line that is written again and again: time, loudness
         why = next((l for l in self.lines if re.match(r"(ssh|fatal|error): ", l)), last) if self.kind == "update" else last   # git says the reason first and general advice last
         said = [l.strip() for l in self.lines[-60:] if l.strip() and not l.startswith((">>> ", "==="))][-30:] if self.kind == "more" and self.code is not None else []   # of a small program the last lines are the result
-        return dict(title=self.title, kind=self.kind, duty=self.duty, page=self.page, said=said, plan=self.plan, steps=self.steps, notes=self.notes[-40:], asked=self.asked, now=self.now, done=self.done, counted=self.counted, trial=self.trial.view() if self.trial else None, open=self.open, ends=self.ends_all(), keys=self.keys, began=self.began, code=self.code, last=last, reason=why if self.code else "",
+        return dict(title=self.title, kind=self.kind, duty=self.duty, page=self.page, said=said, plan=self.plan, steps=self.steps, notes=self.notes[-40:], asked=self.asked, now=self.now, done=self.done, counted=self.counted, trial=self.trial.view() if self.trial else None, open=self.open, practice=self.practice, ends=self.ends_all(), keys=self.keys, began=self.began, code=self.code, last=last, reason=why if self.code else "",
                     patience=PATIENCE, stopping=self.stopping, number=self.number)
 
 
@@ -225,6 +241,7 @@ class Panel:
         self.turn, self.job, self.robot, self.live, self.internet, self.newer, self.ready = 0, None, None, False, None, None, False   # newer: how many versions, None = not known
         self.version = self.now = version(); self.settings = dict(SETTINGS); self.before, self.linked, self.leaving, self.cable = None, linked(), False, False
         self.tried = trial.load(STATE / "open-day-trial.json")   # the last trial of the Open Day
+        self.past, self.story, self.saved, self.opened = None, [], None, time.time()   # for a report: the program before this one, what has changed when, the last report
         self.health, self.phone = None, None   # health: (what the robot says about itself, when)
         STATE.mkdir(parents=True, exist_ok=True)
         try: self.settings.update({k: v for k, v in json.loads((STATE / "panel.json").read_text()).items() if k in SETTINGS})
@@ -241,7 +258,7 @@ class Panel:
     def view(self):
         with self.lock:
             return dict(version=self.version, robot=self.robot, address="%s:%d" % (ROBOT, LIVE_PORT), live=self.live, internet=self.internet, newer=self.newer, settings=self.settings, login=(Path.home() / ".config/autostart/g1-robot.desktop").exists(),
-                        first=not self.set_up_today(), job=self.job.view() if self.job else None, more=self.more(), busy=self.busy(), days=days(), linked=self.linked, cable=self.cable, duty=self.light() if self.job and self.job.duty else None, tried=self.tried,
+                        first=not self.set_up_today(), job=self.job.view() if self.job else None, more=self.more(), busy=self.busy(), days=days(), linked=self.linked, cable=self.cable, duty=self.light() if self.job and self.job.duty else None, tried=self.tried, only=bool(ONLY), saved=self.saved,
                         phone=dict(url=self.phone.url, code=self.phone.code) if self.phone else None)
 
     def light(self):
@@ -263,7 +280,10 @@ class Panel:
         (STATE / "webcam").write_text(self.settings["webcam"] + "\n"); self.changed()
 
     # ---------- watching
+    def tell(self, what): self.story.append(time.strftime("%a %d %b %H:%M:%S ") + what); del self.story[:-200]
+
     def watch_robot(self):
+        if ONLY: return
         flag, turn = "-W" if sys.platform.startswith("linux") else "-t", 0
         while True:
             robot = ping(flag) or bool(self.robot) and ping(flag)   # one lost answer is not yet a pulled cable
@@ -272,30 +292,30 @@ class Panel:
             cable = not robot and other_cable()
             if (robot, live, net, cable) != (self.robot, self.live, self.internet, self.cable):
                 self.robot, self.live, self.internet, self.cable = robot, live, net, cable; self.changed()
+                self.tell("robot %s, its program %s, internet %s" % tuple("yes" if x else "NO" for x in (robot, live, net)))
             if not self.busy():
                 with self.lock: self.new_day()
             turn += 1; time.sleep(2 if self.busy() else 4)
 
     def watch_health(self):
         """Only while it talks on an Open Day: asks the robot every 3 seconds how it is."""
-        ask, shown = build_opener(ProxyHandler({})), None
+        shown = None
         while True:
             j = self.job
             if j and j.duty and j.open and j.code is None:
-                try:
-                    got = json.loads(ask.open("http://%s:%d/health" % (ROBOT, LIVE_PORT), timeout=3).read(20000))
-                    if isinstance(got, dict): self.health = (got, time.monotonic())
-                except (OSError, ValueError): pass
+                got = health()
+                if got is not None: self.health = (got, time.monotonic())
             now = self.light() if j and j.duty else None
             if j and j.trial and j.open and not j.asked and j.code is None:
                 with self.lock:
                     if j.trial.look(now, bool(self.phone and self.phone.tickets)): self.changed()
+            if now and (shown is None or now["title"] != shown["title"]): self.tell("the big light: %(colour)s, %(title)s" % now)
             if now != shown: shown = now; self.changed()
             time.sleep(3)
 
     def watch_updates(self):
         wait = 30
-        while True:
+        while not ONLY:
             if not self.busy():
                 env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
                 if not linked(): env["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes"   # it would win over the laptop's own key
@@ -312,8 +332,9 @@ class Panel:
     def start(self, what, **more):
         with self.lock:
             if self.leaving: return "One moment, the page is starting again"
+            if ONLY and not any(i["id"] == what for g in self.more() for i in g["items"]): return "This page is only for practice."
             if self.busy(): return "Something is running already. Stop it first."
-            self.before = (what, more)
+            self.before, last = (what, more), self.job
             s, script = self.settings, str(REPO / "scripts/robot-session.sh"); place = "--" + s["webcam"]
             if what in ("point", "openday"):
                 day = what == "openday"   # visitors: always the best voice, never a video
@@ -330,8 +351,8 @@ class Panel:
             else:
                 item = next((i for g in self.more() for i in g["items"] if i["id"] == what), None)
                 if not item: return "There is no such button."
-                self.job = Job(self, item["title"], item["run"], item["dir"], keys=item.get("keys", ()), stop=item.get("stop", "\x03"), kind="more", plan=[str(s) for s in item.get("steps", ())], page=[item["id"], item.get("page_title", "Results")] if item["page"] else None)
-            self.changed()
+                self.job = Job(self, item["title"], item["run"], item["dir"], keys=item.get("keys", ()), stop=item.get("stop", "\x03"), kind="more", practice=bool(item.get("practice")), plan=[str(s) for s in item.get("steps", ())], page=[item["id"], item.get("page_title", "Results")] if item["page"] else None)
+            self.past = last or self.past; self.tell("started: " + self.job.title); self.changed()
 
     def reached(self, job, title):
         if title.startswith("13.") and job.kind == "session" and self.ready: self.settings.update(ready_day=time.strftime("%Y-%m-%d"), ready_with=version()); self.now = version(); self.save()
@@ -343,7 +364,7 @@ class Panel:
         if note.startswith("deploy: "): self.ready = "OK" in note
 
     def ended(self, job):
-        self.now, self.linked = version(), linked()
+        self.now, self.linked = version(), linked(); self.tell("ended with code %s%s: %s" % (job.code, " after Stop" if job.stopping else "", job.title))
         if job.trial and job.trial.results:
             job.trial.end(job.code == 0 and bool(job.stopping)); self.tried = job.trial.summary()
             try: (STATE / "open-day-trial.json").write_text(json.dumps(self.tried, indent=1))
@@ -362,13 +383,38 @@ class Panel:
         {"title": "...", "items": [{"title": "...", "text": "...", "run": ["bash", "x.sh"], "dir": "a/b", "keys": [["a", "what it means"]], "stop": "q", "page": "x.md", "steps": ["First", "Second"]}]}
         With "steps" the page shows how far it is, and the keys (a third word = only while that word is shown) only while the program writes a clock again and again: "3:05 | All is well"."""
         out = []
-        for path in sorted(glob.glob(str(Path.home() / "*/g1-panel.json")) + glob.glob(str(REPO / "*/g1-panel.json"))):   # beside this repository, or a folder in it
+        for path in [str(Path(ONLY) / "g1-panel.json")] if ONLY else sorted(glob.glob(str(Path.home() / "*/g1-panel.json")) + glob.glob(str(REPO / "*/g1-panel.json"))):   # beside this repository, or a folder in it
             try:
                 g = json.loads(Path(path).read_text()); home = Path(path).parent
-                items = [dict(i, id="%s#%d" % (home.name if home.parent == Path.home() else home.relative_to(REPO.parent), n), dir=str(home / i.get("dir", ".")), page=str(home / i["page"]) if i.get("page") else None) for n, i in enumerate(g["items"])]
-                out.append(dict(title=str(g["title"]), text=str(g.get("text", "")), items=[i for i in items if isinstance(i.get("run"), list) and os.path.isdir(i["dir"])]))
+                items = [dict(i, id="%s#%d" % (home.name if ONLY or home.parent == Path.home() else home.relative_to(REPO.parent), n), dir=str(home / i.get("dir", ".")), page=str(home / i["page"]) if i.get("page") else None) for n, i in enumerate(g["items"])]
+                out.append(dict(title=str(g["title"]), text=str(g.get("text", "")), items=[i for i in items if isinstance(i.get("run"), list) and os.path.isdir(i["dir"]) and (not ONLY or i.get("practice"))]))
             except (OSError, ValueError, KeyError, TypeError, AttributeError): pass   # a broken file only loses its own buttons
         return out
+
+    def report(self, words):
+        """Everything that helps to find a fault, in one file on the Desktop. -> None or what went wrong"""
+        now, at = health() if self.live else None, report.moment
+        with self.lock:
+            j = self.job or self.past; p = self.past if self.job and self.past is not self.job else None   # p: the one before; after "Try again" the fault is there
+            about = lambda j: "%s, started %s, %s" % (j.title, at(j.began), "still running" if j.code is None else "ended %s with code %s%s" % (at(j.ended_at), j.code, " after Stop" if j.stopping else ""))
+            bad = lambda j: [n[0] for n in j.notes if n[1] == "bad"]
+            s = {k: v for k, v in self.settings.items() if k not in ("ready_with", "ready_day", "day")}; v = j.view() if j else {}
+            facts = [["Program", about(j) if j else "nothing has run since this page was opened, " + at(self.opened)], ["Program before it", p and about(p)],
+                     ["Step", j and " > ".join(j.steps[-8:])], ["It asks", j and j.asked and j.asked["text"]], ["On the screen", j and (j.now or j.done)], ["Last line", v.get("last")], ["Something wrong", bad(j) if j else None], ["Wrong in the one before", bad(p) if p else None],
+                     ["The light", self.light() if j and j.duty and self.job is j else None], ["The robot says", now], ["Robot connected", "yes" if self.robot else "NO"], ["Its program answers", "NO" if not self.live else "yes" if now is not None else "NO: its port is open, but no answer in 3 seconds. It hangs, or has just started"],
+                     ["Internet", "yes" if self.internet else "NO"], ["A cable that is new", "yes" if self.cable else None], ["Settings", s], ["Set up today", "yes" if self.set_up_today() else "no"],
+                     ["Trial now", j and j.trial and j.trial.results], ["Trial of the Open Day", self.tried and "%s: %s" % (self.tried["day"], ", ".join("%s = %s" % (r[0], r[1]) for r in self.tried["rows"]))]]
+            texts = [["the program's text: " + j.title, j.text(report.LAST)]] if j else []
+            if p: texts.append(["the program before it: " + p.title, p.text(400)])
+            folders, story = list(dict.fromkeys(x.cwd for x in (j, p) if x and Path(x.cwd) != REPO)), list(self.story)
+        facts += [["Robot repository", report.program(REPO)]] + [["The other program", report.program(f)] for f in folders] + [["Laptop", report.laptop()]]
+        facts += [["Before that" if n else "What changed when", t] for n, t in enumerate(reversed(story[-60:]))]
+        if not texts:
+            name, lines = report.newest_log()
+            texts = [["the last robot session, before this page was opened (%s)" % name if name else "no program has run on this laptop yet", report.cut(lines)]]
+        try: to = report.write(words, facts, texts)
+        except OSError: return "The report could not be saved. Is the disk of this laptop full?"
+        self.saved = dict(name=to.name, folder="Desktop" if to.parent.name == "Desktop" else str(to.parent), at=time.time()); self.changed()
 
     def do(self, d):
         """One click. -> None or what went wrong, as a sentence."""
@@ -394,6 +440,7 @@ class Panel:
             with self.lock:
                 if not (self.busy() and job.trial and job.open): return "No trial is running."
                 wrong = job.trial.answer(d.get("value")); self.changed(); return wrong
+        if what == "report": return self.report(str(d.get("text") or ""))
         if what == "phone":
             with self.lock:
                 if not d.get("value"): self.phone_off(); return None
@@ -405,13 +452,20 @@ class Panel:
                 self.changed(); return None
         if what == "home":
             with self.lock:
-                if not self.busy(): self.job = None; self.phone_off(); self.changed()
+                if not self.busy(): self.past, self.job = self.job or self.past, None; self.phone_off(); self.changed()
                 if not self.busy() and self.now != self.version: threading.Timer(.5, self.restart).start()   # a session fetched a newer program
             return None
         if what == "folder":
             (REPO / "recordings").mkdir(exist_ok=True); show(str(REPO / "recordings")); return None
         if what == "login": run("bash", str(HERE / "icons.sh"), "login", "on" if d.get("value") else "off"); self.changed(); return None
         return "Unknown button."
+
+
+def health():
+    """What the robot's program says about itself (greeter/robot/liveview.py), or None."""
+    try: got = json.loads(build_opener(ProxyHandler({})).open("http://%s:%d/health" % (ROBOT, LIVE_PORT), timeout=3).read(20000))
+    except (OSError, ValueError): return None
+    return got if isinstance(got, dict) else None
 
 
 def linked():
@@ -516,7 +570,7 @@ def handler(panel):
                     with panel.lock:
                         v = panel.view()
                         if panel.job is not job: job, sent = panel.job, 0; v["fresh"] = True
-                        if job: v["lines"] = job.lines[-min(job.number - sent, len(job.lines)):] if job.number > sent else []; sent = job.number
+                        if job: v["lines"] = job.lines[-min(job.number - sent, 3000):] if job.number > sent else []; sent = job.number
                     self.wfile.write(b"data: " + json.dumps(v).encode() + b"\n\n"); self.wfile.flush()
                     time.sleep(.1)
             except OSError: pass

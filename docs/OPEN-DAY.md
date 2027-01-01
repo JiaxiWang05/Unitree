@@ -24,6 +24,9 @@ You need no knowledge of the program. Two jobs; one person can do both.
 | Red, blinking | It does not work for visitors: cable, camera, microphone, battery under 10%, no answers | What the page says, now |
 | Grey | Somebody has stopped it | Start it again, if it should run |
 
+**Something is wrong?** First do what the light says: it knows the usual faults. If it stays red, or the robot says something strange, click **Report a problem** (top right) and save. The robot goes on meanwhile.
+One file `G1 problem ... .txt` is then on the Desktop: send it to the person who looks after the robot. You need not explain more. The file repairs nothing by itself.
+
 **On a phone:** click **Watch on a phone** at the laptop, open the address on a phone in the same Wi-Fi, type the code. It shows only the light: no picture and no words of visitors.
 It cannot change or stop anything. Some Wi-Fis (often eduroam) do not let two devices talk to each other, and a firewall on the laptop can block it: try it the day before.
 

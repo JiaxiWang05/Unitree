@@ -17,6 +17,7 @@ Guide: [ROBOT-DAY.md](ROBOT-DAY.md). Charge the robot first.
 - [ ] The control page finds the robot, sets everything up and starts it.
 - [ ] The tab **Open Day**, button **Try it the day before**: all seven tests ([OPEN-DAY.md](OPEN-DAY.md)). Tests 3 and 4 are new in the robot's program: the webcam's picture and sound must come back by themselves after the cable was out.
 - [ ] While that cable is out: the head light is a weak white, not green. Too bright or too dark? It is `"paused"` in `greeter/dialogue/app.py`.
+- [ ] Click **Report a problem** once while it talks: the robot goes on, and the file is on the Desktop. Give that file to Claude.
 - [ ] The first sound comes within about 2 s with the new voice; the ready sentences play at once.
 - [ ] The light turns green within 1.8 m, and the three colours are easy to tell apart.
 - [ ] One person alone can chat with it.

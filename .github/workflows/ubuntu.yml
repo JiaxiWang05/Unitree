@@ -17,7 +17,7 @@ jobs:
         include:
           - {part: panel, tests: tests/test_panel.py}
           - {part: session, tests: tests/test_session.py}
-          - {part: view, tests: tests/test_session_mount.py tests/test_live_view.py tests/test_duty.py}
+          - {part: view, tests: tests/test_session_mount.py tests/test_live_view.py tests/test_duty.py tests/test_problem_report.py}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
