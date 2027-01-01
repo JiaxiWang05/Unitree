@@ -53,6 +53,11 @@ body[data-view=live] #ask{position:absolute;inset:0;align-self:stretch;z-index:5
 #ask h2{font-size:clamp(28px,min(3vw,5.6vh),48px);line-height:1.12;letter-spacing:-.02em}
 body[data-view=live]:has(#ask[hidden]) #log{position:fixed}#log{position:relative;z-index:6;left:0;right:0;bottom:0;height:38vh;margin:0;background:#050607;border-top:1px solid var(--line);padding:16px clamp(18px,2.2vw,36px);font:13.5px/1.55 "Ubuntu Mono",Menlo,monospace;color:#c6c8cc;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere}
 
+/* on duty at the Open Day: one light, to be read from across the room */
+#duty{position:absolute;inset:0;z-index:2;background:var(--bg);display:grid;grid-template-columns:minmax(0,40fr) minmax(0,60fr);align-items:center;gap:var(--gap);padding:0 var(--gap)}#duty>i{justify-self:end;width:min(32vw,56vh);aspect-ratio:1;border-radius:50%;background:#33363b;transition:background .4s}#duty.green>i{background:var(--ok)}#duty.amber>i{background:var(--wait)}#duty.red>i{background:var(--bad);animation:alarm .8s infinite alternate}@keyframes alarm{to{opacity:.5}}
+#duty>div>*+*{margin-top:clamp(14px,2.6vh,28px)}#duty .sub{font-size:clamp(20px,2vw,32px);color:var(--ink)}#duty small{display:block;font-size:17px}#code b{font-size:clamp(30px,3vw,46px);letter-spacing:.12em;font-variant-numeric:tabular-nums;display:block}#code{user-select:text;font-size:18px;color:var(--mid)}#code u{text-decoration:none;color:var(--ink)}
+.before{list-style:none;padding:0;margin-bottom:0;max-width:600px;border-top:1px solid var(--line);font-size:17px}.before li{padding:clamp(7px,1.2vh,12px) 0;border-bottom:1px solid var(--line)}
+
 /* tools */
 a.pill{text-decoration:none;color:var(--ink)}#before code{max-width:600px;overflow-wrap:anywhere}#dock button:nth-last-child(4){box-shadow:inset 1px 0 var(--line)}
 #foot{height:clamp(66px,9.6vh,84px);display:flex;align-items:center;padding:0 clamp(18px,2.2vw,36px);border-top:1px solid var(--line);color:var(--mid);font-size:15px;position:relative;background:var(--bg)}body[data-view=live] #foot{display:none}
@@ -74,7 +79,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke
 <header><img src="/icon.png" alt="G1"><nav id="tabs"></nav><div id="runbar" hidden><b id="r-title"></b><time id="r-time"></time></div><span class="fill"></span>
 <span class="lamp" id="p-robot"><i></i><span></span></span><span class="lamp" id="p-net"><i></i><span></span></span>
 <span id="sos"><span>Emergency, on the remote:</span><kbd>L2</kbd>+<kbd>B</kbd></span>
-<button class="pill small" id="b-say" hidden>Things to say</button><button class="pill small" id="b-log" hidden>Details</button><button class="pill small stop" id="b-stop" hidden>Stop</button></header>
+<button class="pill small" id="b-see" hidden>What it sees</button><button class="pill small" id="b-say" hidden>Things to say</button><button class="pill small" id="b-log" hidden>Details</button><button class="pill small stop" id="b-stop" hidden>Stop</button></header>
 
 <main>
 <figure id="stage"><div id="pic"><img class="rim chest" src="/chest-rim.webp" alt=""><img class="rim head" src="/head-rim.webp" alt=""><img class="full chest" src="/chest-full.webp" alt=""><img class="full head" src="/head-full.webp" alt="">
@@ -84,10 +89,12 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke
 <ol id="help" hidden><li>Switch the robot on</li><li>Plug its cable into this laptop</li><li id="wait"></li></ol>
 <div class="act"><button class="pill main big" id="start"><svg viewBox="0 0 18 22"><path d="M1.5 1.2v19.6L17 11z" fill="currentColor"/></svg>Start</button><button class="pill" id="cams">Only the cameras</button></div>
 <div class="rows"><button class="row" role="switch" data-set="visitors"><span><b>Real visitors today</b><small>Uses the best voice. Leave it off for tests, they are cheaper</small></span><i class="sw"></i></button><button class="row" role="switch" data-set="video"><span><b>Save a video of every visit</b><small>Tell people first</small></span><i class="sw"></i></button></div></section>
+<section class="say" id="openday" hidden></section>
 <section class="say" id="group" hidden></section>
 <section class="say" id="step" hidden></section>
 <section class="say" id="end" hidden></section>
 <section class="say" id="ask" hidden></section>
+<div id="duty" role="status" hidden><i></i><div></div></div>
 <div id="show" hidden><iframe id="live" title="What the robot sees, thinks and does"></iframe><aside id="side" hidden><h3>Things to say</h3><ol></ol></aside></div>
 </main>
 <nav id="dock"></nav><div id="foot" hidden></div>
@@ -95,7 +102,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke
 <script>
 const TOKEN="@TOKEN@",SAY=@SAY@,$=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)],B=document.body.dataset;
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e},btn=(c,t,f)=>{const b=el("button",c,t);b.type="button";b.onclick=f;return b};
-let V=null,began=0,es=null,sideOn=null,logOn=false,wasBusy=false,lost=0,ver=null,tab=localStorage.tab||"",drawn={},turned=0;
+let seeOn=false,sure=0,V=null,began=0,es=null,sideOn=null,logOn=false,wasBusy=false,lost=0,ver=null,tab=localStorage.tab||"",drawn={},turned=0;
 const I={paper:'<path d="M6 2.8h8l4.5 4.5v14H6zM13.8 3v4.6h4.6M9 12.5h6M9 16.2h6"/>',book:'<path d="M12 6.2C10 4.6 7 4.2 3.5 4.4v14c3.500-.2 6.500.2 8.500 1.800 2-1.600 5-2 8.500-1.800v-14C17 4.200 14 4.600 12 6.200zm0 0v14"/>',folder:'<path d="M3 6.200h6.500l2 2.300H21v10.300H3z"/>',list:'<path d="m3.500 6.500 1.800 1.800 3-3.500M3.500 16l1.800 1.800 3-3.500M12.500 7H21M12.500 16.500H21"/>',down:'<path d="M12 3.500v11.300m-4.500-4.300 4.500 4.500 4.500-4.500M4.500 20h15"/>',wrench:'<path d="M15.200 4a5 5 0 0 0-5.800 6.700L3.500 16.600l3.900 3.900 5.900-5.900A5 5 0 0 0 20 8.800l-3 2.400-3.200-.800L13 7.200z"/>',login:'<path d="M10.500 4H19v16h-8.500M4 12h10.500m-4-4 4 4-4 4"/>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/>',key:'<circle cx="8" cy="15.500" r="4.500"/><path d="m11.300 12.200 8.200-8.200M16 7.500l3 3"/>',go:'<path d="M4 12h15.500m-6-6 6 6-6 6"/>'};
 const svg=k=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[k]||I.mic}</svg>`;
 async function send(d){try{const r=await fetch("/do",{method:"POST",headers:{"X-G1":TOKEN,"Content-Type":"application/json"},body:JSON.stringify(d)}),j=r.status==403?{wrong:"This page is old. Reload it"}:await r.json();if(j.wrong)toast(j.wrong)}catch(e){toast("The control program does not answer. Click the icon again")}}
@@ -111,24 +118,28 @@ function row(i,f){const b=btn("row","",f),s=el("span");s.append(el("b","",i.titl
 
 /* a tab is known by its first button: two folders can have the same title */
 const own=g=>g.items.length?g.items[0].id:g.title;
-function home(v){const g=v.more.find(g=>own(g)==tab);
- draw("#tabs",[v.more.map(g=>[own(g),g.title]),g&&own(g)],()=>[null,...v.more].map(m=>{const on=m?m==g:!g,b=btn(on?"on":"",m?m.title:"Information point",()=>{tab=localStorage.tab=m?own(m):"";home(V)});if(on)b.setAttribute("aria-current","page");return b}));
+const DAY={title:"Open Day",items:[{id:"openday"}]};
+function home(v){const g=[DAY,...v.more].find(g=>own(g)==tab),day=g==DAY;
+ draw("#tabs",[v.more.map(g=>[own(g),g.title]),g&&own(g)],()=>[null,DAY,...v.more].map(m=>{const on=m?m==g:!g,b=btn(on?"on":"",m?m.title:"Information point",()=>{tab=localStorage.tab=m?own(m):"";home(V)});if(on)b.setAttribute("aria-current","page");return b}));
  all(".spot").forEach(e=>{const on=e.dataset.place==v.settings.webcam;e.classList.toggle("on",on);e.setAttribute("aria-pressed",on);e.querySelector("small").textContent=on?"The webcam is here":"Webcam here? Click"});
  all("[data-set]").forEach(e=>e.setAttribute("aria-checked",v.settings[e.dataset.set]));
- $("#home").hidden=!!g;$("#group").hidden=!g;
+ $("#home").hidden=!!g;$("#group").hidden=!g||day;$("#openday").hidden=!day;
  const no=v.robot&&v.internet===false;$("#state").textContent=v.robot==null?"Looking for the robot":!v.robot?"Robot not found":no?"No internet":"Ready";$("#help").hidden=v.robot!==false;$("#wait").textContent=v.cable?"Is the robot on? Then click Start. It asks about a cable that is new here":"Wait 1 to 2 minutes. This page sees it by itself. If not, click Start";
  $("#startwhy").className=no?"warn":"sub";$("#startwhy").hidden=v.robot===false;$("#startwhy").textContent=no?"The robot is there. Join the Wi-Fi on this laptop first, it needs the internet to talk":v.robot==null?"One moment":v.first?"First start today: it sets itself up, then it talks":"Set up already today. It goes straight to talking";
- if(g)draw("#group",g,()=>{const [a,...rest]=g.items,act=el("div","act"),rows=el("div","rows");if(a){const b=btn("pill main big","",start(a.id));b.innerHTML=$("#start svg").outerHTML;b.append(a.title);act.append(b)}rest.forEach(i=>rows.append(row(i,start(i.id))));g.items.filter(i=>i.page).forEach(i=>rows.append(row({title:i.page_title||"Results",text:"Opens the page"},()=>doc(i.id))));return [sentence(g.title),el("p","sub",g.text||a&&a.text||""),a&&act,rows.children.length&&rows]});
+ if(day)draw("#openday",[v.robot,no,v.first],()=>{const b=btn("pill main big","",start("openday")),act=el("div","act"),u=el("ul","before");b.innerHTML=$("#start svg").outerHTML;b.append("Start the Open Day");act.append(b);
+  ["The robot is charged, and its cable is in this laptop","One person stays beside the robot all the time, with the remote in the hand","That person knows: L2 + B is the emergency stop. The robot goes soft and falls, so hold it first","Unitree app: wake-up mode is on, chat_go is off"].forEach(t=>u.append(el("li","",t)));
+  return [el("h2","",v.robot==null?"Looking for the robot":!v.robot?"Robot not found":no?"No internet":"Open Day"),el("p",v.robot&&!no?"sub":"warn",v.robot==null?"One moment":!v.robot?"Switch it on and plug its cable into this laptop. It needs 1 to 2 minutes, then this page sees it by itself":no?"The robot is there. Join the Wi-Fi on this laptop first, it needs the internet to talk":v.first?"The first start of a day takes some minutes and asks a few questions. Then one light shows whether all is well":"Set up already today. It goes straight to talking"),u,act]});
+ if(g&&!day)draw("#group",g,()=>{const [a,...rest]=g.items,act=el("div","act"),rows=el("div","rows");if(a){const b=btn("pill main big","",start(a.id));b.innerHTML=$("#start svg").outerHTML;b.append(a.title);act.append(b)}rest.forEach(i=>rows.append(row(i,start(i.id))));g.items.filter(i=>i.page).forEach(i=>rows.append(row({title:i.page_title||"Results",text:"Opens the page"},()=>doc(i.id))));return [sentence(g.title),el("p","sub",g.text||a&&a.text||""),a&&act,rows.children.length&&rows]});
  draw("#dock",[v.days[0],v.newer,v.login,v.linked],()=>[
   v.linked===false&&["key","GitHub","Connect once",start("github"),1],["paper","Results",v.days[0]?nice(v.days[0]):"Nothing yet",()=>v.days[0]?doc(v.days[0]):toast("Nothing is recorded yet")],["book","Mistakes","To learn from",()=>doc("mistakes")],["folder","Recordings","Opens the folder",()=>send({do:"folder"})],
   ["list","All tests","Step by step",start("tests")],["wrench","Set up again","After a change",start("point",{full:true})],["down","Update",v.newer?"New one ready":v.newer==null?"Not checked yet":"Newest program",start("update"),v.newer],["login",v.login?"At login: on":"At login: off","Click to change",()=>send({do:"login",value:!v.login})]]
   .filter(Boolean).map(([i,t,s,f,n])=>{const b=btn(n?"new":"","",f),x=el("span");b.innerHTML=svg(i);x.append(el("b","",t),el("small","",s));b.append(x);b.title=t+": "+s;return b}))}
 const nice=d=>new Date(d+"T12:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"long"});
-const stopword=j=>j.stopping?Date.now()/1000-j.stopping>j.patience?"Close it now":"Stopping":j.kind=="tests"?(j.ends?"End all tests":"End this step"):"Stop";
+const stopword=j=>sure>Date.now()&&!j.stopping?"Really stop? Click again":j.stopping?Date.now()/1000-j.stopping>j.patience?"Close it now":"Stopping":j.kind=="tests"?(j.ends?"End all tests":"End this step"):"Stop";
 
-function run(v){const j=v.job,busy=j.code==null,live=!!(busy&&j.open&&v.live&&!j.now&&!["more","update","copy"].includes(j.kind)),q=busy?j.asked:null;B.view=live?"live":"run";
- $("#r-title").textContent=j.title;$("#b-stop").hidden=!busy;$("#b-stop").textContent=stopword(j);$("#b-say").hidden=!(live&&j.kind=="session");
- if($("#show").hidden==live){$("#show").hidden=!live;$("#live").src=live?`http://${v.address}/`:"about:blank"}$("#side").hidden=$("#b-say").hidden||sideOn===false||sideOn==null&&innerWidth<1800;
+function run(v){const j=v.job,busy=j.code==null,watch=!!(j.duty&&v.duty&&busy&&j.open&&!j.asked),see=seeOn&&v.live,live=watch||!!(busy&&j.open&&v.live&&!j.now&&!["more","update","copy"].includes(j.kind)),q=busy?j.asked:null;B.view=live?"live":"run";
+ $("#r-title").textContent=j.title;$("#b-stop").hidden=!busy;$("#b-stop").textContent=stopword(j);$("#b-say").hidden=!(live&&j.kind=="session"&&!watch);$("#b-see").hidden=!watch||!v.live;$("#b-see").textContent=see?"Back to the light":"What it sees";$("#duty").hidden=!watch||see;if(watch)onduty(v);
+ const show=watch?see:live;if($("#show").hidden==show){$("#show").hidden=!show;$("#live").src=show?`http://${v.address}/`:"about:blank"}$("#side").hidden=$("#b-say").hidden||sideOn===false||sideOn==null&&innerWidth<1800;
  $("#step").hidden=!busy||live||!!q;$("#end").hidden=busy;$("#foot").textContent=busy?"Keep the laptop open. Closing this page does not stop the robot, only Stop does":"";
  if(!$("#step").hidden){const now=j.steps[j.steps.length-1]||(j.kind=="update"?"Getting the newest program":"Starting"),n=j.plan.indexOf(now),gone=j.open&&v.robot===false,keep=gone||j.stopping&&j.kind=="session"&&j.open,far=now=="Find the robot"&&v.robot===false;
   draw("#step",[j.began,now,j.now&&j.now[0],j.steps.length,j.notes,keep,gone,far,j.keys],()=>{const bar=el("div");bar.id="bar";j.plan.forEach((t,i)=>bar.append(el("i",i<n?"done":i==n?"now":"")));const notes=el("ul");notes.id="notes";j.notes.filter(x=>x[1]=="bad").slice(-4).forEach(x=>notes.append(el("li","",plain(x[0]))));const act=el("div","act");j.keys.forEach(([k,t])=>act.append(btn("pill",t,()=>send({do:"key",text:k}))));
@@ -141,6 +152,8 @@ function run(v){const j=v.job,busy=j.code==null,live=!!(busy&&j.open&&v.live&&!j
   if(left)add("Copy them now",start("copy"));else if(!fine)add("Try again",()=>send({do:"again"}));else if(v.days[0]&&(talked||j.kind=="copy"))add("See the results",()=>doc(v.days[0]));else if(j.page)add(j.page[1],()=>doc(j.page[0]));if(rest&&!left)add("Copy the recordings",start("copy"));if(upd&&!fine&&v.linked===false)add("Connect to GitHub",start("github"));add("Home",()=>send({do:"home"}));
   return [sentence(title),why&&el("p",fine?"sub":"warn",why),fine&&said,b,fine&&talked&&el("p","sub leave","Before you leave: chat_go off in the Unitree app (Device > Service Status). Let the robot sit or hang on the gantry, and hold it. Then L2 + B on the remote: it goes soft and can fall. Switch it off and charge it")]});
  ask(q);wasBusy=busy;$("#log").hidden=!logOn;$("#foot").hidden=logOn}
+function onduty(v){const d=v.duty,p=v.phone;$("#duty").className=d.colour;draw("#duty div",[d,p],()=>{const act=el("div","act");act.append(btn("pill small",p?"Phone: switch off":"Watch on a phone",()=>send({do:"phone",value:!p})));let c=null;if(p){c=el("div");c.id="code";const u=el("u","",p.url);c.append("Phone in the same Wi-Fi. Open ",u," and type",el("b","",p.code))}
+ const f=[d.battery>0&&"Battery "+Math.round(d.battery)+"%",d.visits!=null&&d.visits+(d.visits==1?" visit":" visits")+" since the start"].filter(Boolean).join("  ·  ");return [el("h2","far",d.title),el("p","sub",d.todo),f&&el("small","",f),c,act]})}
 /* the last lines of a small program. "OK camera: ..." or "MISSING ..." become rows with a lamp; a program with a page of results shows only what needs a look */
 function results(j){const S={OK:"ok",PASS:"ok",MISSING:"no",FAIL:"no",NONE:"wait",LOOK:"wait",CHECK:"wait",STATE:""},L=(j.said||[]).map(l=>/^([A-Z]+):? +(.*)/.exec(l)).filter(m=>m&&m[1] in S&&!(j.page&&S[m[1]]=="ok"));
  if(!L.length)return !j.page&&j.said&&j.said.length>1&&el("pre","said",j.said.slice(-12).join("\n"));const u=el("ul","checks");L.slice(-9).forEach(m=>{const l=el("li","lamp "+S[m[1]]);l.append(el("i"),el("span","",m[2][0].toUpperCase()+m[2].slice(1)));u.append(l)});return u}
@@ -160,14 +173,16 @@ function news(v){V=v;const at=v.job?[v.job.began,v.job.code,(v.job.asked||{}).id
  lamp("#p-robot",v.robot==null?"wait":v.robot?"ok":"no",v.robot==null?"Looking for the robot":v.robot?"Robot connected":"Robot not found");lamp("#p-net",v.internet==null?"":v.internet?"ok":"no",v.internet===false?"No internet":"Internet");
  if(v.fresh){$("#log").textContent="";if(began!=(v.job||{}).began)logOn=false;began=(v.job||{}).began}if(v.lines&&v.lines.length){const L=$("#log"),end=L.scrollHeight-L.scrollTop-L.clientHeight<50;L.append(v.lines.join("\n")+"\n");if(L.childNodes.length>1500)L.firstChild.remove();if(end)L.scrollTop=L.scrollHeight}
  const r=!!v.job;$("#tabs").hidden=$("#dock").hidden=r;$("#runbar").hidden=$("#b-log").hidden=$("#foot").hidden=!r;
- if(r){$("#home").hidden=$("#group").hidden=true;run(v)}else{B.view="home";["#step","#end","#ask","#b-say","#b-stop","#log"].forEach(s=>$(s).hidden=true);if(!$("#show").hidden){$("#show").hidden=true;$("#live").src="about:blank"}home(v)}}
+ if(r){$("#home").hidden=$("#group").hidden=$("#openday").hidden=true;run(v)}else{B.view="home";seeOn=false;["#duty","#b-see","#step","#end","#ask","#b-say","#b-stop","#log"].forEach(s=>$(s).hidden=true);if(!$("#show").hidden){$("#show").hidden=true;$("#live").src="about:blank"}home(v)}}
 /* the second half of a double click must not answer a question that nobody has read yet. The top line, with Stop, always works; only "End all tests" waits too, because "End this step" was in the same place just before */
 addEventListener("click",e=>{if(performance.now()-turned<600&&(!e.target.closest("header")||e.target.id=="b-stop"&&V.job&&V.job.kind=="tests"&&V.job.asked)){e.preventDefault();e.stopPropagation()}},true);
 /* a browser allows 6 connections to one address: a tab that nobody sees gives its own back */
 document.onvisibilitychange=()=>{if(document.hidden){if(es)es.close();es=null}else if(!es)listen()};
 function listen(){if(document.hidden)return;const e=es=new EventSource("/news?t="+TOKEN);e.onmessage=m=>{lost=0;news(JSON.parse(m.data))};e.onerror=()=>{if(++lost>2)lamp("#p-robot","no","This page has lost its program. Click the icon again");if(e.readyState==2||lost>1){e.close();es=null;fetch("/ping").then(()=>location.reload(),()=>setTimeout(()=>es||listen(),1500))}}}
 all(".spot").forEach(e=>e.onclick=()=>send({do:"set",key:"webcam",value:e.dataset.place}));all("[data-set]").forEach(e=>e.onclick=()=>send({do:"set",key:e.dataset.set,value:e.getAttribute("aria-checked")!="true"}));
-$("#start").onclick=start("point");$("#cams").onclick=start("cameras");$("#b-stop").onclick=()=>send({do:"stop"});$("#b-log").onclick=()=>{logOn=!logOn;$("#log").hidden=!logOn;$("#foot").hidden=logOn;$("#log").scrollTop=1e9};$("#b-say").onclick=()=>{sideOn=$("#side").hidden;$("#side").hidden=!sideOn};
+$("#start").onclick=start("point");$("#cams").onclick=start("cameras");$("#b-see").onclick=()=>{seeOn=!seeOn;run(V)};
+/* on an Open Day many people stand around the laptop: one click is not enough */
+$("#b-stop").onclick=()=>{const j=V.job;if(j&&j.duty&&j.open&&!j.stopping&&!j.asked&&sure<Date.now()){sure=Date.now()+4000;$("#b-stop").textContent=stopword(j);return}sure=0;send({do:"stop"})};$("#b-log").onclick=()=>{logOn=!logOn;$("#log").hidden=!logOn;$("#foot").hidden=logOn;$("#log").scrollTop=1e9};$("#b-say").onclick=()=>{sideOn=$("#side").hidden;$("#side").hidden=!sideOn};
 $("#doc .close").onclick=()=>$("#doc").hidden=true;$("#doc").onclick=e=>{if(e.target==$("#doc"))$("#doc").hidden=true};onkeydown=e=>{if(e.repeat&&e.key=="Enter")e.preventDefault();if(e.key=="Escape")$("#doc").hidden=true};
 SAY.forEach(([a,b])=>{const l=el("li");l.append(el("b","",a.replace(/\*\*/g,"")),el("small","",b.replace(/\*\*/g,"")));$("#side ol").append(l)});
 setInterval(()=>{if(V&&V.job){const s=Math.max(0,Date.now()/1000-V.job.began);if(V.job.code==null){$("#r-time").textContent=Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");$("#b-stop").textContent=stopword(V.job)}}},1000);listen();

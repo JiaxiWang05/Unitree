@@ -161,6 +161,8 @@ class RobotCore:
     def _on_mic_threadsafe(self, pcm: bytes) -> None:
         if self.demo is not None:
             self.demo.mic_audio(pcm)
+        if self.live is not None:
+            self.live.beat("mic")
         if self.loop is not None and self.mic_enabled:
             self.loop.call_soon_threadsafe(self._on_mic, pcm)
 
@@ -187,6 +189,8 @@ class RobotCore:
                 log.exception("detector failed")
                 time.sleep(0.5)
                 continue
+            if self.live is not None:
+                self.live.beat("camera")
             now = time.monotonic()
             snap = self.scene.update(frame, detections, now)
             if self.spot_detector is not None:
@@ -336,6 +340,8 @@ class RobotCore:
             status = self.io.status()
             if status:
                 log.info("robot status: %s", status)
+                if self.live is not None:
+                    self.live.status(status)
                 self.deliver(RobotEvent("status", status))
 
     async def run(self, stop: Optional[asyncio.Event] = None) -> None:

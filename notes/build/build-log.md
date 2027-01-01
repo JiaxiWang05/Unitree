@@ -402,3 +402,4 @@ A second reader went through everything since 9 December, without knowing what w
 - `docs/g1-robot-session.html`: every command carries a coloured label LAPTOP, ROBOT or MAC, with a table that shows how to tell them apart; new step for a robot without a router (internet over the cable, the same commands as `share_internet` in `robot-session.sh`); new box "Without an API key". Read in Chrome, commands not run on the robot again. The public website shows it only after the merge into `main`.
 - `docs/TODO.md` holds only what is open now; the old list is `notes/build/todo-nov-dec-2026.md`.
 - Release v0.8 with head arch v3; the zips of v0.6 and v0.7, whose arch is 44 mm too short, are removed.
+- Open Day for colleagues: one button, one light, also on a phone; `/health` on the robot; `docs/OPEN-DAY.md`. Clicked through in Chrome with stand-ins; not on the robot.

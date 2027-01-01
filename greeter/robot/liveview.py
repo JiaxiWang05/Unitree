@@ -6,7 +6,9 @@
 * the chest webcam with boxes, skeletons, distance and facing (``/stream``),
 * the head D435i: depth with the talk spot (``/depth``) and its colour picture (``/color``),
 * the rules of the state machine with their present values (``greeter.dialogue.explain``), what was
-  heard, the model's private note, what was said, and the last minute as a timeline (``/mind``).
+  heard, the model's private note, what was said, and the last minute as a timeline (``/mind``),
+* ``/health``: is everything working? Numbers only, no picture and no words: the control page makes its
+  light for the person on duty from it (``panel/duty.py``).
 
 Pictures are only drawn, and the mind only explained, while someone is watching. Standard library HTTP
 server; the page (``live.html``) loads nothing from the internet.
@@ -84,6 +86,9 @@ class LiveView(Channel):
         self.depth, self.color = Channel(8.0), Channel(8.0)
         self.t0 = time.monotonic()
         self.scene = None  # vision.Scene: the rules for noticing somebody
+        self.facts = None  # GreeterApp.facts: visits, failed answers
+        self._beats: Dict[str, float] = {}  # when the camera and the microphone last gave something
+        self._status: Dict[str, Any] = {}
         self._captions: Deque[Tuple[float, str, str]] = deque(maxlen=6)
         self._closed = False
         self._led: Optional[Tuple[int, int, int]] = None
@@ -116,6 +121,8 @@ class LiveView(Channel):
                     self._stream(view.depth)
                 elif self.path.startswith("/color"):
                     self._stream(view.color)
+                elif self.path == "/health":
+                    self._send(200, "application/json", json.dumps(view.health(), default=str).encode())
                 elif self.path.startswith("/mind"):
                     self._mind()
                 else:
@@ -173,6 +180,24 @@ class LiveView(Channel):
         self._thread = threading.Thread(target=self._server.serve_forever, name="live-view", daemon=True)
         self._thread.start()
         log.info("live view: open http://%s:%d in a browser", host, port)
+
+    # --- is everything working? ----------------------------------------------------
+    def beat(self, what: str) -> None:
+        """``what`` (camera, mic) gave something new just now."""
+        self._beats[what] = time.monotonic()
+
+    def status(self, data: Dict[str, Any]) -> None:
+        self._status = dict(data)
+
+    def health(self) -> Dict[str, Any]:
+        now = time.monotonic()
+        try:
+            facts = dict(self.facts()) if self.facts is not None else {}
+        except Exception:  # a page to look at must never stop the robot
+            log.exception("live view: no facts")
+            facts = {}
+        return dict(facts, up_s=round(now - self.t0, 1), battery=self._status.get("battery_soc"),
+                    ages={k: round(now - t, 1) for k, t in list(self._beats.items())})
 
     # --- the mind ----------------------------------------------------------------
     def _watch(self, n: int) -> None:

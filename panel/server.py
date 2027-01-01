@@ -10,10 +10,13 @@ Needs only the Python that comes with Ubuntu (3.8 or newer).
 Other programs on this laptop can add their own buttons: a file g1-panel.json in a folder of the home folder, see more()."""
 import codecs, fcntl, glob, hmac, json, os, pty, re, secrets, select, shutil, signal, socket, struct, subprocess, sys, termios, textwrap, threading, time
 from urllib.parse import parse_qs, urlsplit
+from urllib.request import ProxyHandler, build_opener
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import duty
 REPO = HERE.parent
 PORT = int(os.environ.get("G1_PANEL_PORT", 8790))
 ROBOT, LIVE_PORT = os.environ.get("G1_ROBOT", "192.168.123.164"), int(os.environ.get("G1_LIVE_PORT", 8080))
@@ -73,9 +76,10 @@ def question(line, quiet, secret):
 class Job:
     """One program in a terminal of its own."""
 
-    def __init__(self, panel, title, cmd, cwd, answers=(), keys=(), stop="\x03", kind="session", plan=(), page=None):
+    def __init__(self, panel, title, cmd, cwd, answers=(), keys=(), stop="\x03", kind="session", plan=(), page=None, duty=False):
         self.panel, self.title, self.kind, self.keys, self.stop_key, self.answers, self.page = panel, title, kind, list(keys), stop, list(answers), page
         self.lines, self.line, self.steps, self.notes, self.asked, self.number, self.plan = [], "", [], [], None, 0, list(plan)
+        self.duty, self.since = duty, None   # duty: Open Day, somebody looks after it who does not know it. since: when it began to talk
         self.open, self.now, self.killed = False, None, False   # open: it talks (or shows the cameras) now, so Stop lets it save first. now: what the person has to do at this moment, in big letters
         self.began, self.heard, self.code, self.stopping, self.answered, self.told = time.time(), time.monotonic(), None, None, -1, 0
         self.pid, self.fd = pty.fork()
@@ -144,7 +148,7 @@ class Job:
             if any(m[1].startswith(k) for k, _ in MORE[:5]): self.open = True
             self.panel.reached(self, m[1])
         elif re.match(r"Port \S+\. Yes gives |robot answers ping$", line): self.notes = [n for n in self.notes if not n[0].startswith("cable: ")]   # "not seen" is over
-        elif line.startswith(">>> open: "): self.open = True
+        elif line.startswith(">>> open: "): self.open, self.since = True, time.monotonic()
         elif re.match(r">>> (now: |stand on the )", line):   # the second one comes from greeter/robot/calibrate.py
             text = re.sub(r"\b(\d)\.0 m\b", r"\1 m", line[4:].replace("now: ", "", 1)); self.now = [text[0].upper() + text[1:], "Go there now" if text.lower().startswith("stand") else "Then click End this step"]
         elif self.now and re.match(r" +starting in \d$", line): self.now[1] = "%s. Then stay there for 8 seconds" % line.strip().capitalize()
@@ -203,7 +207,7 @@ class Job:
         last = next((l.strip()[:300] for l in [self.line] + self.lines[:-51:-1] if l.strip()), "")   # also a line that is written again and again: time, loudness
         why = next((l for l in self.lines if re.match(r"(ssh|fatal|error): ", l)), last) if self.kind == "update" else last   # git says the reason first and general advice last
         said = [l.strip() for l in self.lines[-60:] if l.strip() and not l.startswith((">>> ", "==="))][-30:] if self.kind == "more" and self.code is not None else []   # of a small program the last lines are the result
-        return dict(title=self.title, kind=self.kind, page=self.page, said=said, plan=self.plan, steps=self.steps, notes=self.notes[-40:], asked=self.asked, now=self.now, open=self.open, ends=self.ends_all(), keys=self.keys, began=self.began, code=self.code, last=last, reason=why if self.code else "",
+        return dict(title=self.title, kind=self.kind, duty=self.duty, page=self.page, said=said, plan=self.plan, steps=self.steps, notes=self.notes[-40:], asked=self.asked, now=self.now, open=self.open, ends=self.ends_all(), keys=self.keys, began=self.began, code=self.code, last=last, reason=why if self.code else "",
                     patience=PATIENCE, stopping=self.stopping, number=self.number)
 
 
@@ -212,13 +216,14 @@ class Panel:
         self.lock, self.news = threading.RLock(), threading.Condition()
         self.turn, self.job, self.robot, self.live, self.internet, self.newer, self.ready = 0, None, None, False, None, None, False   # newer: how many versions, None = not known
         self.version = self.now = version(); self.settings = dict(SETTINGS); self.before, self.linked, self.leaving, self.cable = None, linked(), False, False
+        self.health, self.phone = None, None   # health: (what the robot says about itself, when)
         STATE.mkdir(parents=True, exist_ok=True)
         try: self.settings.update({k: v for k, v in json.loads((STATE / "panel.json").read_text()).items() if k in SETTINGS})
         except (OSError, ValueError, AttributeError): pass
         try: self.settings["webcam"] = "head" if (STATE / "webcam").read_text().strip() == "head" else "chest"   # the menu in the terminal keeps it here
         except OSError: pass
         self.new_day()
-        for f in (self.watch_robot, self.watch_updates): threading.Thread(target=f, daemon=True).start()
+        for f in (self.watch_robot, self.watch_updates, self.watch_health): threading.Thread(target=f, daemon=True).start()
 
     # ---------- what the page shows
     def changed(self):
@@ -227,7 +232,16 @@ class Panel:
     def view(self):
         with self.lock:
             return dict(version=self.version, robot=self.robot, address="%s:%d" % (ROBOT, LIVE_PORT), live=self.live, internet=self.internet, newer=self.newer, settings=self.settings, login=(Path.home() / ".config/autostart/g1-robot.desktop").exists(),
-                        first=not self.set_up_today(), job=self.job.view() if self.job else None, more=self.more(), busy=self.busy(), days=days(), linked=self.linked, cable=self.cable)
+                        first=not self.set_up_today(), job=self.job.view() if self.job else None, more=self.more(), busy=self.busy(), days=days(), linked=self.linked, cable=self.cable, duty=self.light() if self.job and self.job.duty else None,
+                        phone=dict(url=self.phone.url, code=self.phone.code) if self.phone else None)
+
+    def light(self):
+        """What the person on duty sees, here and on the phone."""
+        with self.lock:
+            j, (health, at) = self.job if self.job and self.job.duty else None, self.health or (None, 0)
+            job = j and dict(code=j.code, open=j.open, stopping=j.stopping, asked=j.asked, since=time.monotonic() - (j.since or time.monotonic()))
+            new = health if j and j.since and at > j.since else None   # not what the program before has said
+            return dict(duty.light(self.robot, job, new, time.monotonic() - at, self.internet), battery=(new or {}).get("battery"), visits=(new or {}).get("visits"))
 
     def new_day(self):
         """The best voice costs money and video needs a word to the people: both are chosen again every day."""
@@ -253,6 +267,20 @@ class Panel:
                 with self.lock: self.new_day()
             turn += 1; time.sleep(2 if self.busy() else 4)
 
+    def watch_health(self):
+        """Only while it talks on an Open Day: asks the robot every 3 seconds how it is."""
+        ask, shown = build_opener(ProxyHandler({})), None
+        while True:
+            j = self.job
+            if j and j.duty and j.open and j.code is None:
+                try:
+                    got = json.loads(ask.open("http://%s:%d/health" % (ROBOT, LIVE_PORT), timeout=3).read(20000))
+                    if isinstance(got, dict): self.health = (got, time.monotonic())
+                except (OSError, ValueError): pass
+            now = self.light() if j and j.duty else None
+            if now != shown: shown = now; self.changed()
+            time.sleep(3)
+
     def watch_updates(self):
         wait = 30
         while True:
@@ -275,11 +303,12 @@ class Panel:
             if self.busy(): return "Something is running already. Stop it first."
             self.before = (what, more)
             s, script = self.settings, str(REPO / "scripts/robot-session.sh"); place = "--" + s["webcam"]
-            if what == "point":
+            if what in ("point", "openday"):
+                day = what == "openday"   # visitors: always the best voice, never a video
                 again = self.set_up_today() and not more.get("full")
                 if not again: self.settings["ready_day"] = ""; self.save()   # stopped half way, it is not set up
-                cmd = ["bash", script, "--again" if again else "--point", place] + ["--best-voice"] * bool(s["visitors"]) + ["--video"] * bool(s["video"])
-                self.job = Job(self, "Information point", cmd, str(REPO), BY_ITSELF, plan=[t for k, t in TITLES[:-1] if not (again and k in ONLY_FIRST)])
+                cmd = ["bash", script, "--again" if again else "--point", place] + ["--best-voice"] * bool(day or s["visitors"]) + ["--video"] * bool(s["video"] and not day)
+                self.job = Job(self, "Open Day" if day else "Information point", cmd, str(REPO), BY_ITSELF, plan=[t for k, t in TITLES[:-1] if not (again and k in ONLY_FIRST)], duty=day)
             elif what == "cameras": self.job = Job(self, "Cameras only", ["bash", script, "--cameras", place], str(REPO), kind="cameras")
             elif what == "copy": self.job = Job(self, "Copy the recordings", ["bash", script, "--copy"], str(REPO), kind="copy")
             elif what == "tests": self.job = Job(self, "All tests", ["bash", script, place], str(REPO), kind="tests")
@@ -293,6 +322,9 @@ class Panel:
 
     def reached(self, job, title):
         if title.startswith("13.") and job.kind == "session" and self.ready: self.settings.update(ready_day=time.strftime("%Y-%m-%d"), ready_with=version()); self.now = version(); self.save()
+
+    def phone_off(self):
+        if self.phone: threading.Thread(target=self.phone.close, daemon=True).start(); self.phone = None; self.changed()
 
     def noted(self, job, note):
         if note.startswith("deploy: "): self.ready = "OK" in note
@@ -340,9 +372,18 @@ class Panel:
                 job.answer(str(d["text"]))
                 if chosen == "Cancel": job.stopping = time.time()   # it ends because the user wants it: not a problem
                 return None
+        if what == "phone":
+            with self.lock:
+                if not d.get("value"): self.phone_off(); return None
+                if self.phone: return None
+                where = duty.address()
+                if not where: return "This laptop is in no Wi-Fi. Join one first."
+                try: self.phone = duty.Phone(self.light, where, int(os.environ.get("G1_PHONE_PORT", 8791)))
+                except OSError: return "The page for the phone could not be opened."
+                self.changed(); return None
         if what == "home":
             with self.lock:
-                if not self.busy(): self.job = None; self.changed()
+                if not self.busy(): self.job = None; self.phone_off(); self.changed()
                 if not self.busy() and self.now != self.version: threading.Timer(.5, self.restart).start()   # a session fetched a newer program
             return None
         if what == "folder":

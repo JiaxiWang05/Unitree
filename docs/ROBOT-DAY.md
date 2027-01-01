@@ -70,6 +70,8 @@ reads today's programme, copies the recordings to the laptop every minute.
 Programme: fill in `docs/today-template.csv` and save it on the robot as `~/.config/g1-greeter/today.csv`. Without it the robot says it
 does not know today's programme.
 
+**Open Day:** the tab "Open Day" is for colleagues who do not know the program: one button, then one light. Their page: [OPEN-DAY.md](OPEN-DAY.md).
+
 **Other people in the lab** can use it on this laptop at once: same icon, nothing to install, no account. They need the robot's password (ask the
 person who looks after the robot), the remote in somebody's hand (**L2 + B** = emergency), and the cable from the robot in this laptop.
 On another Ubuntu laptop the two lines of step 0 do the same, as long as the repository is public. A new Ubuntu has no git: first `sudo apt update && sudo apt install -y git`.

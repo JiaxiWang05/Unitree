@@ -15,6 +15,7 @@ Do not restart that laptop into a new kernel: in November its graphics driver wo
 Guide: [ROBOT-DAY.md](ROBOT-DAY.md). Charge the robot first.
 
 - [ ] The control page finds the robot, sets everything up and starts it.
+- [ ] The button **Open Day**: green when all is well, red when the webcam's cable is pulled, the battery shown is right, the phone page opens in the lab's Wi-Fi ([OPEN-DAY.md](OPEN-DAY.md)).
 - [ ] The first sound comes within about 2 s with the new voice; the ready sentences play at once.
 - [ ] The light turns green within 1.8 m, and the three colours are easy to tell apart.
 - [ ] One person alone can chat with it.

@@ -109,6 +109,8 @@ def page(lab, monkeypatch, request):
     class Live(BaseHTTPRequestHandler):
         def do_GET(self):
             body = b"<body style='background:#234;color:#fff;font:40px sans-serif'>live page of the robot (stand-in)"
+            if self.path == "/health":
+                body = json.dumps(dict(state="idle", visits=1, failures=0, offline=False, again=False, battery=80, up_s=100, ages=dict(camera=0.1, mic=0.1))).encode()
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()

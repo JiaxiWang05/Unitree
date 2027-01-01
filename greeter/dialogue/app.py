@@ -149,6 +149,22 @@ class GreeterApp:
         self._states_logged = 0
         self._turn_ended: Optional[float] = None  # waiting for the reply to this visitor turn
         self.stats: Counter = Counter()
+        self._last_reply: Optional[float] = None
+        if live is not None:
+            live.facts = self.facts
+
+    def facts(self) -> dict:
+        """For the person on duty (live view, ``/health``): does it really answer? No words of visitors. Called from another thread, only reads."""
+        now, back = self.clock(), self._back
+        offline = self.provider_index > 0 and self.providers[self.provider_index][0] == "clips"
+        name, failures = self.providers[0][0], 0
+        if name.startswith("openrouter"):
+            from greeter.backends.openrouter import OpenRouterBackend
+
+            failures = OpenRouterBackend.consecutive_failures
+        return {"state": self.dialogue.state.value, "visits": self.stats["visits"], "failures": failures, "offline": offline,
+                "again": bool(offline and back is not None and now >= back[1]),  # the next visitor is answered by the model again, if it can be reached
+                "reply_ago": None if self._last_reply is None else round(now - self._last_reply, 1)}
 
     # --- link lifecycle ------------------------------------------------------
     async def run(self) -> None:
@@ -460,6 +476,7 @@ class GreeterApp:
             now = self.clock()
             kind = ev.kind
             if kind == "audio":
+                self._last_reply = now
                 if self._turn_ended is not None:
                     self.recorder.event("reply_delay_s", round(now - self._turn_ended, 2))
                     self._turn_ended = None
